@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-28T17:11:38.039Z",
+  "updatedAt": "2026-11-28T17:12:57.887Z",
   "task": {
     "id": "refactor/ppms-simplification-reliability",
     "branch": "refactor/ppms-simplification-reliability",
     "title": "refactor/ppms-simplification-reliability",
     "task": "Development branch: refactor/ppms-simplification-reliability",
     "started": "2026-11-28T22:32:05+08:00",
-    "status": "In progress",
+    "status": "Completed",
     "current": "fix(ppms): guard AppShell close fallback and keep PNG snapshot thread log",
     "next": "PR #7 review READY on HEAD 598c2cd; ready for human merge decision",
     "history": [
@@ -62,13 +62,15 @@
     ],
     "pr": {
       "number": 7,
-      "state": "open",
+      "state": "closed",
       "title": "refactor(ppms): remove redundant code and harden shutdown/recording",
       "url": "https://github.com/Jiaze-Li/Transport-all/pull/7",
-      "merged": false,
-      "updatedAt": "2026-11-28T16:59:54Z"
+      "merged": true,
+      "mergedAt": "2026-11-28T17:12:46Z",
+      "closedAt": "2026-11-28T17:12:46Z",
+      "updatedAt": "2026-11-28T17:12:46Z"
     },
-    "completed": null,
-    "outcome": null
+    "completed": "2026-11-28T17:12:46Z",
+    "outcome": "Merged"
   }
 }
