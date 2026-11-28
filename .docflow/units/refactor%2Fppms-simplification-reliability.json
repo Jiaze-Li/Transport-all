@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-28T16:40:57.709Z",
+  "updatedAt": "2026-11-28T17:00:01.916Z",
   "task": {
     "id": "refactor/ppms-simplification-reliability",
     "branch": "refactor/ppms-simplification-reliability",
@@ -8,7 +8,7 @@
     "task": "Development branch: refactor/ppms-simplification-reliability",
     "started": "2026-11-28T22:32:05+08:00",
     "status": "In progress",
-    "current": "fix(ppms): protect 6221/2400 output-off on close and started PNG snapshot timeout race",
+    "current": "fix(ppms): guard AppShell close fallback and keep PNG snapshot thread log",
     "next": "Review Draft PR #7 fixes and authorize Ready for review if accepted",
     "history": [
       {
@@ -22,6 +22,10 @@
       {
         "at": "2026-11-29T00:39:15+08:00",
         "text": "test(ppms): align close wait, ScanRequest spy, and plot_snapshots assertions"
+      },
+      {
+        "at": "2026-11-29T00:59:50+08:00",
+        "text": "fix(ppms): protect 6221/2400 output-off on close and started PNG snapshot timeout race"
       }
     ],
     "commits": [
@@ -48,6 +52,12 @@
         "branch": "refactor/ppms-simplification-reliability",
         "timestamp": "2026-11-29T00:39:15+08:00",
         "message": "fix(ppms): protect 6221/2400 output-off on close and started PNG snapshot timeout race"
+      },
+      {
+        "sha": "598c2cd27c92b043612ce39f288fc6ff34befb0f",
+        "branch": "refactor/ppms-simplification-reliability",
+        "timestamp": "2026-11-29T00:59:50+08:00",
+        "message": "fix(ppms): guard AppShell close fallback and keep PNG snapshot thread log"
       }
     ],
     "pr": {
