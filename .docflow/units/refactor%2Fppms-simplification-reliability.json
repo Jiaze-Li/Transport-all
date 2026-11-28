@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-11-28T14:32:21.780Z",
+  "task": {
+    "id": "refactor/ppms-simplification-reliability",
+    "branch": "refactor/ppms-simplification-reliability",
+    "title": "refactor/ppms-simplification-reliability",
+    "task": "Development branch: refactor/ppms-simplification-reliability",
+    "started": "2026-11-28T22:32:05+08:00",
+    "status": "In progress",
+    "current": "docs(ppms): close D2 record and bound reliability follow-up",
+    "next": "",
+    "history": [],
+    "commits": [
+      {
+        "sha": "74f7d6ca9902b438e26fd02495d1cc0aa1bd739d",
+        "branch": "refactor/ppms-simplification-reliability",
+        "timestamp": "2026-11-28T22:32:05+08:00",
+        "message": "docs(ppms): close D2 record and bound reliability follow-up"
+      }
+    ],
+    "pr": null,
+    "completed": null,
+    "outcome": null
+  }
+}
