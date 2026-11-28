@@ -4495,7 +4495,6 @@ class PPMSPanelView:
             with lock:
                 return (
                     state["abandoned"]
-                    or state["recorded"]
                     or recorder is not panel.state.run_recorder
                     or recorder.closed
                     or panel.shell.closing

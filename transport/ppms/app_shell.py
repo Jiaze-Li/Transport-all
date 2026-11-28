@@ -495,6 +495,17 @@ class AppShell:
                 self.append_log(f"PPMS safe close incomplete: {error}")
             except BaseException:
                 pass
+            state = getattr(self, "state", None)
+            if state is not None and not state.closed:
+                try:
+                    state.safe_close(log_warning=self.append_log)
+                except BaseException as fallback_error:
+                    try:
+                        self.append_log(
+                            f"PPMS safe close fallback failed: {fallback_error}"
+                        )
+                    except BaseException:
+                        pass
 
     def request_close(self) -> None:
         if self.closing:
@@ -524,7 +535,8 @@ class AppShell:
         def close_everything() -> None:
             try:
                 self.safe_close_hardware()
-                self.state.wait_closed()
+                if self.state.closed:
+                    self.state.wait_closed()
             finally:
                 self.post_ui(finish_window_close)
 
@@ -551,7 +563,8 @@ def main() -> None:
         root.mainloop()
     finally:
         app.safe_close_hardware()
-        app.state.wait_closed()
+        if app.state.closed:
+            app.state.wait_closed()
 
 
 def run() -> None:

@@ -276,6 +276,33 @@ class CloseAdmissionAndOwnershipTests(unittest.TestCase):
         self.assertLess(events.index("task:finished"), events.index("disconnect:mfli"))
         self.assertNotIn(lease_key, visa_ctrl._INSTRUMENT_LEASES)
 
+    def test_app_shell_close_falls_back_to_state_safe_close_when_panel_close_raises(self):
+        from transport.ppms.app_shell import AppShell
+
+        state, events, lease_key = self._state_with_instruments()
+        harness = object.__new__(AppShell)
+        logs = []
+        posted = []
+        destroyed = threading.Event()
+        harness.state = state
+        harness.closing = False
+        harness.append_log = logs.append
+        harness.post_ui = lambda cb: (posted.append(cb), cb())
+        harness.root = types.SimpleNamespace(destroy=destroyed.set)
+        harness.ppms_panel = types.SimpleNamespace(
+            safe_close_ppms=mock.Mock(side_effect=RuntimeError("panel close boom"))
+        )
+
+        with mock.patch("transport.ppms.app_shell.messagebox.askyesno", return_value=True):
+            AppShell.request_close(harness)
+
+        self.assertTrue(destroyed.wait(timeout=5.0))
+        self.assertTrue(state.closed)
+        self.assertTrue(state.wait_closed(timeout=5.0))
+        self.assertIn("disconnect:mfli", events)
+        self.assertNotIn(lease_key, visa_ctrl._INSTRUMENT_LEASES)
+        self.assertTrue(any("panel close boom" in msg for msg in logs))
+
 
 class PngFinalizationTests(unittest.TestCase):
     def _make_panel_and_recorder(self, folder: Path, name: str = "run"):
@@ -475,6 +502,31 @@ class PngFinalizationTests(unittest.TestCase):
                 self.assertEqual(len(snap_events), 1)
                 self.assertEqual(snap_events[0]["status"], "saved")
                 self.assertTrue(snap_events[0]["saved"])
+            finally:
+                state.safe_close()
+
+    def test_successful_png_snapshot_still_emits_thread_log_line(self):
+        import transport.ppms.ui.theme as theme_mod
+
+        with tempfile.TemporaryDirectory() as tmp:
+            state, panel, recorder, posted = self._make_panel_and_recorder(
+                Path(tmp), "logged_save"
+            )
+            try:
+                logs = []
+                panel.shell.thread_log = logs.append
+                panel.shell.post_ui = lambda cb: (posted.append(cb), cb())
+
+                with (
+                    mock.patch.object(theme_mod, "SCAN_PLOT_SNAPSHOT_SETTLE_S", 0.0),
+                    mock.patch.object(theme_mod, "save_plot_canvas_snapshot"),
+                ):
+                    panel.capture_plot_snapshots(recorder, 1)
+
+                recorder.close("completed", points_saved=1)
+                self.assertTrue(
+                    any("plot snapshot:" in line and "saved" in line for line in logs)
+                )
             finally:
                 state.safe_close()
 
