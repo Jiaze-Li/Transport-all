@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-28T16:39:32.497Z",
+  "updatedAt": "2026-11-28T16:40:57.709Z",
   "task": {
     "id": "refactor/ppms-simplification-reliability",
     "branch": "refactor/ppms-simplification-reliability",
@@ -9,7 +9,7 @@
     "started": "2026-11-28T22:32:05+08:00",
     "status": "In progress",
     "current": "fix(ppms): protect 6221/2400 output-off on close and started PNG snapshot timeout race",
-    "next": "Review Draft PR #7 and authorize Ready for review if accepted",
+    "next": "Review Draft PR #7 fixes and authorize Ready for review if accepted",
     "history": [
       {
         "at": "2026-11-28T22:47:57+08:00",
