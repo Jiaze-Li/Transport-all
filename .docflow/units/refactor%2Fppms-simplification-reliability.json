@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-28T14:48:12.369Z",
+  "updatedAt": "2026-11-28T14:48:12.189Z",
   "task": {
     "id": "refactor/ppms-simplification-reliability",
     "branch": "refactor/ppms-simplification-reliability",
@@ -36,7 +36,7 @@
       "title": "refactor(ppms): remove redundant code and harden shutdown/recording",
       "url": "https://github.com/Jiaze-Li/Transport-all/pull/7",
       "merged": false,
-      "updatedAt": "2026-11-28T14:32:32Z"
+      "updatedAt": "2026-11-28T14:48:01Z"
     },
     "completed": null,
     "outcome": null
