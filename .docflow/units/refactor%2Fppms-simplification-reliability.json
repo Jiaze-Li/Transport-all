@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-28T14:48:12.189Z",
+  "updatedAt": "2026-11-28T14:50:54.061Z",
   "task": {
     "id": "refactor/ppms-simplification-reliability",
     "branch": "refactor/ppms-simplification-reliability",
@@ -8,12 +8,16 @@
     "task": "Development branch: refactor/ppms-simplification-reliability",
     "started": "2026-11-28T22:32:05+08:00",
     "status": "In progress",
-    "current": "refactor(ppms): remove dead entities, unify ScanRequest/CSV, harden close and PNG finalization",
+    "current": "test(ppms): align close wait, ScanRequest spy, and plot_snapshots assertions",
     "next": "",
     "history": [
       {
         "at": "2026-11-28T22:47:57+08:00",
         "text": "docs(ppms): close D2 record and bound reliability follow-up"
+      },
+      {
+        "at": "2026-11-28T22:50:42+08:00",
+        "text": "refactor(ppms): remove dead entities, unify ScanRequest/CSV, harden close and PNG finalization"
       }
     ],
     "commits": [
@@ -28,6 +32,12 @@
         "branch": "refactor/ppms-simplification-reliability",
         "timestamp": "2026-11-28T22:47:57+08:00",
         "message": "refactor(ppms): remove dead entities, unify ScanRequest/CSV, harden close and PNG finalization"
+      },
+      {
+        "sha": "1351b3e0a40b4dde94a2520942d0a6ccf9ab3664",
+        "branch": "refactor/ppms-simplification-reliability",
+        "timestamp": "2026-11-28T22:50:42+08:00",
+        "message": "test(ppms): align close wait, ScanRequest spy, and plot_snapshots assertions"
       }
     ],
     "pr": {
