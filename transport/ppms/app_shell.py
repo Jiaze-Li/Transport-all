@@ -8,7 +8,6 @@ import threading
 import time
 import tkinter as tk
 import traceback
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 from typing import Callable
@@ -60,10 +59,6 @@ class AppShell:
         self.root.after_idle(lambda: force_english_input_mode(self.root))
 
         self.ui_queue: queue.Queue[Callable[[], None]] = queue.Queue()
-        self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="led-io")
-        self.file_executor = ThreadPoolExecutor(
-            max_workers=1, thread_name_prefix="file-export"
-        )
         self.closing = False
         self.instrument_connection_indicators: dict[str, tuple[tk.Canvas, int]] = {}
         self.notebook: ttk.Notebook | None = None
@@ -529,9 +524,8 @@ class AppShell:
         def close_everything() -> None:
             try:
                 self.safe_close_hardware()
+                self.state.wait_closed()
             finally:
-                self.file_executor.shutdown(wait=False, cancel_futures=False)
-                self.executor.shutdown(wait=False, cancel_futures=True)
                 self.post_ui(finish_window_close)
 
         threading.Thread(
@@ -557,7 +551,7 @@ def main() -> None:
         root.mainloop()
     finally:
         app.safe_close_hardware()
-        app.executor.shutdown(wait=False, cancel_futures=True)
+        app.state.wait_closed()
 
 
 def run() -> None:

@@ -42,7 +42,6 @@ def _make_request(mode="Current"):
         approach_code=0,
         transport_settings={"harmonic_passes": ({"active_lockins": ()},)},
         total_points=1,
-        estimated_seconds=1.0,
         sr830_tc_code=10,
     )
 
@@ -199,6 +198,7 @@ class ZurichCloseOrderTests(unittest.TestCase):
         allow_worker_read.set()
         self.assertTrue(worker_done.wait(timeout=5.0))
         state.ppms_executor.shutdown(wait=True)
+        self.assertTrue(state.wait_closed(timeout=5.0))
 
         self.assertEqual(worker_errors, [])
         self.assertTrue(mfli_disconnected.is_set())
@@ -250,6 +250,7 @@ class ZurichCloseOrderTests(unittest.TestCase):
             allow_worker_exit.set()
             self.assertTrue(worker_done.wait(timeout=5.0))
             state.ppms_executor.shutdown(wait=True)
+            self.assertTrue(state.wait_closed(timeout=5.0))
 
         self.assertEqual(worker_errors, [])
         self.assertFalse(disconnected_early, "A2-3: MFLI disconnected before ScanCloseHandoff.end()")
@@ -312,6 +313,7 @@ class ZurichCloseOrderTests(unittest.TestCase):
                 self.assertTrue(worker_done.wait(timeout=5.0))
                 state.zurich_executor.shutdown(wait=True)
                 state.ppms_executor.shutdown(wait=True)
+                self.assertTrue(state.wait_closed(timeout=5.0))
 
                 self.assertEqual(unexpected_errors, [])
                 self.assertTrue(mfli_disconnected.is_set())
@@ -353,7 +355,6 @@ class ZurichCloseOrderTests(unittest.TestCase):
 
         panel.runner.nested_scan_worker = fake_nested_worker
         state.scan_running = True
-        state.close_handoff.begin()
 
         def run_queued_scan():
             try:
@@ -361,10 +362,9 @@ class ZurichCloseOrderTests(unittest.TestCase):
             except BaseException as exc:
                 worker_errors.append(exc)
             finally:
-                state.close_handoff.end()
                 queued_scan_done.set()
 
-        state.ppms_executor.submit(run_queued_scan)
+        state.submit_scan(run_queued_scan)
 
         panel.shell.closing = True
         panel.safe_close_ppms()
@@ -377,6 +377,7 @@ class ZurichCloseOrderTests(unittest.TestCase):
         self.assertTrue(queued_scan_done.wait(timeout=5.0))
         state.zurich_executor.shutdown(wait=True)
         state.ppms_executor.shutdown(wait=True)
+        self.assertTrue(state.wait_closed(timeout=5.0))
 
         self.assertEqual(worker_errors, [])
         self.assertTrue(mfli_disconnected.is_set())
@@ -441,6 +442,7 @@ class ZurichCloseOrderTests(unittest.TestCase):
         close_thread.join(timeout=5.0)
         self.assertFalse(close_thread.is_alive())
         state.ppms_executor.shutdown(wait=True)
+        self.assertTrue(state.wait_closed(timeout=5.0))
 
         self.assertEqual(connect_errors, [])
         self.assertTrue(mfli_disconnected.is_set())

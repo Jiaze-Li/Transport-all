@@ -88,7 +88,6 @@ class TkIndependentFinalizationTests(unittest.TestCase):
                     approach_code=0,
                     transport_settings={"harmonic_passes": ()},
                     total_points=1,
-                    estimated_seconds=1.0,
                     sr830_tc_code=10,
                 )
                 try:
@@ -137,7 +136,6 @@ class TkIndependentFinalizationTests(unittest.TestCase):
                     approach_code=0,
                     transport_settings={"harmonic_passes": ()},
                     total_points=1,
-                    estimated_seconds=1.0,
                     sr830_tc_code=10,
                 )
                 runner.run(request, sink=sink)

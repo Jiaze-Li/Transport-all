@@ -100,9 +100,8 @@ python ci/run_suite.py
 ```
 
 - The main program's PPMS tests, run against this application. Tests of other
-  pages in the same files were taken out with
-  [`tools/prune_tests.py`](tools/prune_tests.py), which prints the reason for
-  each one it removes.
+  pages in the same files were historically separated with
+  `tools/prune_tests.py` (now retired).
 - Jiaze Li's tests of the package modules.
 - `Other-files/ci/ppms_checks.py` builds the real window on GitHub's machines
   at the lab PC's screen sizes and saves screenshots.

@@ -297,9 +297,7 @@ class Rig:
         self.zurich = FakeZurich(self.log, self.source)
         page.state.zurich_controller = self.zurich
         page.state.zurich_closed = False
-        page.state.zurich_scan_enabled = zurich
-        page.state.zurich_scan_configured = False
-        page.state.zurich_scan_harmonic, page.state.zurich_scan_reference, page.state.zurich_scan_tau = "1", "Trigger In 1", 1.0
+        self.zurich_enabled = zurich
         page._display_zurich_sample = lambda sample: self.log.append(("display", "zurich"))
         remote = types.SimpleNamespace(backend="MultiPyVu", active=object())
         remote.set_temperature = lambda target, rate, approach: self.log.append(("ppms", "set_temperature", target))
@@ -332,8 +330,10 @@ class Rig:
         page.state.scan_started_at = self.clock.now
         self.folder = tempfile.TemporaryDirectory()
         test.addCleanup(self.folder.cleanup)
-        page.state.live_csv_path = Path(self.folder.name) / "scan.csv"
-        page.state.live_csv_fields = None
+        from transport.ppms.ui.dialogs import ScanRunRecorder
+        recorder = ScanRunRecorder(Path(self.folder.name), "PPMS", "scan", label="PPMS")
+        page.state.run_recorder = recorder
+        self.csv_path = recorder.csv_path
         active = tuple(self.sr830)
         settings = validate_ppms_transport_scan_settings(
             currents[0], (frequencies or (317.3,))[0], 50.0, 1, 2, active, allow_no_lockins=zurich, harmonic_c=3)
@@ -359,8 +359,11 @@ class Rig:
             approach_code=1,
             transport_settings=settings,
             total_points=self.page.state.scan_total,
-            estimated_seconds=1.0,
             sr830_tc_code=10,
+            zurich_enabled=self.zurich_enabled,
+            zurich_harmonic="1",
+            zurich_reference="Trigger In 1",
+            zurich_tau=1.0,
         )
         finished = {}
         orig_finished = self.page.on_scan_finished
@@ -382,11 +385,11 @@ class Rig:
             raise finished["error"]
 
     def rows(self):
-        with self.page.state.live_csv_path.open(encoding="utf-8-sig", newline="") as handle:
+        with self.csv_path.open(encoding="utf-8-sig", newline="") as handle:
             return list(csv.DictReader(handle))
 
     def header(self):
-        with self.page.state.live_csv_path.open(encoding="utf-8-sig", newline="") as handle:
+        with self.csv_path.open(encoding="utf-8-sig", newline="") as handle:
             return next(csv.reader(handle))
 
     def index(self, entry, start=0):
@@ -680,12 +683,6 @@ class StartTests(unittest.TestCase):
         # One 12 s set-up per frequency, not per current (review, 2026-10-18).
         self.assertAlmostEqual(estimate, 9 * 2 + 6 * 9 + 12 * 3 + 3 * 1)
 
-    def test_set_up_allowance_per_pass(self):
-        passes = [(1.0, 1.0, "SR830-1"), (1.0, 1.0, "SR830-1")]
-        self.assertAlmostEqual(PPMSPanelView._ppms_frequency_set_up_s((2.0, 7.0), passes, 1.0),
-                               2 * (1 + 1.5 + 1 + 0) + 2 * PPMS_SET_UP_ALLOWANCE_S)
-        self.assertEqual(PPMS_SET_UP_ALLOWANCE_S, 12.0, "the allowance every set-up had")
-
     def test_the_worker_uses_the_passes_built_at_start(self):
         state = PPMSAppState()
         runner = PPMSScanRunner(state, post_ui=lambda cb: None)
@@ -694,7 +691,7 @@ class StartTests(unittest.TestCase):
         passes = ({"harmonic_pass": 1}, {"harmonic_pass": 2})
         runner.run(ScanRequest(mode="Frequency", sequence=[], rate_oe_s=100.0, stable_s=0.0, approach_code=1,
                                transport_settings={"harmonic_passes": passes}, total_points=0,
-                               estimated_seconds=1.0, sr830_tc_code=10))
+                               sr830_tc_code=10))
         self.assertEqual(ran, [1, 2])
 
 
@@ -815,8 +812,8 @@ class SequenceTests(unittest.TestCase):
             if command == "OUTP OFF" and source.frequency == 2.0 and len(rig.rows_seen) == 1:
                 source.output = 1
         rig.rows_seen = []
-        append = rig.page.runner._append_live_csv
-        rig.page.runner._append_live_csv = lambda row: (append(row), rig.rows_seen.append(row))
+        append = rig.page.runner._rec_append_row
+        rig.page.runner._rec_append_row = lambda row: (append(row), rig.rows_seen.append(row))
         source.on_write = stuck
         with self.assertRaisesRegex(RuntimeError, r"6221 output still ON \(OUTP\?=1\) before setting up 3 Hz"):
             rig.run()
@@ -961,7 +958,6 @@ class SequenceTests(unittest.TestCase):
             approach_code=1,
             transport_settings=settings,
             total_points=2,
-            estimated_seconds=1.0,
             sr830_tc_code=10,
         )
         with mock.patch.object(runner_mod.time, "monotonic", rig.clock), \

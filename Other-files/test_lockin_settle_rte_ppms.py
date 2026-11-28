@@ -188,8 +188,8 @@ class PPMSWorkerTests(NoWindows):
         obj.state.scan_stop_event = ClockEvent(self.clock, self.log)
         obj.state.scan_started_at = self.clock.now
         obj.state.sr830_time_constant_codes = dict(codes or {"830_a": 10})
-        obj.state.zurich_scan_enabled = zurich_tau is not None
-        obj.state.zurich_scan_tau = zurich_tau or 1.0
+        self.zurich_enabled = zurich_tau is not None
+        self.zurich_tau = zurich_tau or 1.0
         obj.state.ppms_instrument_controllers = {
             key: types.SimpleNamespace(resource_name=f"GPIB0::{address}::INSTR")
             for key, address in (("830_a", 8), ("830_b", 9), ("830_c", 10))}
@@ -216,7 +216,7 @@ class PPMSWorkerTests(NoWindows):
         obj.shell = types.SimpleNamespace(closing=False, post_ui=lambda cb: None, thread_log=mock.Mock())
         obj.thread_log = obj.shell.thread_log
         obj.runner = PPMSScanRunner(obj.state, post_ui=lambda cb: None, read_live_fn=read_live)
-        obj.runner._append_live_csv = lambda row, sink=None: None
+        obj.runner._rec_append_row = lambda row: None
         obj.runner.configure_transport_scan = lambda config, sink=None: log.append(("configure",))
         obj.runner.update_transport_current = lambda config: log.append(("amplitude", config["current_rms_ma"]))
         obj.runner._stop_transport_source = lambda **_options: log.append(("off",))
@@ -273,8 +273,9 @@ class PPMSWorkerTests(NoWindows):
             approach_code=1,
             transport_settings=settings,
             total_points=len(sequence),
-            estimated_seconds=1.0,
             sr830_tc_code=10,
+            zurich_enabled=self.zurich_enabled,
+            zurich_tau=self.zurich_tau,
         )
         with mock.patch.object(runner_mod, "PPMSMotorDebug", self.motor), \
                 mock.patch.object(runner_mod.time, "monotonic", self.clock):
@@ -429,7 +430,6 @@ class PPMSStartTests(NoWindows):
         if zurich_tau is not None:
             obj.ppms_lockin_selection = {"830_a": Var(True), "zurich": Var(True)}
             obj.state.zurich_controller = types.SimpleNamespace(mfli_connected=True, mfli_has_multi_demod=lambda: True)
-            obj.state.zurich_scan_enabled, obj.state.zurich_scan_tau = True, zurich_tau
         obj.state.last_readback = dict(temperature_k=300, field_oe=100)
         for name in ("_redraw_ppms_transport_plot", "_update_ppms_control_ui",
                      "ppms_field_scan_progress", "ppms_transport_status_var"):
@@ -542,9 +542,7 @@ class PPMSStartTests(NoWindows):
         panel.state.zurich_controller.mfli_connected = True
         panel.zurich_harmonic.set("1")
         panel.zurich_timeconstant.set("2")
-        panel.state.zurich_scan_tau = 1.0                  # stale until Start reads the box
         ask = self.start(panel, yes=False)
-        self.assertEqual(panel.state.zurich_scan_tau, 2.0)
         self.assertIn("Wait before each reading: 2 s (1 x 2 s, the time constant of the Zurich, the slowest "
                       "lock-in measured; Settle s is 0.5 s)\n", ask.call_args.args[2])
 

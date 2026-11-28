@@ -293,7 +293,8 @@ class RunFolderAndZeroTests(unittest.TestCase):
         page = Page(self)
         page.panel.ppms_sr830_time_constant_var.set("3 s")
         page.start()
-        self.assertEqual(page.panel.state.scan_sr830_tc_code, STFMR_LOCKIN_SR830_TIME_CONSTANTS["3 s"])
+        request = page.panel.state.ppms_executor.submit.call_args.args[1]
+        self.assertEqual(request.sr830_tc_code, STFMR_LOCKIN_SR830_TIME_CONSTANTS["3 s"])
 
 
 class FieldScanEndTests(unittest.TestCase):
@@ -447,7 +448,7 @@ class FieldScanEndTests(unittest.TestCase):
         remote.read_environment.side_effect = [{'field_oe': 0., 'field_status': 'StableDriven'},
                                                {'field_oe': 0., 'field_status': 'StablePersistent'}]
         runner.run(ScanRequest(mode="Field", sequence=[], rate_oe_s=100.0, stable_s=0.0, approach_code=1,
-                               transport_settings={"harmonic_passes": ({},)}, total_points=0, estimated_seconds=1.0, sr830_tc_code=10))
+                               transport_settings={"harmonic_passes": ({},)}, total_points=0, sr830_tc_code=10))
         self.assertEqual(order, ["scan", "6221 zeroed", ("field", 1), ("field", 0)])
         self.assertTrue(state.zero_persist_completed)
 
@@ -579,9 +580,19 @@ class SettleWithoutTkTests(unittest.TestCase):
     """P6: the worker's wait reads the 'SR830 TC' choice Start read."""
 
     def test_the_worker_never_reads_the_choice(self):
+        from transport.ppms.engine.runner import ScanRequest
         state_obj = PPMSAppState()
-        state_obj.scan_sr830_tc_code = STFMR_LOCKIN_SR830_TIME_CONSTANTS["3 s"]
         runner = PPMSScanRunner(state_obj, post_ui=lambda callback: None)
+        runner._active_request = ScanRequest(
+            mode="Field",
+            sequence=(),
+            rate_oe_s=100.0,
+            stable_s=0.5,
+            approach_code=0,
+            transport_settings={},
+            total_points=0,
+            sr830_tc_code=STFMR_LOCKIN_SR830_TIME_CONSTANTS["3 s"],
+        )
         self.assertEqual(runner._point_settle(0.5, ("830_a",), None), (3.0, 3.0))
 
 
@@ -591,8 +602,6 @@ class SetIZurichTests(unittest.TestCase):
 
     def test_set_i_sets_the_6221_alone(self):
         panel, _ttk = build_ppms_panel()
-        panel.state.zurich_scan_enabled, panel.state.zurich_scan_configured = True, False   # a Start that returned early
-        panel.state.zurich_scan_harmonic, panel.state.zurich_scan_reference, panel.state.zurich_scan_tau = "1", "Trigger In 1", 0.1
         panel._require_ppms_control_ready = mock.Mock()
         panel._ppms_direct_transport_settings = mock.Mock(return_value=dict(current_rms_ma=1.0, frequency_hz=317.3))
         commands = []
