@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-28T14:32:21.780Z",
+  "updatedAt": "2026-11-28T14:32:42.993Z",
   "task": {
     "id": "refactor/ppms-simplification-reliability",
     "branch": "refactor/ppms-simplification-reliability",
@@ -19,7 +19,14 @@
         "message": "docs(ppms): close D2 record and bound reliability follow-up"
       }
     ],
-    "pr": null,
+    "pr": {
+      "number": 7,
+      "state": "open",
+      "title": "refactor(ppms): remove redundant code and harden shutdown/recording",
+      "url": "https://github.com/Jiaze-Li/Transport-all/pull/7",
+      "merged": false,
+      "updatedAt": "2026-11-28T14:32:32Z"
+    },
     "completed": null,
     "outcome": null
   }
