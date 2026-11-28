@@ -1001,9 +1001,13 @@ def save_scan_plot_snapshots(
     redraw=None,
     closing: bool = False,
     log_fn=None,
+    aborted=None,
 ) -> str:
+    def _aborted() -> bool:
+        return bool(aborted is not None and aborted())
+
     try:
-        if recorder is None or recorder.closed or int(points) <= 0 or closing:
+        if recorder is None or recorder.closed or int(points) <= 0 or closing or _aborted():
             return ""
         directory = Path(recorder.directory)
         stem = directory.name
@@ -1016,14 +1020,24 @@ def save_scan_plot_snapshots(
     failed: list[str] = []
     try:
         if redraw is not None:
+            if _aborted():
+                return ""
             redraw()
+        if _aborted():
+            return ""
         root.update_idletasks()
         if sys.platform == "win32":
             ctypes.windll.gdi32.GdiFlush()
+        if _aborted():
+            return ""
         time.sleep(SCAN_PLOT_SNAPSHOT_SETTLE_S)
     except BaseException:
         pass
+    if _aborted():
+        return ""
     for suffix, widget in plots:
+        if _aborted():
+            return ""
         try:
             path = directory / f"{stem}_{suffix}_snapshot.png"
             number = 0
@@ -1034,12 +1048,20 @@ def save_scan_plot_snapshots(
             saved.append(path.name)
         except BaseException as error:
             failed.append(f"{suffix}: {' '.join(str(error).split())[:160]}")
+    if _aborted():
+        return ""
     problem = "; ".join(failed)
     try:
-        recorder.event("plot_snapshots", saved=not failed, files=saved, error=problem)
+        recorder.event(
+            "plot_snapshots",
+            saved=not failed,
+            status="failed" if failed else "saved",
+            files=saved,
+            error=problem,
+        )
     except BaseException:
         pass
-    if log_fn is not None:
+    if log_fn is not None and not _aborted():
         try:
             log_fn(
                 f"{recorder.label} plot snapshot: "

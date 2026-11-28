@@ -201,6 +201,81 @@ class CloseAdmissionAndOwnershipTests(unittest.TestCase):
         self.assertLess(events.index("task:finished"), events.index("disconnect:mfli"))
         self.assertNotIn(lease_key, visa_ctrl._INSTRUMENT_LEASES)
 
+    def test_queued_output_off_not_cancelled_while_queued_auxiliary_work_is_cancelled(self):
+        state, events, lease_key = self._state_with_instruments()
+        blockers_entered = []
+        release_blockers = threading.Event()
+        for _ in range(5):
+            entered = threading.Event()
+            blockers_entered.append(entered)
+            state.ppms_executor.submit(
+                lambda e=entered: (e.set(), release_blockers.wait(timeout=5.0))
+            )
+        for entered in blockers_entered:
+            self.assertTrue(entered.wait(timeout=5.0))
+
+        aux_ran = threading.Event()
+        aux_future = state.ppms_executor.submit(aux_ran.set)
+        output_off_ran = threading.Event()
+        output_off_future = state.submit_output_off(
+            lambda: (events.append("output_off:ran"), output_off_ran.set())
+        )
+
+        state.safe_close()
+        self.assertTrue(aux_future.cancelled())
+        self.assertFalse(output_off_future.cancelled())
+        self.assertIn(lease_key, visa_ctrl._INSTRUMENT_LEASES)
+
+        release_blockers.set()
+        self.assertTrue(state.wait_closed(timeout=5.0))
+        self.assertFalse(aux_ran.is_set())
+        self.assertTrue(output_off_ran.is_set())
+        self.assertLess(events.index("output_off:ran"), events.index("disconnect:mfli"))
+        self.assertNotIn(lease_key, visa_ctrl._INSTRUMENT_LEASES)
+
+    def test_timeout_forces_6221_2400_outputs_off_while_retaining_ownership(self):
+        state, events, lease_key = self._state_with_instruments()
+        forced_off = threading.Event()
+        forced_keys = set()
+        for key in ("6221", "2400"):
+            ctrl = state.ppms_instrument_controllers[key]
+            ctrl.safe_output_off = lambda k=key: (
+                events.append(f"safe_output_off:{k}"),
+                forced_keys.add(k),
+                forced_off.set() if len(forced_keys) == 2 else None,
+            )
+
+        started = threading.Event()
+        release = threading.Event()
+        warning_logged = threading.Event()
+
+        def slow_task():
+            started.set()
+            release.wait(timeout=5.0)
+            events.append("task:finished")
+
+        def warn(msg: str) -> None:
+            if "pending" in msg.lower():
+                warning_logged.set()
+
+        state.ppms_executor.submit(slow_task)
+        self.assertTrue(started.wait(timeout=5.0))
+
+        with mock.patch.object(state_mod, "PPMS_CLOSE_DRAIN_TIMEOUT_S", 0.05):
+            state.safe_close(log_warning=warn)
+            self.assertTrue(warning_logged.wait(timeout=2.0))
+            self.assertTrue(forced_off.wait(timeout=2.0))
+            self.assertEqual(forced_keys, {"6221", "2400"})
+            self.assertFalse(state.wait_closed(timeout=0.05))
+            self.assertNotIn("disconnect:mfli", events)
+            self.assertIn(lease_key, visa_ctrl._INSTRUMENT_LEASES)
+
+            release.set()
+            self.assertTrue(state.wait_closed(timeout=5.0))
+
+        self.assertLess(events.index("task:finished"), events.index("disconnect:mfli"))
+        self.assertNotIn(lease_key, visa_ctrl._INSTRUMENT_LEASES)
+
 
 class PngFinalizationTests(unittest.TestCase):
     def _make_panel_and_recorder(self, folder: Path, name: str = "run"):
@@ -287,6 +362,119 @@ class PngFinalizationTests(unittest.TestCase):
                 snap = [e for e in _log_events(recorder) if e["event"] == "plot_snapshots"][0]
                 self.assertEqual(snap["status"], "skipped")
                 self.assertEqual(snap["reason"], "closing")
+            finally:
+                state.safe_close()
+
+    def test_started_png_snapshot_that_times_out_records_once_and_never_writes_after_run_finished(self):
+        import transport.ppms.ui.theme as theme_mod
+
+        with tempfile.TemporaryDirectory() as tmp:
+            state, panel, recorder, posted = self._make_panel_and_recorder(
+                Path(tmp), "started_timeout"
+            )
+            try:
+                redraw_entered = threading.Event()
+                release_redraw = threading.Event()
+                callback_done = threading.Event()
+
+                def slow_redraw():
+                    redraw_entered.set()
+                    release_redraw.wait(timeout=5.0)
+
+                panel._redraw_ppms_transport_plot = slow_redraw
+                real_event_wait = threading.Event.wait
+
+                def wait_after_started(ev, timeout=None):
+                    if timeout == 2.0 and ev is not redraw_entered:
+                        self.assertTrue(real_event_wait(redraw_entered, timeout=2.0))
+                        return False
+                    return real_event_wait(ev, timeout=timeout)
+
+                def run_ui_callback():
+                    try:
+                        posted[0]()
+                    finally:
+                        callback_done.set()
+
+                with (
+                    mock.patch.object(theme_mod, "SCAN_PLOT_SNAPSHOT_SETTLE_S", 0.0),
+                    mock.patch.object(theme_mod, "save_plot_canvas_snapshot") as grab_mock,
+                    mock.patch.object(
+                        panel_mod.threading.Event,
+                        "wait",
+                        side_effect=wait_after_started,
+                        autospec=True,
+                    ),
+                ):
+                    worker = threading.Thread(
+                        target=lambda: panel.capture_plot_snapshots(recorder, 1)
+                    )
+                    worker.start()
+                    # Wait until post_ui has been called, then run the UI callback on a UI thread.
+                    for _ in range(200):
+                        if posted:
+                            break
+                        threading.Event().wait(0.01)
+                    self.assertEqual(len(posted), 1)
+                    ui_thread = threading.Thread(target=run_ui_callback)
+                    ui_thread.start()
+                    worker.join(timeout=5.0)
+                    self.assertFalse(worker.is_alive())
+
+                    # Close the run (writes run_finished) while the UI callback is still blocked.
+                    recorder.close("completed", points_saved=1)
+                    release_redraw.set()
+                    ui_thread.join(timeout=5.0)
+                    self.assertTrue(callback_done.is_set())
+                    grab_mock.assert_not_called()
+
+                events = _log_events(recorder)
+                names = [e["event"] for e in events]
+                snap_events = [e for e in events if e["event"] == "plot_snapshots"]
+                self.assertEqual(len(snap_events), 1)
+                self.assertEqual(snap_events[0]["status"], "timed_out")
+                self.assertFalse(snap_events[0]["saved"])
+                self.assertLess(names.index("plot_snapshots"), names.index("run_finished"))
+                self.assertEqual(names[-1], "run_finished")
+                self.assertEqual(list(recorder.directory.glob("*.png")), [])
+            finally:
+                state.safe_close()
+
+    def test_started_png_snapshot_finishing_at_timeout_boundary_records_only_once(self):
+        import transport.ppms.ui.theme as theme_mod
+
+        with tempfile.TemporaryDirectory() as tmp:
+            state, panel, recorder, posted = self._make_panel_and_recorder(
+                Path(tmp), "boundary_saved"
+            )
+            try:
+                real_event_wait = threading.Event.wait
+
+                def wait_that_runs_callback_and_reports_timeout(ev, timeout=None):
+                    if timeout == 2.0:
+                        posted[0]()
+                        return False
+                    return real_event_wait(ev, timeout=timeout)
+
+                with (
+                    mock.patch.object(theme_mod, "SCAN_PLOT_SNAPSHOT_SETTLE_S", 0.0),
+                    mock.patch.object(theme_mod, "save_plot_canvas_snapshot"),
+                    mock.patch.object(
+                        panel_mod.threading.Event,
+                        "wait",
+                        side_effect=wait_that_runs_callback_and_reports_timeout,
+                        autospec=True,
+                    ),
+                ):
+                    panel.capture_plot_snapshots(recorder, 1)
+
+                recorder.close("completed", points_saved=1)
+                snap_events = [
+                    e for e in _log_events(recorder) if e["event"] == "plot_snapshots"
+                ]
+                self.assertEqual(len(snap_events), 1)
+                self.assertEqual(snap_events[0]["status"], "saved")
+                self.assertTrue(snap_events[0]["saved"])
             finally:
                 state.safe_close()
 

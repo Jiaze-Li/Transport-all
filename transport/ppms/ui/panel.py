@@ -2898,7 +2898,7 @@ class PPMSPanelView:
                 else "No source meter connected; output state cannot be confirmed"
             )
 
-        future = self.state.ppms_executor.submit(work)
+        future = self.state.submit_output_off(work)
         if running_scan and self.state.run_recorder is not None:
             self.state.run_recorder.event("stop_requested", button="I off")
 
@@ -4489,12 +4489,52 @@ class PPMSPanelView:
         done = threading.Event()
         lock = threading.Lock()
         state = {"started": False, "abandoned": False, "recorded": False}
+        panel = self
+
+        def is_abandoned() -> bool:
+            with lock:
+                return (
+                    state["abandoned"]
+                    or state["recorded"]
+                    or recorder is not panel.state.run_recorder
+                    or recorder.closed
+                    or panel.shell.closing
+                    or panel.state.closed
+                )
+
+        class _SnapshotRecorderGate:
+            @property
+            def closed(self) -> bool:
+                return recorder.closed
+
+            @property
+            def directory(self):
+                return recorder.directory
+
+            @property
+            def label(self):
+                return recorder.label
+
+            def event(self, name: str, /, **details) -> bool:
+                with lock:
+                    if (
+                        state["abandoned"]
+                        or state["recorded"]
+                        or recorder is not panel.state.run_recorder
+                        or recorder.closed
+                    ):
+                        return False
+                    written = recorder.event(name, **details)
+                    if written:
+                        state["recorded"] = True
+                    return written
 
         def capture() -> None:
             try:
                 with lock:
                     if (
                         state["abandoned"]
+                        or state["recorded"]
                         or recorder is not self.state.run_recorder
                         or recorder.closed
                         or self.shell.closing
@@ -4505,38 +4545,48 @@ class PPMSPanelView:
                 try:
                     save_scan_plot_snapshots(
                         self.root,
-                        recorder,
+                        _SnapshotRecorderGate(),
                         (("plots", self.ppms_plot_frame),),
                         points=points,
                         redraw=self._redraw_ppms_transport_plot,
                         closing=self.shell.closing,
                         log_fn=self.shell.thread_log,
+                        aborted=is_abandoned,
                     )
-                    with lock:
-                        state["recorded"] = True
                 except Exception as error:
-                    try:
-                        recorder.event(
-                            "plot_snapshots",
-                            saved=False,
-                            status="failed",
-                            files=[],
-                            error=str(error),
-                        )
-                        with lock:
-                            state["recorded"] = True
-                    except Exception:
-                        pass
+                    with lock:
+                        if (
+                            not state["abandoned"]
+                            and not state["recorded"]
+                            and recorder is self.state.run_recorder
+                            and not recorder.closed
+                        ):
+                            try:
+                                if recorder.event(
+                                    "plot_snapshots",
+                                    saved=False,
+                                    status="failed",
+                                    files=[],
+                                    error=str(error),
+                                ):
+                                    state["recorded"] = True
+                            except Exception:
+                                pass
             finally:
                 done.set()
 
         self.shell.post_ui(capture)
         if not done.wait(timeout=2.0):
             with lock:
-                if not state["started"]:
-                    state["abandoned"] = True
-                recorded = state["recorded"]
-            if not recorded and not recorder.closed:
+                state["abandoned"] = True
+                should_record = (
+                    not state["recorded"]
+                    and recorder is self.state.run_recorder
+                    and not recorder.closed
+                )
+                if should_record:
+                    state["recorded"] = True
+            if should_record:
                 try:
                     recorder.event(
                         "plot_snapshots",
@@ -4549,8 +4599,14 @@ class PPMSPanelView:
                     pass
         else:
             with lock:
-                recorded = state["recorded"]
-            if not recorded and not recorder.closed:
+                should_record = (
+                    not state["recorded"]
+                    and recorder is self.state.run_recorder
+                    and not recorder.closed
+                )
+                if should_record:
+                    state["recorded"] = True
+            if should_record:
                 reason = (
                     "closing"
                     if (self.shell.closing or self.state.closed)

@@ -47,6 +47,7 @@ class PPMSAppState:
         self._close_done = threading.Event()
         self._ppms_futures: set = set()
         self._zurich_futures: set = set()
+        self._protected_futures: set = set()
         self._scan_future = None
         self.ppms_executor = ThreadPoolExecutor(
             max_workers=5, thread_name_prefix="ppms"
@@ -148,8 +149,23 @@ class PPMSAppState:
     def _forget_future(self, tracked: set, future) -> None:
         with self._lifecycle_lock:
             tracked.discard(future)
+            self._protected_futures.discard(future)
             if self._scan_future is future:
                 self._scan_future = None
+
+    def submit_output_off(self, fn, /, *args, **kwargs):
+        """Submit a 6221/2400 output-off task that safe_close must not cancel."""
+        with self._lifecycle_lock:
+            if self.closed:
+                raise RuntimeError("PPMS application is closing")
+            future = self.ppms_executor.submit(fn, *args, **kwargs)
+            if hasattr(future, "add_done_callback"):
+                if not hasattr(future, "done") or not future.done():
+                    self._protected_futures.add(future)
+                future.add_done_callback(
+                    lambda f: self._forget_future(self._ppms_futures, f)
+                )
+            return future
 
     def submit_scan(self, fn, /, *args, **kwargs):
         """Atomically mark scan handoff active and submit the scan to ppms_executor."""
@@ -200,7 +216,10 @@ class PPMSAppState:
             for future in list(self._zurich_futures):
                 future.cancel()
             for future in list(self._ppms_futures):
-                if future is not self._scan_future:
+                if (
+                    future is not self._scan_future
+                    and future not in self._protected_futures
+                ):
                     future.cancel()
 
             pending = [
@@ -268,9 +287,32 @@ class PPMSAppState:
             for error in errors:
                 report_warning(f"PPMS safe-close warning: {error}")
 
+        def emergency_outputs_off() -> None:
+            for key in ("6221", "2400"):
+                controller = self.ppms_instrument_controllers.get(key)
+                if controller is None:
+                    continue
+                lock = getattr(controller, "lock", None)
+                acquired = True
+                if lock is not None:
+                    acquired = lock.acquire(timeout=0.5)
+                if not acquired:
+                    report_warning(
+                        f"PPMS safe-close warning: {key} lock busy while turning output off"
+                    )
+                    continue
+                try:
+                    controller.safe_output_off()
+                except BaseException as error:
+                    report_warning(f"PPMS safe-close warning: {key}: {error}")
+                finally:
+                    if lock is not None:
+                        lock.release()
+
         def wait_and_cleanup() -> None:
             try:
                 remaining = list(pending)
+                outputs_forced_off = False
                 while remaining:
                     _done, not_done = wait_futures(
                         remaining, timeout=PPMS_CLOSE_DRAIN_TIMEOUT_S
@@ -281,6 +323,9 @@ class PPMSAppState:
                             f"PPMS safe-close pending: waiting for {len(remaining)} "
                             "in-flight hardware task(s) before disconnecting"
                         )
+                        if not outputs_forced_off:
+                            outputs_forced_off = True
+                            emergency_outputs_off()
                 try:
                     self.ppms_executor.shutdown(wait=True, cancel_futures=False)
                 except BaseException:
