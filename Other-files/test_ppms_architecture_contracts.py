@@ -403,6 +403,7 @@ class QueuedScanAndInflightShutdownTests(unittest.TestCase):
         self.assertFalse(disconnected.wait(0.1))
         allow_finish.set()
         close_thread.join(timeout=5.0)
+        self.assertTrue(state.wait_closed(timeout=5.0))
         self.assertTrue(disconnected.is_set())
         self.assertLess(events.index("task:done"), events.index("disconnect:env"))
         self.assertLess(events.index("task:done"), events.index("disconnect:mfli"))

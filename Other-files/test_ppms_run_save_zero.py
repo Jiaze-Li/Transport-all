@@ -225,7 +225,7 @@ class RunFolderAndZeroTests(unittest.TestCase):
         self.assertTrue(text.endswith("\n\nAt the end: 6221 zeroed"), text)
         self.assertGreaterEqual(len(page.later), 1, "opened from the Tk event loop")
         events = page.events()
-        self.assertEqual([e["event"] for e in events if e["event"] != "note"][-2:], ["outputs_zeroed", "run_finished"])
+        self.assertEqual([e["event"] for e in events if e["event"] != "note"][-3:], ["outputs_zeroed", "plot_snapshots", "run_finished"])
         self.assertEqual(events[-1]["outcome"], "error")
         self.assertIn("failed to lock", events[-1]["error"])
         self.assertEqual(events[-1]["points_saved"], 0)
@@ -292,8 +292,9 @@ class RunFolderAndZeroTests(unittest.TestCase):
     def test_the_start_reads_the_sr830_tc_choice_for_the_worker(self):
         page = Page(self)
         page.panel.ppms_sr830_time_constant_var.set("3 s")
-        page.start()
-        request = page.panel.state.ppms_executor.submit.call_args.args[1]
+        with mock.patch.object(page.panel.runner, "run", wraps=page.panel.runner.run) as run_spy:
+            page.start()
+        request = run_spy.call_args.args[0]
         self.assertEqual(request.sr830_tc_code, STFMR_LOCKIN_SR830_TIME_CONSTANTS["3 s"])
 
 

@@ -307,7 +307,7 @@ class ModeTests(unittest.TestCase):
             runner._rec_append_row(dict(field=1, x=2))
             runner._rec_append_row(dict(field=3, x=4))
             before = recorder.csv_path.read_bytes()
-            with self.assertRaisesRegex(RuntimeError, "columns"):
+            with self.assertRaisesRegex(ValueError, "columns"):
                 runner._rec_append_row(dict(field=5, y=6))
             self.assertEqual(recorder.csv_path.read_bytes(), before)
             recorder.close("completed")
