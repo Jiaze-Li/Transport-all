@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-28T17:00:11.551Z",
+  "updatedAt": "2026-11-28T17:11:38.039Z",
   "task": {
     "id": "refactor/ppms-simplification-reliability",
     "branch": "refactor/ppms-simplification-reliability",
@@ -9,7 +9,7 @@
     "started": "2026-11-28T22:32:05+08:00",
     "status": "In progress",
     "current": "fix(ppms): guard AppShell close fallback and keep PNG snapshot thread log",
-    "next": "Review Draft PR #7 fixes and authorize Ready for review if accepted",
+    "next": "PR #7 review READY on HEAD 598c2cd; ready for human merge decision",
     "history": [
       {
         "at": "2026-11-28T22:47:57+08:00",
