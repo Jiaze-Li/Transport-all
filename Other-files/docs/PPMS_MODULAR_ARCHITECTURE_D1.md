@@ -316,7 +316,7 @@ Baseline: `Transport-PPMS@ebe825d2180a5b7af77f67a2d659bd78ea8f6dfb`. Status: **B
 
 ## 8. D2 implementation record — Batch 2 (PR #6)
 
-Baseline: `Transport-PPMS@96361394f55d5632ce00a97afde33f527a9996e7` (PR #5 merged). Status: **Batch 2 complete in Draft PR #6 (code/packaging verified at `1c21a7d`)**.
+Baseline: `Transport-PPMS@96361394f55d5632ce00a97afde33f527a9996e7` (PR #5 merged). Status: **Batch 2 merged in PR #6 (`3e23be3`; final PR head `fe371a8`)**.
 
 Scope: remaining M2, M3, and residual M4 under the approved two-batch plan (§5). Complete the independent PPMS architecture, without changing established measurement behavior or introducing unnecessary abstractions.
 
@@ -341,5 +341,11 @@ Scope: remaining M2, M3, and residual M4 under the approved two-batch plan (§5)
    - **Tk-independent finalization:** `PPMSScanRunner.run()` zeroes 6221 outputs, performs interrupted field zeroing when applicable, writes `run_finished`, and closes `run_recorder` on the worker thread before notifying `ScanEventSink.on_scan_finished(...)` via `UiDispatcher`.
    - **Close / completion handoff:** `ScanCloseHandoff` coordinates `AppShell.request_close` with active worker execution so `PPMSAppState.safe_close()` waits cleanly without deadlocking on `drain_ui_queue` or losing `run_recorder.close()`.
 5. **Verification & CI Evidence (GitHub Actions):**
-   - `ppms-tests.yml` (Linux + Windows, 51 test modules including `test_ppms_architecture.py`, layout checks & screenshots, wheel build/install): Run [`46134247919`](https://github.com/Jiaze-Li/Transport-all/actions/runs/46134247919) at `1c21a7d4fd8082b21566bb1f68543ed17f8ebe02` — **success** on both Linux and Windows.
+   - `ppms-tests.yml` (Linux + Windows, 51 test modules including `test_ppms_architecture_contracts.py`, layout checks & screenshots, wheel build/install): Run [`46134247919`](https://github.com/Jiaze-Li/Transport-all/actions/runs/46134247919) at `1c21a7d4fd8082b21566bb1f68543ed17f8ebe02` — **success** on both Linux and Windows.
    - `ppms-windows-exe.yml` (PyInstaller one-file + one-folder build, `--package-self-test`, startup window check; `release` job skipped): Run [`46134243850`](https://github.com/Jiaze-Li/Transport-all/actions/runs/46134243850) at `1c21a7d4fd8082b21566bb1f68543ed17f8ebe02` — **success**.
+
+### Post-merge status and targeted follow-up
+
+The merged commit `3e23be390332545e2bff0f48d56ceb01ad96ddcf` passed [Linux/Windows PPMS tests](https://github.com/Jiaze-Li/Transport-all/actions/runs/46152657808) and the build, package self-test, and startup checks of the [Windows EXE workflow](https://github.com/Jiaze-Li/Transport-all/actions/runs/46152657822). Its release job failed because the fork has no `ppms-v1.0` tag. These checks are offline evidence, not physical-instrument acceptance.
+
+The D1/D2 architectural implementation is concluded. The user approved a bounded follow-up for code necessity and reliability, not another architecture redesign: remove proven redundant entities, unify duplicate recording/configuration paths, and resolve outstanding shutdown and PNG snapshot lifecycle issues. Preserve the existing module boundaries and scientific behavior. The follow-up's detailed acceptance requirements and evidence belong in its PR, not a new design document.
