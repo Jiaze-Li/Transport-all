@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-28T14:55:05.175Z",
+  "updatedAt": "2026-11-28T16:39:27.095Z",
   "task": {
     "id": "refactor/ppms-simplification-reliability",
     "branch": "refactor/ppms-simplification-reliability",
@@ -8,7 +8,7 @@
     "task": "Development branch: refactor/ppms-simplification-reliability",
     "started": "2026-11-28T22:32:05+08:00",
     "status": "In progress",
-    "current": "test(ppms): align close wait, ScanRequest spy, and plot_snapshots assertions",
+    "current": "fix(ppms): protect 6221/2400 output-off on close and started PNG snapshot timeout race",
     "next": "Review Draft PR #7 and authorize Ready for review if accepted",
     "history": [
       {
@@ -18,6 +18,10 @@
       {
         "at": "2026-11-28T22:50:42+08:00",
         "text": "refactor(ppms): remove dead entities, unify ScanRequest/CSV, harden close and PNG finalization"
+      },
+      {
+        "at": "2026-11-29T00:39:15+08:00",
+        "text": "test(ppms): align close wait, ScanRequest spy, and plot_snapshots assertions"
       }
     ],
     "commits": [
@@ -38,6 +42,12 @@
         "branch": "refactor/ppms-simplification-reliability",
         "timestamp": "2026-11-28T22:50:42+08:00",
         "message": "test(ppms): align close wait, ScanRequest spy, and plot_snapshots assertions"
+      },
+      {
+        "sha": "3894623d67641fcae4aa70b2fbadde4dc903696b",
+        "branch": "refactor/ppms-simplification-reliability",
+        "timestamp": "2026-11-29T00:39:15+08:00",
+        "message": "fix(ppms): protect 6221/2400 output-off on close and started PNG snapshot timeout race"
       }
     ],
     "pr": {
