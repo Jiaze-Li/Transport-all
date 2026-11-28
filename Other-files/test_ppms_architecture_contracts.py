@@ -88,7 +88,6 @@ class TkIndependentFinalizationTests(unittest.TestCase):
                     approach_code=0,
                     transport_settings={"harmonic_passes": ()},
                     total_points=1,
-                    estimated_seconds=1.0,
                     sr830_tc_code=10,
                 )
                 try:
@@ -137,7 +136,6 @@ class TkIndependentFinalizationTests(unittest.TestCase):
                     approach_code=0,
                     transport_settings={"harmonic_passes": ()},
                     total_points=1,
-                    estimated_seconds=1.0,
                     sr830_tc_code=10,
                 )
                 runner.run(request, sink=sink)
@@ -405,6 +403,7 @@ class QueuedScanAndInflightShutdownTests(unittest.TestCase):
         self.assertFalse(disconnected.wait(0.1))
         allow_finish.set()
         close_thread.join(timeout=5.0)
+        self.assertTrue(state.wait_closed(timeout=5.0))
         self.assertTrue(disconnected.is_set())
         self.assertLess(events.index("task:done"), events.index("disconnect:env"))
         self.assertLess(events.index("task:done"), events.index("disconnect:mfli"))

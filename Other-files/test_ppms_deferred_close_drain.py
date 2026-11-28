@@ -56,6 +56,7 @@ class DeferredCloseDrainTests(unittest.TestCase):
             threading.Timer(0.3, blocker.set).start()
         scan_future.result(10)
         read_future.result(10)
+        self.assertTrue(state.wait_closed(5.0))
 
         self.assertIn("read_done", events)
         self.assertIn("disconnect", events)

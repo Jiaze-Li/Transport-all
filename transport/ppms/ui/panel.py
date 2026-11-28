@@ -1825,24 +1825,6 @@ class PPMSPanelView:
         self.ppms_field_target_var.set("0")
         self._send_ppms_field_setpoint("Zeroing field…", 0.0, rate, approach, mode)
 
-    def step_ppms_field(self, direction: int) -> None:
-        try:
-            if self.state.last_readback is None:
-                raise RuntimeError("No PPMS field readback yet; click Read now first")
-            step = abs(float(self.ppms_field_step_var.get()))
-            if not math.isfinite(step) or step <= 0:
-                raise ValueError("PPMS field step must be greater than 0 Oe")
-            current = float(self.state.last_readback["field_oe"])
-            target = current + (1 if int(direction) > 0 else -1) * step
-            target, rate, approach, mode = self._parse_ppms_field_parameters(target)
-        except (ValueError, TypeError, RuntimeError, tk.TclError) as error:
-            messagebox.showerror("PPMS field step", str(error), parent=self.root)
-            return
-        self.ppms_field_target_var.set(f"{target:.9g}")
-        self._send_ppms_field_setpoint(
-            f"Stepping to {target:+g} Oe…", target, rate, approach, mode
-        )
-
     def _ppms_publish_motor_readback(self, data: dict[str, object]) -> None:
         text = f"{data['angle_deg']:.4f}° / {data['status']}"
 
@@ -2916,7 +2898,7 @@ class PPMSPanelView:
                 else "No source meter connected; output state cannot be confirmed"
             )
 
-        future = self.state.ppms_executor.submit(work)
+        future = self.state.submit_output_off(work)
         if running_scan and self.state.run_recorder is not None:
             self.state.run_recorder.event("stop_requested", button="I off")
 
@@ -3152,8 +3134,6 @@ class PPMSPanelView:
         return settings
 
     def _ppms_set_current_direct(self) -> None:
-        if not self.state.scan_running:
-            self.state.zurich_scan_enabled = False
         try:
             self._require_ppms_control_ready()
             settings = self._ppms_direct_transport_settings()
@@ -3469,19 +3449,6 @@ class PPMSPanelView:
 
     # --- Scan Start / Stop / Save / Plot ---
 
-    @staticmethod
-    def _ppms_frequency_set_up_s(frequencies, pass_settles, acquisition_s) -> float:
-        total = 0.0
-        for index, (settle_s, _tc, _meter) in enumerate(pass_settles):
-            for frequency in frequencies:
-                total += float(acquisition_s) + max(
-                    0.0,
-                    NONLOCAL_FSCAN_SETTLE_PERIODS / float(frequency) - float(settle_s),
-                )
-                if index:
-                    total += PPMS_SET_UP_ALLOWANCE_S
-        return total
-
     def _apply_ppms_mode_acquisition_default(self, mode: str) -> None:
         shown = getattr(
             self, "ppms_acquisition_default_shown", f"{PPMS_ACQUISITION_S:g}"
@@ -3522,6 +3489,7 @@ class PPMSPanelView:
         estimated_s: float,
         fixed_field: float,
         scan_field: bool,
+        zurich_settings: dict[str, object] | None = None,
     ) -> dict[str, object]:
         def box(variable):
             try:
@@ -3600,12 +3568,8 @@ class PPMSPanelView:
                 for index, config in enumerate(passes, 1)
             ],
             zurich=(
-                dict(
-                    harmonics=self.state.zurich_scan_harmonic,
-                    reference=self.state.zurich_scan_reference,
-                    time_constant_s=self.state.zurich_scan_tau,
-                )
-                if self.state.zurich_scan_enabled
+                dict(zurich_settings)
+                if zurich_settings is not None
                 else dict(used=False)
             ),
             sr830_time_constant_codes=dict(self.state.sr830_time_constant_codes),
@@ -3635,25 +3599,24 @@ class PPMSPanelView:
                 "Zurich is connecting; start the scan later"
             )
             return
-        self.state.zurich_scan_enabled = bool(
-            self.ppms_lockin_selection["zurich"].get()
-        )
-        self.state.zurich_scan_configured = False
-        if self.state.zurich_scan_enabled:
+        zurich_enabled = bool(self.ppms_lockin_selection["zurich"].get())
+        zurich_harmonic = "1+2+3"
+        zurich_reference = "Trigger In 1"
+        zurich_tau = 1.0
+        if zurich_enabled:
             try:
-                self.state.zurich_scan_harmonic = str(self.zurich_harmonic.get())
-                self.state.zurich_scan_reference = self.zurich_reference.get()
-                self.state.zurich_scan_tau = float(self.zurich_timeconstant.get())
+                zurich_harmonic = str(self.zurich_harmonic.get())
+                zurich_reference = self.zurich_reference.get()
+                zurich_tau = float(self.zurich_timeconstant.get())
                 if (
-                    self.state.zurich_scan_harmonic
-                    not in ("1", "2", "3", "1+2", "1+2+3")
-                    or not math.isfinite(self.state.zurich_scan_tau)
-                    or self.state.zurich_scan_tau <= 0
+                    zurich_harmonic not in ("1", "2", "3", "1+2", "1+2+3")
+                    or not math.isfinite(zurich_tau)
+                    or zurich_tau <= 0
                 ):
                     raise ValueError(
                         "Please check the Zurich harmonic and time constant"
                     )
-                problem = self._zurich_needs_md_text(self.state.zurich_scan_harmonic)
+                problem = self._zurich_needs_md_text(zurich_harmonic)
                 if problem:
                     raise ValueError(problem)
             except (ValueError, tk.TclError) as error:
@@ -3966,6 +3929,7 @@ class PPMSPanelView:
                 settings["active_lockins"],
                 use_zurich,
                 fallback_code=sr830_tc_code,
+                zurich_tau=zurich_tau,
             )
             for settings in harmonic_passes
         ]
@@ -4167,6 +4131,15 @@ class PPMSPanelView:
                 estimated_seconds,
                 fixed_field,
                 field_commanded,
+                zurich_settings=(
+                    dict(
+                        harmonics=zurich_harmonic,
+                        reference=zurich_reference,
+                        time_constant_s=zurich_tau,
+                    )
+                    if zurich_enabled
+                    else None
+                ),
             )
         except Exception as error:
             messagebox.showerror(
@@ -4226,7 +4199,6 @@ class PPMSPanelView:
             )
 
         self.state.scan_settle_logged = settle_s
-        self.state.scan_sr830_tc_code = sr830_tc_code
         self.state.scan_running = True
         self.state.scan_preserve_on_stop = False
         self.state.scan_outputs = None
@@ -4274,18 +4246,15 @@ class PPMSPanelView:
             approach_code=approach,
             transport_settings=transport_settings,
             total_points=total,
-            estimated_seconds=estimated_seconds,
             sr830_tc_code=sr830_tc_code,
-            zurich_enabled=self.state.zurich_scan_enabled,
-            zurich_harmonic=self.state.zurich_scan_harmonic,
-            zurich_reference=self.state.zurich_scan_reference,
-            zurich_tau=self.state.zurich_scan_tau,
+            zurich_enabled=zurich_enabled,
+            zurich_harmonic=zurich_harmonic,
+            zurich_reference=zurich_reference,
+            zurich_tau=zurich_tau,
         )
-        self.state.close_handoff.begin()
         try:
-            self.state.ppms_executor.submit(self.runner.run, request, self)
+            self.state.submit_scan(self.runner.run, request, self)
         except Exception as error:
-            self.state.close_handoff.end()
             self.state.scan_running = False
             self.runner.close_run(
                 "not_started", sink=self, error=str(error), points_saved=0
@@ -4489,33 +4458,170 @@ class PPMSPanelView:
             )
 
     def capture_plot_snapshots(self, recorder, points: int) -> None:
-        if (
-            self.shell.closing
-            or self.state.closed
-            or recorder is None
-            or recorder.closed
-            or points <= 0
-        ):
+        if recorder is None or recorder.closed:
+            return
+        if points <= 0:
+            try:
+                recorder.event(
+                    "plot_snapshots",
+                    saved=False,
+                    status="skipped",
+                    reason="no_points",
+                    files=[],
+                    error="",
+                )
+            except Exception:
+                pass
+            return
+        if self.shell.closing or self.state.closed:
+            try:
+                recorder.event(
+                    "plot_snapshots",
+                    saved=False,
+                    status="skipped",
+                    reason="closing",
+                    files=[],
+                    error="",
+                )
+            except Exception:
+                pass
             return
         done = threading.Event()
+        lock = threading.Lock()
+        state = {"started": False, "abandoned": False, "recorded": False}
+        panel = self
 
-        def capture():
+        def is_abandoned() -> bool:
+            with lock:
+                return (
+                    state["abandoned"]
+                    or recorder is not panel.state.run_recorder
+                    or recorder.closed
+                    or panel.shell.closing
+                    or panel.state.closed
+                )
+
+        class _SnapshotRecorderGate:
+            @property
+            def closed(self) -> bool:
+                return recorder.closed
+
+            @property
+            def directory(self):
+                return recorder.directory
+
+            @property
+            def label(self):
+                return recorder.label
+
+            def event(self, name: str, /, **details) -> bool:
+                with lock:
+                    if (
+                        state["abandoned"]
+                        or state["recorded"]
+                        or recorder is not panel.state.run_recorder
+                        or recorder.closed
+                    ):
+                        return False
+                    written = recorder.event(name, **details)
+                    if written:
+                        state["recorded"] = True
+                    return written
+
+        def capture() -> None:
             try:
-                if not self.shell.closing and not self.state.closed:
+                with lock:
+                    if (
+                        state["abandoned"]
+                        or state["recorded"]
+                        or recorder is not self.state.run_recorder
+                        or recorder.closed
+                        or self.shell.closing
+                        or self.state.closed
+                    ):
+                        return
+                    state["started"] = True
+                try:
                     save_scan_plot_snapshots(
                         self.root,
-                        recorder,
+                        _SnapshotRecorderGate(),
                         (("plots", self.ppms_plot_frame),),
                         points=points,
                         redraw=self._redraw_ppms_transport_plot,
                         closing=self.shell.closing,
                         log_fn=self.shell.thread_log,
+                        aborted=is_abandoned,
                     )
+                except Exception as error:
+                    with lock:
+                        if (
+                            not state["abandoned"]
+                            and not state["recorded"]
+                            and recorder is self.state.run_recorder
+                            and not recorder.closed
+                        ):
+                            try:
+                                if recorder.event(
+                                    "plot_snapshots",
+                                    saved=False,
+                                    status="failed",
+                                    files=[],
+                                    error=str(error),
+                                ):
+                                    state["recorded"] = True
+                            except Exception:
+                                pass
             finally:
                 done.set()
 
         self.shell.post_ui(capture)
-        done.wait(timeout=2.0)
+        if not done.wait(timeout=2.0):
+            with lock:
+                state["abandoned"] = True
+                should_record = (
+                    not state["recorded"]
+                    and recorder is self.state.run_recorder
+                    and not recorder.closed
+                )
+                if should_record:
+                    state["recorded"] = True
+            if should_record:
+                try:
+                    recorder.event(
+                        "plot_snapshots",
+                        saved=False,
+                        status="timed_out",
+                        files=[],
+                        error="plot snapshot timed out waiting for UI thread",
+                    )
+                except Exception:
+                    pass
+        else:
+            with lock:
+                should_record = (
+                    not state["recorded"]
+                    and recorder is self.state.run_recorder
+                    and not recorder.closed
+                )
+                if should_record:
+                    state["recorded"] = True
+            if should_record:
+                reason = (
+                    "closing"
+                    if (self.shell.closing or self.state.closed)
+                    else "ui_unavailable"
+                )
+                try:
+                    recorder.event(
+                        "plot_snapshots",
+                        saved=False,
+                        status="skipped",
+                        reason=reason,
+                        files=[],
+                        error="",
+                    )
+                except Exception:
+                    pass
 
     def on_scan_finished(
         self,

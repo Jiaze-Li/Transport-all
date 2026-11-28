@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import csv
 import math
-import os
 import re
 import time
 from dataclasses import dataclass
@@ -107,8 +105,7 @@ class ScanRequest:
     approach_code: int
     transport_settings: dict[str, object]
     total_points: int
-    estimated_seconds: float
-    sr830_tc_code: int
+    sr830_tc_code: int = 10
     zurich_enabled: bool = False
     zurich_harmonic: str = "1+2+3"
     zurich_reference: str = "Trigger In 1"
@@ -229,6 +226,8 @@ class PPMSScanRunner:
         self.state = state
         self.post_ui = post_ui
         self._read_live_override = read_live_fn
+        self._active_request: ScanRequest | None = None
+        self._zurich_configured: bool = False
 
     def _log(self, sink: ScanEventSink | None, message: str) -> None:
         if sink is not None:
@@ -246,31 +245,11 @@ class PPMSScanRunner:
         if recorder is not None:
             recorder.check()
 
-    def _append_live_csv(self, row: dict[str, object]) -> None:
-        path = self.state.live_csv_path
-        if path is None:
-            raise RuntimeError("No live CSV file selected; acquisition stopped")
-        first = self.state.live_csv_fields is None
-        fields = list(row) if first else self.state.live_csv_fields
-        if set(row) != set(fields):
-            raise RuntimeError(
-                "Live CSV channels changed; appending stopped to avoid misaligned columns"
-            )
-        with Path(path).open("a", newline="", encoding="utf-8-sig") as handle:
-            writer = csv.DictWriter(handle, fieldnames=fields)
-            if first:
-                writer.writeheader()
-            writer.writerow(row)
-            handle.flush()
-            os.fsync(handle.fileno())
-        self.state.live_csv_fields = fields
-
     def _rec_append_row(self, row: dict[str, object]) -> None:
         recorder = self.state.run_recorder
         if recorder is None:
-            self._append_live_csv(row)
-        else:
-            recorder.append_row(row)
+            raise RuntimeError("No active run recorder; acquisition stopped")
+        recorder.append_row(row)
 
     def close_run(
         self, outcome: str, sink: ScanEventSink | None = None, **details
@@ -427,6 +406,7 @@ class PPMSScanRunner:
         active_lockins,
         zurich: bool,
         fallback_code: int | None = None,
+        zurich_tau: float | None = None,
     ) -> tuple[float, float, str]:
         codes = self.state.sr830_time_constant_codes
         meters = []
@@ -440,7 +420,11 @@ class PPMSScanRunner:
                 (SR830_TIME_CONSTANTS_S[int(code)], PPMS_SR830_LABELS.get(key, key))
             )
         if zurich:
-            tau = float(self.state.zurich_scan_tau)
+            if zurich_tau is None and self._active_request is not None:
+                zurich_tau = self._active_request.zurich_tau
+            tau = float(
+                PPMS_ZURICH_TIME_CONSTANT_S if zurich_tau is None else zurich_tau
+            )
             if not math.isfinite(tau) or tau <= 0:
                 tau = PPMS_ZURICH_TIME_CONSTANT_S
             meters.append((tau, "the Zurich"))
@@ -454,12 +438,16 @@ class PPMSScanRunner:
     def _point_settle(
         self, stable_s: float, active_lockins, sink: ScanEventSink | None
     ) -> tuple[float, float]:
-        zurich = bool(self.state.zurich_scan_enabled)
+        req = self._active_request
+        zurich = bool(req.zurich_enabled) if req is not None else False
+        fallback_code = req.sr830_tc_code if req is not None else 10
+        zurich_tau = req.zurich_tau if req is not None else None
         settle, slowest, meter = self.lockin_settle(
             stable_s,
             active_lockins,
             zurich,
-            fallback_code=self.state.scan_sr830_tc_code,
+            fallback_code=fallback_code,
+            zurich_tau=zurich_tau,
         )
         if self.state.scan_settle_logged != settle:
             self.state.scan_settle_logged = settle
@@ -630,30 +618,31 @@ class PPMSScanRunner:
             return 0.0
 
     def _configure_zurich_for_scan(self) -> None:
-        if self.state.zurich_scan_enabled and not self.state.zurich_scan_configured:
+        req = self._active_request
+        if req is not None and req.zurich_enabled and not self._zurich_configured:
             zurich = self.state.zurich_controller
             with zurich.lock:
-                harmonic_mode = str(self.state.zurich_scan_harmonic)
+                harmonic_mode = str(req.zurich_harmonic)
                 dual = harmonic_mode in ("1+2", "1+2+3")
                 zurich.configure_mfli(
                     "AC",
                     1 if dual else int(harmonic_mode),
                     "R",
-                    reference_source=self.state.zurich_scan_reference,
+                    reference_source=req.zurich_reference,
                     sample_rate_hz=NONLOCAL_SAMPLE_HZ,
                     input_impedance="10 MΩ",
                     input_scaling=1.0,
-                    timeconstant_s=self.state.zurich_scan_tau,
+                    timeconstant_s=req.zurich_tau,
                     external_reference_demodulator=(
                         3 if zurich.mfli_has_multi_demod() else None
                     ),
                 )
                 if dual:
-                    zurich.configure_second_harmonic(self.state.zurich_scan_tau)
+                    zurich.configure_second_harmonic(req.zurich_tau)
                 if harmonic_mode == "1+2+3":
-                    zurich.configure_third_harmonic(self.state.zurich_scan_tau)
+                    zurich.configure_third_harmonic(req.zurich_tau)
                 zurich.disable_unused_ppms_demods(harmonic_mode)
-            self.state.zurich_scan_configured = True
+            self._zurich_configured = True
 
     def configure_transport_scan(
         self, settings: dict[str, object], sink: ScanEventSink | None = None
@@ -1041,7 +1030,7 @@ class PPMSScanRunner:
             sample_count=count,
             overloaded_sample_count=overloaded_samples,
         )
-        if self.state.zurich_scan_enabled:
+        if self._active_request is not None and self._active_request.zurich_enabled:
             with self.state.zurich_controller.lock:
                 all_demods = self.state.zurich_controller.read_mfli_four_demods()
                 measured = (
@@ -1073,7 +1062,7 @@ class PPMSScanRunner:
                     if measured is not None
                     else ""
                 ),
-                zurich_harmonic=self.state.zurich_scan_harmonic,
+                zurich_harmonic=self._active_request.zurich_harmonic,
                 zurich_sample_count=int(measured is not None),
                 zurich_input_range_v=(
                     measured.get("input_range_v", "") if measured else ""
@@ -1159,7 +1148,7 @@ class PPMSScanRunner:
     ) -> None:
         frequency = float(frequency)
         self.state.zurich_expected_frequency = frequency
-        if not self.state.zurich_scan_enabled:
+        if self._active_request is None or not self._active_request.zurich_enabled:
             return
         stop = self.state.scan_stop_event
         try:
@@ -2075,6 +2064,8 @@ class PPMSScanRunner:
 
     def run(self, request: ScanRequest, sink: ScanEventSink | None = None) -> None:
         """Execute a full scan under ScanCloseHandoff, with Tk-independent finalization."""
+        self._active_request = request
+        self._zurich_configured = False
         self.state.zero_persist_completed = False
         self.state.scan_outputs = None
         self.state.close_handoff.begin()
@@ -2230,7 +2221,7 @@ class PPMSScanRunner:
                 )
 
             rows_count = len(self.state.scan_rows)
-            if sink is not None and not self.state.closed and self.state.run_recorder is not None:
+            if sink is not None and self.state.run_recorder is not None:
                 try:
                     sink.capture_plot_snapshots(self.state.run_recorder, rows_count)
                 except Exception:
@@ -2248,6 +2239,7 @@ class PPMSScanRunner:
             )
 
             self.state.scan_running = False
+            self._active_request = None
             if sink is not None:
                 self.post_ui(
                     lambda: sink.on_scan_finished(

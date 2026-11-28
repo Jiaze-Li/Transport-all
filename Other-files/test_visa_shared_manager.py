@@ -330,14 +330,23 @@ class SharedVisaAndSafetyTests(unittest.TestCase):
                 controller.configure_third_harmonic = mock.Mock()
                 controller.disable_unused_ppms_demods = mock.Mock()
 
+                from transport.ppms.engine.runner import ScanRequest
                 state = PPMSAppState.__new__(PPMSAppState)
                 state.zurich_controller = controller
-                state.zurich_scan_enabled = True
-                state.zurich_scan_configured = False
-                state.zurich_scan_harmonic = "1"
-                state.zurich_scan_reference = "Trigger In 1"
-                state.zurich_scan_tau = 0.1
                 runner = PPMSScanRunner(state, post_ui=lambda cb: cb())
+                runner._active_request = ScanRequest(
+                    mode="Field",
+                    sequence=(),
+                    rate_oe_s=100.0,
+                    stable_s=0.5,
+                    approach_code=0,
+                    transport_settings={},
+                    total_points=0,
+                    zurich_enabled=True,
+                    zurich_harmonic="1",
+                    zurich_reference="Trigger In 1",
+                    zurich_tau=0.1,
+                )
                 runner._configure_zurich_for_scan()
 
                 kwargs = controller.configure_mfli.call_args.kwargs
@@ -434,8 +443,6 @@ class SharedVisaAndSafetyTests(unittest.TestCase):
             "830_b": lockin_b,
         }
         state.zurich_controller = mock.Mock()
-        state.zurich_scan_enabled = False
-        state.zurich_scan_configured = False
         state.scan_stop_event = threading.Event()
         state.sr830_range_states = {}
         state.sr830_time_constant_codes = {}

@@ -8,7 +8,6 @@ import threading
 import time
 import tkinter as tk
 import traceback
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 from typing import Callable
@@ -60,10 +59,6 @@ class AppShell:
         self.root.after_idle(lambda: force_english_input_mode(self.root))
 
         self.ui_queue: queue.Queue[Callable[[], None]] = queue.Queue()
-        self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="led-io")
-        self.file_executor = ThreadPoolExecutor(
-            max_workers=1, thread_name_prefix="file-export"
-        )
         self.closing = False
         self.instrument_connection_indicators: dict[str, tuple[tk.Canvas, int]] = {}
         self.notebook: ttk.Notebook | None = None
@@ -500,6 +495,17 @@ class AppShell:
                 self.append_log(f"PPMS safe close incomplete: {error}")
             except BaseException:
                 pass
+            state = getattr(self, "state", None)
+            if state is not None and not state.closed:
+                try:
+                    state.safe_close(log_warning=self.append_log)
+                except BaseException as fallback_error:
+                    try:
+                        self.append_log(
+                            f"PPMS safe close fallback failed: {fallback_error}"
+                        )
+                    except BaseException:
+                        pass
 
     def request_close(self) -> None:
         if self.closing:
@@ -529,9 +535,9 @@ class AppShell:
         def close_everything() -> None:
             try:
                 self.safe_close_hardware()
+                if self.state.closed:
+                    self.state.wait_closed()
             finally:
-                self.file_executor.shutdown(wait=False, cancel_futures=False)
-                self.executor.shutdown(wait=False, cancel_futures=True)
                 self.post_ui(finish_window_close)
 
         threading.Thread(
@@ -557,7 +563,8 @@ def main() -> None:
         root.mainloop()
     finally:
         app.safe_close_hardware()
-        app.executor.shutdown(wait=False, cancel_futures=True)
+        if app.state.closed:
+            app.state.wait_closed()
 
 
 def run() -> None:

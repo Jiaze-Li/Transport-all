@@ -571,8 +571,18 @@ class TwoPanelTests(unittest.TestCase):
         for actions, expected_reads in (('', 1), ('RANGE .01->.1 V', 2)):
             with self.subTest(actions=actions or 'no range change'):
                 _, panel, controller = self.make_panel()
-                panel.state.zurich_scan_enabled = True
-                panel.state.zurich_scan_harmonic = '1+2+3'
+                from transport.ppms.engine.runner import ScanRequest
+                panel.runner._active_request = ScanRequest(
+                    mode="Field",
+                    sequence=(),
+                    rate_oe_s=100.0,
+                    stable_s=0.5,
+                    approach_code=0,
+                    transport_settings={},
+                    total_points=0,
+                    zurich_enabled=True,
+                    zurich_harmonic="1+2+3",
+                )
                 demods = {f'zurich_demod{i}_{k}': (i * 1e-6 if k != 'enabled' else 1)
                           for i in range(1, 5) for k in ('x_v', 'y_v', 'r_v', 'theta_deg', 'enabled')}
                 controller.read_mfli_four_demods = Mock(return_value=demods)

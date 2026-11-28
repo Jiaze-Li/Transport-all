@@ -324,7 +324,6 @@ class PersistentSetpointTests(unittest.TestCase):
                 approach_code=0,
                 transport_settings={"harmonic_passes": ({"active_lockins": ()},)},
                 total_points=0,
-                estimated_seconds=0.0,
                 sr830_tc_code=10,
             ),
             sink=panel,
@@ -453,7 +452,7 @@ class FieldScanFromPersistentTests(unittest.TestCase):
         panel.runner = PPMSScanRunner(panel.state, post_ui=panel.post_ui, read_live_fn=remote.read_environment)
         panel.runner.configure_transport_scan = lambda settings, sink=None: None
         panel.runner._stop_transport_source = Mock()
-        panel.runner._append_live_csv = lambda row, sink=None: None
+        panel.runner._rec_append_row = lambda row: None
 
         def acquire(*args, **kwargs):
             clock.now += 1.

@@ -450,8 +450,6 @@ class TestHardwareSafetyGuards(unittest.TestCase):
         state.scan_stop_event = mock.Mock()
         state.scan_stop_event.is_set.return_value = False
         state.last_current_trip = False
-        state.zurich_scan_enabled = False
-        state.zurich_scan_configured = False
         state.sr830_range_states = {}
 
         mock_6221 = mock.Mock()

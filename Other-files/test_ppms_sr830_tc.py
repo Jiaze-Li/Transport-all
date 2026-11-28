@@ -535,10 +535,12 @@ class CsvTests(NoWindows):
                         harmonic_a=1, harmonic_b=2, harmonic_c=3, acquisition_s=1.0,
                         frequency_hz=317.3, current_rms_ma=1.0, compliance_v=50.0)
         with tempfile.TemporaryDirectory() as folder:
-            state.live_csv_path = Path(folder) / "scan.csv"
-            state.live_csv_fields = None
+            from transport.ppms.ui.dialogs import ScanRunRecorder
+            recorder = ScanRunRecorder(Path(folder), "PPMS", "scan", label="PPMS")
+            state.run_recorder = recorder
             runner.field_scan_worker([(1, 1, 1, 300.0)], 100.0, 0.0, 1, settings)
-            with state.live_csv_path.open(encoding="utf-8-sig", newline="") as handle:
+            recorder.close("completed")
+            with recorder.csv_path.open(encoding="utf-8-sig", newline="") as handle:
                 reader = csv.reader(handle)
                 return next(reader), next(reader)
 

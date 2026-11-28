@@ -296,19 +296,22 @@ class ModeTests(unittest.TestCase):
             self.assertEqual([p[1] for p in sequence], list(range(1, len(expected)+1)))
 
     def test_live_csv_appends_rows_with_one_header(self):
+        from transport.ppms.ui.dialogs import ScanRunRecorder
         state = PPMSAppState()
         runner = PPMSScanRunner(state, post_ui=lambda cb: None)
+        with self.assertRaisesRegex(RuntimeError, "No active run recorder"):
+            runner._rec_append_row(dict(field=1, x=2))
         with tempfile.TemporaryDirectory() as folder:
-            csv_path = Path(folder) / "scan.csv"
-            state.live_csv_path = csv_path
-            state.live_csv_fields = None
-            runner._append_live_csv(dict(field=1, x=2))
-            runner._append_live_csv(dict(field=3, x=4))
-            before = csv_path.read_bytes()
-            with self.assertRaisesRegex(RuntimeError, "channels changed"):
-                runner._append_live_csv(dict(field=5, y=6))
-            self.assertEqual(csv_path.read_bytes(), before)
-            with csv_path.open(encoding="utf-8-sig") as handle:
+            recorder = ScanRunRecorder(Path(folder), "PPMS", "scan", label="PPMS")
+            state.run_recorder = recorder
+            runner._rec_append_row(dict(field=1, x=2))
+            runner._rec_append_row(dict(field=3, x=4))
+            before = recorder.csv_path.read_bytes()
+            with self.assertRaisesRegex(ValueError, "columns"):
+                runner._rec_append_row(dict(field=5, y=6))
+            self.assertEqual(recorder.csv_path.read_bytes(), before)
+            recorder.close("completed")
+            with recorder.csv_path.open(encoding="utf-8-sig") as handle:
                 self.assertEqual(list(csv.DictReader(handle)), [dict(field="1", x="2"), dict(field="3", x="4")])
 
 
