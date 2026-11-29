@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-29T15:18:52.298Z",
+  "updatedAt": "2026-11-29T15:18:53.275Z",
   "task": {
     "id": "refactor/ppms-controller-boundary-cleanup",
     "branch": "refactor/ppms-controller-boundary-cleanup",
@@ -36,7 +36,7 @@
       "title": "refactor(ppms): remove residual legacy controller paths",
       "url": "https://github.com/Jiaze-Li/Transport-all/pull/9",
       "merged": false,
-      "updatedAt": "2026-11-29T13:17:45Z"
+      "updatedAt": "2026-11-29T15:18:42Z"
     },
     "completed": null,
     "outcome": null
