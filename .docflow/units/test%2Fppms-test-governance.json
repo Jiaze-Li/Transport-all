@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-29T02:06:26.296Z",
+  "updatedAt": "2026-11-29T02:08:17.339Z",
   "task": {
     "id": "test/ppms-test-governance",
     "branch": "test/ppms-test-governance",
@@ -9,7 +9,7 @@
     "started": "2026-11-29T09:54:32+08:00",
     "status": "In progress",
     "current": "test(ppms): install pytest in CI and verify real pytest CLI guard paths",
-    "next": "Review PR #8 Draft handoff and authorize Ready for review",
+    "next": "Authorize PR #8 Ready for review",
     "history": [
       {
         "at": "2026-11-29T09:54:34+08:00",
