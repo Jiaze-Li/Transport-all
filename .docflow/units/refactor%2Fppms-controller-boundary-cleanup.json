@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-29T15:25:04.314Z",
+  "updatedAt": "2026-11-29T15:34:02.119Z",
   "task": {
     "id": "refactor/ppms-controller-boundary-cleanup",
     "branch": "refactor/ppms-controller-boundary-cleanup",
@@ -9,7 +9,7 @@
     "started": "2026-11-29T21:17:19+08:00",
     "status": "In progress",
     "current": "refactor(ppms): retire legacy SR830 paths and dead Zurich VISA cleanup",
-    "next": "Jack 验收 PR #9 草稿；通过后进入 bot review。",
+    "next": "PR #9 已通过 bot review，等待 Jack 决定是否合并。",
     "history": [
       {
         "at": "2026-11-29T23:18:33+08:00",
