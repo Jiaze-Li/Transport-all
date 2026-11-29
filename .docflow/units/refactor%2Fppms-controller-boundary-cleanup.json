@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-29T15:34:02.119Z",
+  "updatedAt": "2026-11-29T15:38:36.000Z",
   "task": {
     "id": "refactor/ppms-controller-boundary-cleanup",
     "branch": "refactor/ppms-controller-boundary-cleanup",
     "title": "refactor/ppms-controller-boundary-cleanup",
     "task": "Development branch: refactor/ppms-controller-boundary-cleanup",
     "started": "2026-11-29T21:17:19+08:00",
-    "status": "In progress",
+    "status": "Completed",
     "current": "refactor(ppms): retire legacy SR830 paths and dead Zurich VISA cleanup",
     "next": "PR #9 已通过 bot review，等待 Jack 决定是否合并。",
     "history": [
@@ -32,13 +32,15 @@
     ],
     "pr": {
       "number": 9,
-      "state": "open",
+      "state": "closed",
       "title": "refactor(ppms): remove residual legacy controller paths",
       "url": "https://github.com/Jiaze-Li/Transport-all/pull/9",
-      "merged": false,
-      "updatedAt": "2026-11-29T15:18:42Z"
+      "merged": true,
+      "mergedAt": "2026-11-29T15:38:24Z",
+      "closedAt": "2026-11-29T15:38:24Z",
+      "updatedAt": "2026-11-29T15:38:24Z"
     },
-    "completed": null,
-    "outcome": null
+    "completed": "2026-11-29T15:38:24Z",
+    "outcome": "Merged"
   }
 }
