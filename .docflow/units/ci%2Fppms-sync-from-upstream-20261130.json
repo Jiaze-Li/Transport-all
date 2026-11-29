@@ -1,0 +1,87 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-11-29T16:03:09.187Z",
+  "task": {
+    "id": "ci/ppms-sync-from-upstream-20261130",
+    "branch": "ci/ppms-sync-from-upstream-20261130",
+    "title": "ci/ppms-sync-from-upstream-20261130",
+    "task": "Development branch: ci/ppms-sync-from-upstream-20261130",
+    "started": "2026-11-27T21:56:29+08:00",
+    "status": "In progress",
+    "current": "chore(ppms): retain fork DocFlow on synchronized upstream baseline",
+    "next": "",
+    "history": [
+      {
+        "at": "2026-11-27T22:13:53+08:00",
+        "text": "Update_Transport_PPMS.bat: puts the newest Transport_PPMS.exe into its own folder on the lab computer (version from the branch, SHA-256 checked, never under a running program, the old exe kept as Transport_PPMS_previous.exe); it is a file of the release (user, 2026-11-27: \"also make the updater for PPMS, MOKE and FMR\")"
+      },
+      {
+        "at": "2026-11-28T12:24:16+08:00",
+        "text": "Update_Transport_PPMS.bat deletes the old exe once the new one is in place, and a Transport_PPMS_previous.exe its first version left; a failed update still deletes nothing (user, 2026-11-27: \"the bat should delete the old one automatically after get the new one\")"
+      },
+      {
+        "at": "2026-11-28T15:37:07+08:00",
+        "text": "Transport_PPMS: the code the program cannot reach is taken out (10,926 -> 10,297 lines in transport/ppms/app.py)"
+      },
+      {
+        "at": "2026-11-29T23:43:26+08:00",
+        "text": "Transport_PPMS: the same rules for how files are saved and named as Transport_RT"
+      },
+      {
+        "at": "2026-11-29T23:51:03+08:00",
+        "text": "Merge upstream Transport-PPMS and reconcile standalone architecture"
+      },
+      {
+        "at": "2026-11-30T00:02:57+08:00",
+        "text": "Merge pull request #7 from Jiaze-Li/ci/ppms-upstream-sync-20261129"
+      }
+    ],
+    "commits": [
+      {
+        "sha": "3b9d92ce14dfbff4d95d203ca785bae5f855f313",
+        "branch": "ci/ppms-sync-from-upstream-20261130",
+        "timestamp": "2026-11-27T21:56:29+08:00",
+        "message": "Update_Transport_PPMS.bat: puts the newest Transport_PPMS.exe into its own folder on the lab computer (version from the branch, SHA-256 checked, never under a running program, the old exe kept as Transport_PPMS_previous.exe); it is a file of the release (user, 2026-11-27: \"also make the updater for PPMS, MOKE and FMR\")"
+      },
+      {
+        "sha": "67541c919b3ab86eac60b15cf04a1bad028ce87f",
+        "branch": "ci/ppms-sync-from-upstream-20261130",
+        "timestamp": "2026-11-27T22:13:53+08:00",
+        "message": "Update_Transport_PPMS.bat deletes the old exe once the new one is in place, and a Transport_PPMS_previous.exe its first version left; a failed update still deletes nothing (user, 2026-11-27: \"the bat should delete the old one automatically after get the new one\")"
+      },
+      {
+        "sha": "5db4e761cd53169edbc69034c994be700532068c",
+        "branch": "ci/ppms-sync-from-upstream-20261130",
+        "timestamp": "2026-11-28T12:24:16+08:00",
+        "message": "Transport_PPMS: the code the program cannot reach is taken out (10,926 -> 10,297 lines in transport/ppms/app.py)"
+      },
+      {
+        "sha": "6806f07289a5eaffcfe2f7ab9435760c9caa40ca",
+        "branch": "ci/ppms-sync-from-upstream-20261130",
+        "timestamp": "2026-11-28T15:37:07+08:00",
+        "message": "Transport_PPMS: the same rules for how files are saved and named as Transport_RT"
+      },
+      {
+        "sha": "c24230ebfc6f19164e353da9eb4c16015a01c8ef",
+        "branch": "ci/ppms-sync-from-upstream-20261130",
+        "timestamp": "2026-11-29T23:43:26+08:00",
+        "message": "Merge upstream Transport-PPMS and reconcile standalone architecture"
+      },
+      {
+        "sha": "8255d2f062edf8b69b584e831436be3c3e2d562e",
+        "branch": "ci/ppms-sync-from-upstream-20261130",
+        "timestamp": "2026-11-29T23:51:03+08:00",
+        "message": "Merge pull request #7 from Jiaze-Li/ci/ppms-upstream-sync-20261129"
+      },
+      {
+        "sha": "faedcdd6aa8670521de6fdee67067cdd5d5c027d",
+        "branch": "ci/ppms-sync-from-upstream-20261130",
+        "timestamp": "2026-11-30T00:02:57+08:00",
+        "message": "chore(ppms): retain fork DocFlow on synchronized upstream baseline"
+      }
+    ],
+    "pr": null,
+    "completed": null,
+    "outcome": null
+  }
+}
