@@ -391,8 +391,5 @@ class TreeTests(unittest.TestCase):
         app.register_lamp(Mock())
 
 
-class RedButtonTests(unittest.TestCase):
-    pass
-
 if __name__ == "__main__":
     unittest.main()

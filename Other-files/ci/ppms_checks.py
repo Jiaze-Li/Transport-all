@@ -184,6 +184,12 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--shots", type=Path, help="folder for page screenshots")
     args = parser.parse_args()
+    ci_dir = Path(__file__).resolve().parent
+    if str(ci_dir) not in sys.path:
+        sys.path.insert(0, str(ci_dir))
+    from remote_test_guard import enforce_remote_test_policy
+
+    enforce_remote_test_policy("Other-files/ci/ppms_checks.py")
     import transport.ppms.app as module
     failed = []
     for screen_w, screen_h, window_w in SCREENS:

@@ -164,7 +164,7 @@ class WarmUpFromBaseTemperature(unittest.TestCase):
         sink.log.assert_not_called()
 
 
-class RTESR830AddressesCanBeTyped(unittest.TestCase):
+class PPMSSR830AddressesCanBeTyped(unittest.TestCase):
     """minor #20: SR830 addresses can be plain entries or comboboxes."""
 
     def state(self, widget_class, key, connected=False, busy=False):

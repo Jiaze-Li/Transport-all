@@ -91,11 +91,23 @@ directly; the former `tools/extract_app.py` generator has been retired.
 
 Offline only; no instrument, port or VISA session is opened.
 
-```bash
-cd Other-files
-```
+All formal test execution (the `Other-files` suite, targeted/single-module tests,
+`--no-gui` runs, and `Other-files/ci/ppms_checks.py` layout checks) runs on
+GitHub Actions rather than on a local machine:
+
+- Push to your PR branch to run [`.github/workflows/ppms-tests.yml`](.github/workflows/ppms-tests.yml)
+  on Linux (Xvfb) and Windows, and [`.github/workflows/ppms-windows-exe.yml`](.github/workflows/ppms-windows-exe.yml)
+  for the Windows executable.
+- Test entrypoints (`pytest`, `Other-files/ci/run_suite.py`, and
+  `Other-files/ci/ppms_checks.py`) fail fast locally unless
+  `TRANSPORT_ALLOW_LOCAL_TESTS=1` is set with explicit user authorization.
+- Locally, only read-only inspection and static checks (`git diff --check`,
+  `python3 -m compileall -q transport`) are run by default.
+
+On GitHub Actions, the runner executes:
 
 ```bash
+cd Other-files
 python ci/run_suite.py
 ```
 
@@ -105,12 +117,6 @@ python ci/run_suite.py
 - Jiaze Li's tests of the package modules.
 - `Other-files/ci/ppms_checks.py` builds the real window on GitHub's machines
   at the lab PC's screen sizes and saves screenshots.
-
-GitHub runs all of it on Linux and Windows on every push
-([`.github/workflows/ppms-tests.yml`](.github/workflows/ppms-tests.yml)), and
-builds and checks the .exe
-([`.github/workflows/ppms-windows-exe.yml`](.github/workflows/ppms-windows-exe.yml)).
-The tests open windows, so run them on GitHub rather than on a desk computer.
 
 Passing tests are not hardware acceptance: nothing here has been run on the
 PPMS.
