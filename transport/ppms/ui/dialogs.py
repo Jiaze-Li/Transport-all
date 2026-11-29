@@ -507,10 +507,6 @@ def recycle_bin_refusal(folder, size: int = 0) -> str:
         return f"The Recycle Bin of its drive could not be checked ({error})"
 
 
-def recycle_bin_available(folder) -> bool:
-    return not recycle_bin_refusal(folder)
-
-
 def move_folder_to_recycle_bin(folder, window_handle: int = 0) -> None:
     if sys.platform != "win32":
         raise OSError("There is no Recycle Bin on this computer.")
