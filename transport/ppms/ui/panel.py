@@ -4310,7 +4310,8 @@ class PPMSPanelView:
             title="Save PPMS scan CSV as",
             defaultextension=".csv",
             filetypes=(("CSV", "*.csv"),),
-            initialfile=time.strftime("PPMS_field_scan_%Y%m%d_%H%M%S.csv"),
+            initialfile=(f"{Path(folder).name}_copy.csv" if where
+                         else time.strftime("PPMS_field_scan_%Y%m%d_%H%M%S.csv")),
             **where,
         )
         if not selected:

@@ -26,7 +26,7 @@ with its MOKE, CIDWM, Non-local, SHHV & Switch, FMR and ST-FMR pages, stays on
 
 Both are rebuilt from this branch after every push that passes its checks; the
 release notes give the commit and the SHA-256 of each file. The version is this
-program's own (`APP_VERSION` in [`transport/ppms/app.py`](transport/ppms/app.py)), not the main
+program's own (`APP_VERSION` in [`transport/ppms/ui/theme.py`](transport/ppms/ui/theme.py), matched by `version` in `pyproject.toml`), not the main
 program's. Raising it starts a new release, once the owner has pushed the tag
 `ppms-v<version>` (only the owner can make tags in this repository).
 
@@ -48,6 +48,26 @@ driver, LabOne for the Zurich MFLI, and MultiVu / QDInstrument for the PPMS.
 `QDInstrument.dll` kept beside the main program goes beside this one. An MFLI
 on LabOne 18.12 needs the Python 3.7 bridge from
 [`Other-files/INSTALL_MFLI_LABONE_18_12.bat`](Other-files/INSTALL_MFLI_LABONE_18_12.bat).
+
+## Keeping the lab computer's exe up to date
+
+[`Update_Transport_PPMS.bat`](Update_Transport_PPMS.bat) puts the newest
+`Transport_PPMS.exe` into the folder the `.bat` is in (user, 2026-11-27). Copy
+it once into the folder the program is kept in and double-click it:
+
+- It reads this branch's version and the SHA-256 of that version's exe from
+  GitHub. If the exe in the folder already has that SHA-256, nothing happens.
+- If `Transport_PPMS.exe` is running, nothing is changed (a measurement may be
+  running): close the program and run it again.
+- Otherwise it downloads the exe, checks its SHA-256, puts it in place and
+  deletes the old one (user, 2026-11-27). A download that fails or does not
+  match changes nothing: the old exe stays.
+
+It uses only `curl`, `certutil` and `tasklist`, which are parts of Windows 10
+and 11; nothing is installed. `Update_Transport_PPMS.bat start` also starts the
+program afterwards (or set `START_AFTER=1` in the file and use it as the
+shortcut); `quiet` does not wait for a key. It is also a file of the release,
+beside the exe. Tests: `test_update_bat.py`.
 
 ## What is in the window
 
@@ -87,9 +107,25 @@ The `Transport-PPMS` branch (`transport/ppms`, `transport/common`, `transport/co
 is the sole authoritative source for this application. Edit the package modules
 directly; the former `tools/extract_app.py` generator has been retired.
 
+## What the program saves, and under which names
+
+One rule since 2026-11-28 (the same on the four programs):
+
+- A scan's run is `<folder>/<name>/` (`<name>_01`, ... when taken) with
+  `<name>.csv` (one row per point), `<name>.log` (JSON lines) and
+  `<name>_plots_snapshot.png`; a blank name is `PPMS_<date>_<time>`. The run's
+  recorder is the only writer of the CSV and the log (the main program's
+  second writer, used when no run is open, is not in this program).
+- Save CSV as suggests `<name>_copy.csv` in the run folder.
+- The program log is suggested as `Transport_PPMS_log_<date>_<time>.txt`.
+- `PPMS_He_history.csv`, beside the program, and a macro's `.seq` file are not
+  a run's files and are as they were.
+- The names of the CSV's columns and of the log's fields are unchanged.
+
 ## Tests
 
-Offline only; no instrument, port or VISA session is opened.
+Measurement tests are offline; no real instrument or VISA session is opened.
+Updater tests use a loopback stand-in release; live release checks are opt-in.
 
 All formal test execution (the `Other-files` suite, targeted/single-module tests,
 `--no-gui` runs, and `Other-files/ci/ppms_checks.py` layout checks) runs on
