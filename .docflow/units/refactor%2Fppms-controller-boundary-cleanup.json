@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-29T13:17:57.961Z",
+  "updatedAt": "2026-11-29T15:18:52.298Z",
   "task": {
     "id": "refactor/ppms-controller-boundary-cleanup",
     "branch": "refactor/ppms-controller-boundary-cleanup",
@@ -8,15 +8,26 @@
     "task": "Development branch: refactor/ppms-controller-boundary-cleanup",
     "started": "2026-11-29T21:17:19+08:00",
     "status": "In progress",
-    "current": "refactor(ppms): remove orphaned non-MFLI controller state",
+    "current": "refactor(ppms): retire legacy SR830 paths and dead Zurich VISA cleanup",
     "next": "",
-    "history": [],
+    "history": [
+      {
+        "at": "2026-11-29T23:18:33+08:00",
+        "text": "refactor(ppms): remove orphaned non-MFLI controller state"
+      }
+    ],
     "commits": [
       {
         "sha": "ae05ed6713c97f3be9d74912ce35f214d65eeacc",
         "branch": "refactor/ppms-controller-boundary-cleanup",
         "timestamp": "2026-11-29T21:17:19+08:00",
         "message": "refactor(ppms): remove orphaned non-MFLI controller state"
+      },
+      {
+        "sha": "1b3610fed29c4b6cdd1952528ba06d893c0df46b",
+        "branch": "refactor/ppms-controller-boundary-cleanup",
+        "timestamp": "2026-11-29T23:18:33+08:00",
+        "message": "refactor(ppms): retire legacy SR830 paths and dead Zurich VISA cleanup"
       }
     ],
     "pr": {
