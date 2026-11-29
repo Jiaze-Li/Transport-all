@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-29T01:54:44.800Z",
+  "updatedAt": "2026-11-29T01:54:50.348Z",
   "task": {
     "id": "test/ppms-test-governance",
     "branch": "test/ppms-test-governance",
@@ -30,7 +30,14 @@
         "message": "docs(ppms): share canonical agent rules with Claude Code"
       }
     ],
-    "pr": null,
+    "pr": {
+      "number": 8,
+      "state": "open",
+      "title": "test(ppms): enforce CI-only tests and audit standalone coverage",
+      "url": "https://github.com/Jiaze-Li/Transport-all/pull/8",
+      "merged": false,
+      "updatedAt": "2026-11-29T01:54:37Z"
+    },
     "completed": null,
     "outcome": null
   }
