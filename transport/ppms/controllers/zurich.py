@@ -940,23 +940,9 @@ class ZurichMFLIController:
         self.mfli_props: dict[str, object] = {}
         self.mfli_config: dict[str, object] = {}
         self.nanovoltmeter = None
-        self.source_identity = ""
-        self.lockin_identities: dict[str, str] = {}
         self.mfli_identity = ""
-        self.nanovoltmeter_identity = ""
-        self.source_resource = ""
-        self.lockin_resources: dict[str, str] = {}
-        self.nanovoltmeter_resource = ""
         self.mfli_lease_resource = ""
-        self.output_enabled = False
-        self.source_output_mode = "AC"
         self.lock = threading.RLock()
-        self.sensitivity_indices: dict[str, int] = {}
-        self.low_range_counts: dict[str, int] = {}
-        self.range_cooldowns: dict[str, int] = {}
-        self.overload_floors: dict[str, int] = {}
-        self.overload_floor_memory: dict[tuple[str, int], int] = {}
-        self.lockin_harmonics: dict[str, int] = {}
         self.mfli_low_range_count = 0
         self.mfli_range_cooldown = 0
         self.mfli_low_floor_v = 0.0
@@ -965,7 +951,6 @@ class ZurichMFLIController:
         self.mfli_initial_autorange_pending = False
         self.mfli_auto_range_enabled = True
         self.mfli_in_scan = False
-        self.lias_clear_pending: dict[str, bool] = {}
     @property
     def connected(self) -> bool:
         return self.mfli_connected
