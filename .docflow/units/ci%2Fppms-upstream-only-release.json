@@ -19,7 +19,14 @@
         "message": "ci(ppms): publish releases only from official upstream"
       }
     ],
-    "pr": null,
+    "pr": {
+      "number": 12,
+      "state": "open",
+      "title": "ci(ppms): restrict official releases to upstream repository",
+      "url": "https://github.com/Jiaze-Li/Transport-all/pull/12",
+      "merged": false,
+      "updatedAt": "2026-11-29T16:20:04Z"
+    },
     "completed": null,
     "outcome": null
   }
