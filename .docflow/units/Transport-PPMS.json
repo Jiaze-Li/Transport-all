@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-29T16:08:47.934Z",
+  "updatedAt": "2026-11-29T16:20:02.345Z",
   "task": {
     "id": "Transport-PPMS",
     "branch": "Transport-PPMS",
@@ -8,7 +8,7 @@
     "task": "Development branch: Transport-PPMS",
     "started": "2026-11-27T23:24:15+08:00",
     "status": "In progress",
-    "current": "Merge pull request #10 from Jiaze-Li/ci/ppms-sync-from-upstream-20261130",
+    "current": "Merge pull request #11 from Jiaze-Li/ci/ppms-retire-unused-helpers",
     "next": "",
     "history": [
       {
@@ -42,6 +42,10 @@
       {
         "at": "2026-11-30T00:08:29+08:00",
         "text": "Merge pull request #9 from Jiaze-Li/refactor/ppms-controller-boundary-cleanup"
+      },
+      {
+        "at": "2026-11-30T00:19:50+08:00",
+        "text": "Merge pull request #10 from Jiaze-Li/ci/ppms-sync-from-upstream-20261130"
       }
     ],
     "commits": [
@@ -98,6 +102,12 @@
         "branch": "Transport-PPMS",
         "timestamp": "2026-11-30T00:08:29+08:00",
         "message": "Merge pull request #10 from Jiaze-Li/ci/ppms-sync-from-upstream-20261130"
+      },
+      {
+        "sha": "c1516199db91d1c5762cae9b98fcea9577eacdc0",
+        "branch": "Transport-PPMS",
+        "timestamp": "2026-11-30T00:19:50+08:00",
+        "message": "Merge pull request #11 from Jiaze-Li/ci/ppms-retire-unused-helpers"
       }
     ],
     "pr": null,
