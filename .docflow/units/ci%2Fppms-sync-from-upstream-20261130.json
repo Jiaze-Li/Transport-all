@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-29T16:03:16.687Z",
+  "updatedAt": "2026-11-29T16:08:41.871Z",
   "task": {
     "id": "ci/ppms-sync-from-upstream-20261130",
     "branch": "ci/ppms-sync-from-upstream-20261130",
     "title": "ci/ppms-sync-from-upstream-20261130",
     "task": "Development branch: ci/ppms-sync-from-upstream-20261130",
     "started": "2026-11-27T21:56:29+08:00",
-    "status": "In progress",
+    "status": "Completed",
     "current": "chore(ppms): retain fork DocFlow on synchronized upstream baseline",
     "next": "",
     "history": [
@@ -82,13 +82,15 @@
     ],
     "pr": {
       "number": 10,
-      "state": "open",
+      "state": "closed",
       "title": "chore(ppms): synchronize merged upstream baseline",
       "url": "https://github.com/Jiaze-Li/Transport-all/pull/10",
-      "merged": false,
-      "updatedAt": "2026-11-29T16:03:02Z"
+      "merged": true,
+      "mergedAt": "2026-11-29T16:08:29Z",
+      "closedAt": "2026-11-29T16:08:29Z",
+      "updatedAt": "2026-11-29T16:08:30Z"
     },
-    "completed": null,
-    "outcome": null
+    "completed": "2026-11-29T16:08:29Z",
+    "outcome": "Merged"
   }
 }
