@@ -53,7 +53,7 @@ class SharedHelperTests(unittest.TestCase):
         self.assertEqual(instrument_lease_key("GPIB0::30"), instrument_lease_key("GPIB0::30::INSTR"))
 
 
-class StfmrTests(unittest.TestCase):
+class SR830AutoRangeTests(unittest.TestCase):
     def test_the_overload_latched_by_a_range_change_is_dropped(self):
         controller = SR830Controller.__new__(SR830Controller)
         controller.lock = threading.RLock()

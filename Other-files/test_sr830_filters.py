@@ -24,7 +24,7 @@ class OptionalFilters(unittest.TestCase):
                     paths += 1
                     self.assertIn('SYNC 0', strings, node.name)
                 self.assertFalse(strings.intersection({'ILIN 1', 'ILIN 2', 'ILIN 3', 'SYNC 1'}), node.name)
-        self.assertEqual(paths, 2)  # STFMR, PPMS scan
+        self.assertEqual(paths, 2)  # SR830Controller.configure + PPMS panel initialization
         initializer = next(n for n in ast.walk(trees[0])
                            if isinstance(n, ast.FunctionDef) and n.name == '_initialize_ppms_sr830')
         pairs = [ast.literal_eval(n) for n in ast.walk(initializer)
@@ -32,8 +32,7 @@ class OptionalFilters(unittest.TestCase):
                  and all(isinstance(v, ast.Constant) for v in n.elts)]
         for expected in [('ILIN', 0), ('SYNC', 0), ('OFSL', 1)]:
             self.assertIn(expected, pairs)
-        # OFLT is the PPMS page's 'SR830 TC' choice; the default, which RT-E
-        # (no such choice) uses, stays 10 = 1 s (user, 2026-10-14).
+        # OFLT is the PPMS page's 'SR830 TC' choice; its default stays 10 = 1 s (user, 2026-10-14).
         oflt = [ast.unparse(n.elts[1]) for n in ast.walk(initializer)
                 if isinstance(n, ast.Tuple) and len(n.elts) == 2
                 and isinstance(n.elts[0], ast.Constant) and n.elts[0].value == 'OFLT']

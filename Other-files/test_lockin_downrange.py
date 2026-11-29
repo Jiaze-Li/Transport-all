@@ -15,7 +15,7 @@ The loops it could run into, and what stops each:
 
 Here: the ST-FMR and Non-local SR830 rules and the Zurich's, each against a
 stand-in instrument.  The PPMS / SHHV rule is in test_review_fixes,
-test_ppms_sr830_tc and test_rte_panel.
+test_ppms_sr830_tc and test_ppms_zurich_servers.
 """
 import time
 import inspect
@@ -411,10 +411,6 @@ class ZurichTests(unittest.TestCase):
         controller.mfli_auto_range_enabled = False
         self.assertEqual(self.read(controller, 0.0001, 20), [""] * 20)
         self.assertEqual(firmware.calls, 0)
-
-
-class FirstPointToleranceTests(unittest.TestCase):
-    pass
 
 
 if __name__ == "__main__":

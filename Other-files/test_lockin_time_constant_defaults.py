@@ -60,10 +60,6 @@ class DefaultsAreOneSecond(NoWindows):
         controller.configure_third_harmonic.assert_called_once_with(1.0)
 
 
-class OneTimeConstantSettle(NoWindows):
-    pass
-
-
 class WaitsAtTheNewDefaults(NoWindows):
     """The rules are unchanged; these are their values at the 1 s defaults."""
 

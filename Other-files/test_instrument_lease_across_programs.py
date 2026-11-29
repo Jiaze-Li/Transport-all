@@ -171,7 +171,9 @@ class LeaseAcrossProgramsTests(unittest.TestCase):
         key = visa_ctrl.instrument_lease_key(self.resource)
         del visa_ctrl._INSTRUMENT_LEASES[key]
         visa_ctrl.acquire_instrument_lease(self.resource, owner, "PPMS / 6221")
+        self.assertIn(key, visa_ctrl._INSTRUMENT_LEASES)
         visa_ctrl.release_instrument_lease(self.resource, owner)
+        self.assertNotIn(key, visa_ctrl._INSTRUMENT_LEASES)
         visa_ctrl._process_instrument_leases().pop(key, None)
 
     def test_a_system_that_cannot_make_the_object_does_not_stop_the_connect(self):

@@ -28,6 +28,12 @@ import sys
 import unittest
 from pathlib import Path
 
+CI_DIR = Path(__file__).resolve().parent
+if str(CI_DIR) not in sys.path:
+    sys.path.insert(0, str(CI_DIR))
+
+from remote_test_guard import enforce_remote_test_policy  # noqa: E402
+
 HANG_S = 300
 # A backstop for a whole module's process; the per-test watchdog normally
 # stops a hang long before this.
@@ -105,11 +111,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    if args.module:
-        return run_module(args.module, no_gui=args.no_gui)
-
-    modules, excluded = discover_modules(no_gui=args.no_gui or args.list_no_gui)
     if args.list_no_gui:
+        modules, excluded = discover_modules(no_gui=True)
         print(f"Included ({len(modules)}):")
         for name in modules:
             print(f"  + {name}")
@@ -117,6 +120,13 @@ def main(argv: list[str] | None = None) -> int:
         for name, reason in excluded:
             print(f"  - {name}: {reason}")
         return 0
+
+    enforce_remote_test_policy("Other-files/ci/run_suite.py")
+
+    if args.module:
+        return run_module(args.module, no_gui=args.no_gui)
+
+    modules, excluded = discover_modules(no_gui=args.no_gui)
 
     if args.no_gui:
         print(
