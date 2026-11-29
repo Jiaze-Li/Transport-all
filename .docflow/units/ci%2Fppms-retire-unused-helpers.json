@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-29T16:10:35.041Z",
+  "updatedAt": "2026-11-29T16:10:36.670Z",
   "task": {
     "id": "ci/ppms-retire-unused-helpers",
     "branch": "ci/ppms-retire-unused-helpers",
@@ -19,7 +19,14 @@
         "message": "refactor(ppms): remove three unused legacy helpers"
       }
     ],
-    "pr": null,
+    "pr": {
+      "number": 11,
+      "state": "open",
+      "title": "refactor(ppms): retire three unused legacy helpers",
+      "url": "https://github.com/Jiaze-Li/Transport-all/pull/11",
+      "merged": false,
+      "updatedAt": "2026-11-29T16:10:26Z"
+    },
     "completed": null,
     "outcome": null
   }
