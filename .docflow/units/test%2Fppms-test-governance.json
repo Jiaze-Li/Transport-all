@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-29T02:01:31.788Z",
+  "updatedAt": "2026-11-29T02:03:07.504Z",
   "task": {
     "id": "test/ppms-test-governance",
     "branch": "test/ppms-test-governance",
@@ -9,7 +9,7 @@
     "started": "2026-11-29T09:54:32+08:00",
     "status": "In progress",
     "current": "test(ppms): enforce CI-only test guard and clean up legacy test names",
-    "next": "",
+    "next": "Review PR #8 Draft handoff and authorize Ready for review",
     "history": [
       {
         "at": "2026-11-29T09:54:34+08:00",
