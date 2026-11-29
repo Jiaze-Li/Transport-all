@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-29T01:54:41.929Z",
+  "updatedAt": "2026-11-29T01:54:44.800Z",
   "task": {
     "id": "test/ppms-test-governance",
     "branch": "test/ppms-test-governance",
@@ -8,15 +8,26 @@
     "task": "Development branch: test/ppms-test-governance",
     "started": "2026-11-29T09:54:32+08:00",
     "status": "In progress",
-    "current": "docs(ppms): require GitHub Actions for all test execution",
+    "current": "docs(ppms): share canonical agent rules with Claude Code",
     "next": "",
-    "history": [],
+    "history": [
+      {
+        "at": "2026-11-29T09:54:34+08:00",
+        "text": "docs(ppms): require GitHub Actions for all test execution"
+      }
+    ],
     "commits": [
       {
         "sha": "3c2e258489747835705e5955646675ece33c863d",
         "branch": "test/ppms-test-governance",
         "timestamp": "2026-11-29T09:54:32+08:00",
         "message": "docs(ppms): require GitHub Actions for all test execution"
+      },
+      {
+        "sha": "291d4d0e143fa937467dcff66a54fed26c824a45",
+        "branch": "test/ppms-test-governance",
+        "timestamp": "2026-11-29T09:54:34+08:00",
+        "message": "docs(ppms): share canonical agent rules with Claude Code"
       }
     ],
     "pr": null,
