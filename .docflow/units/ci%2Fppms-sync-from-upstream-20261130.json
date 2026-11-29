@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-29T16:03:09.187Z",
+  "updatedAt": "2026-11-29T16:03:16.687Z",
   "task": {
     "id": "ci/ppms-sync-from-upstream-20261130",
     "branch": "ci/ppms-sync-from-upstream-20261130",
@@ -80,7 +80,14 @@
         "message": "chore(ppms): retain fork DocFlow on synchronized upstream baseline"
       }
     ],
-    "pr": null,
+    "pr": {
+      "number": 10,
+      "state": "open",
+      "title": "chore(ppms): synchronize merged upstream baseline",
+      "url": "https://github.com/Jiaze-Li/Transport-all/pull/10",
+      "merged": false,
+      "updatedAt": "2026-11-29T16:03:02Z"
+    },
     "completed": null,
     "outcome": null
   }
