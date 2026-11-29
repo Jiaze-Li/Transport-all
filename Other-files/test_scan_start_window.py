@@ -60,7 +60,7 @@ class ScanStartWindowTests(unittest.TestCase):
 
         self.root.after(300, answer)
         guard = self.root.after(5300, watchdog)
-        result = app.ask_scan_start_window(self.root, "SHHV scan", "Switch scan.\n\nField, the OUTER loop: ...",
+        result = app.ask_scan_start_window(self.root, "PPMS scan", "Field scan.\n\nField, the OUTER loop: ...",
                                            "at least 48 min 43 s", warning)
         self.root.after_cancel(guard)
         if "error" in seen:
@@ -70,7 +70,7 @@ class ScanStartWindowTests(unittest.TestCase):
     def test_only_the_expected_time_in_bold_red_then_yes(self):
         result, seen = self.ask("Yes")
         self.assertTrue(result)
-        self.assertEqual(seen["title"], "SHHV scan")
+        self.assertEqual(seen["title"], "PPMS scan")
         self.assertEqual(seen["texts"], ["Expected scan time:", "at least 48 min 43 s", "Is this time OK? Start the scan?"])
         self.assertEqual(seen["colour"], "#d00000")
         self.assertEqual(seen["weight"], "bold")
@@ -81,9 +81,9 @@ class ScanStartWindowTests(unittest.TestCase):
         self.assertFalse(self.ask("Escape")[0])
 
     def test_a_hazard_warning_stays_above_the_time(self):
-        result, seen = self.ask("Yes", warning="HIGH VOLTAGE: up to 60 V on the 200 V range; hardware OVP 70 V.")
+        result, seen = self.ask("Yes", warning="Large first rotation: 180 deg from current angle.")
         self.assertTrue(result)
-        self.assertEqual(seen["texts"][0], "HIGH VOLTAGE: up to 60 V on the 200 V range; hardware OVP 70 V.")
+        self.assertEqual(seen["texts"][0], "Large first rotation: 180 deg from current angle.")
         self.assertEqual(seen["texts"][1:], ["Expected scan time:", "at least 48 min 43 s", "Is this time OK? Start the scan?"])
 
 

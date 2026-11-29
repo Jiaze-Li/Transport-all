@@ -1,0 +1,354 @@
+"""Single authoritative resource and lifecycle owner for the PPMS application."""
+
+from __future__ import annotations
+
+import threading
+from concurrent.futures import ThreadPoolExecutor, wait as wait_futures
+from typing import Callable
+
+from transport.core.scan_lifecycle import ScanCloseHandoff
+from transport.ppms.controllers.environment import PPMSRemoteReadbackController
+from transport.ppms.controllers.sr830 import SR830Controller
+from transport.ppms.controllers.visa import SafeVisaIdentityController
+from transport.ppms.controllers.zurich import ZurichMFLIController
+from transport.ppms.engine.planning import (
+    PPMS_FIELD_COMMANDING_MODES,
+    PPMS_SR830_KEYS,
+    PPMS_SR830_LABELS,
+)
+from transport.ppms.protocol import validate_ppms_field_command
+
+PPMS_DEFAULT_RESOURCES = {
+    "6221": "GPIB0::30::INSTR",
+    "830_a": "GPIB0::8::INSTR",
+    "830_b": "GPIB0::9::INSTR",
+    "830_c": "GPIB0::10::INSTR",
+    "2400": "GPIB0::24::INSTR",
+}
+
+
+# How long safe_close waits between pending-shutdown warnings.
+PPMS_CLOSE_DRAIN_TIMEOUT_S = 30.0
+
+
+class PPMSAppState:
+    """Focused resource and lifecycle registry (not a god object).
+
+    Owns the single authoritative executors, stop events, ScanCloseHandoff,
+    instrument controllers, environment controller, Zurich controller, and
+    thread-safe live shared state.
+    """
+
+    def __init__(self, logger: Callable[[str], None] | None = None) -> None:
+        if logger is None:
+            logger = lambda _msg: None
+        self.logger = logger
+        self._lifecycle_lock = threading.RLock()
+        self._close_done = threading.Event()
+        self._ppms_futures: set = set()
+        self._zurich_futures: set = set()
+        self._protected_futures: set = set()
+        self._scan_future = None
+        self.ppms_executor = ThreadPoolExecutor(
+            max_workers=5, thread_name_prefix="ppms"
+        )
+        self._raw_ppms_submit = self._wrap_executor(
+            self.ppms_executor, self._ppms_futures
+        )
+        self.zurich_executor = ThreadPoolExecutor(
+            max_workers=1, thread_name_prefix="ppms-zurich"
+        )
+        self._raw_zurich_submit = self._wrap_executor(
+            self.zurich_executor, self._zurich_futures
+        )
+        self.scan_stop_event = threading.Event()
+        self.macro_stop_event = threading.Event()
+        self.close_handoff = ScanCloseHandoff()
+
+        self.closed = False
+
+        self.ppms_instrument_controllers: dict[str, SafeVisaIdentityController] = {
+            "6221": SafeVisaIdentityController(
+                logger,
+                "Keithley 6221",
+                "6221",
+                safe_off_commands=("SOUR:WAVE:ABOR", "OUTP OFF"),
+                owner_scope="PPMS",
+            ),
+            "830_a": SR830Controller(logger),
+            "830_b": SR830Controller(logger),
+            "830_c": SR830Controller(logger),
+            "2400": SafeVisaIdentityController(
+                logger,
+                "Keithley 2400",
+                "2400",
+                safe_off_commands=(":OUTP OFF",),
+                owner_scope="PPMS",
+            ),
+        }
+        for key in PPMS_SR830_KEYS:
+            self.ppms_instrument_controllers[key].label = PPMS_SR830_LABELS[key]
+
+        self.ppms_environment_controller = PPMSRemoteReadbackController(logger)
+        self.zurich_controller = ZurichMFLIController(logger)
+
+        # Live shared state
+        self.last_readback: dict[str, object] | None = None
+        self.environment_busy = False
+        self.scan_running = False
+        self.active_scan_mode = ""
+        self.zurich_busy = False
+        self.zurich_reading = False
+        self.zurich_has_md = True
+        self.zurich_expected_frequency = 317.3
+
+        self.zero_persist_pending = False
+        self.zero_persist_completed = False
+        self.scan_preserve_on_stop = False
+        self.scan_field_zero_accepted = False
+        self.scan_outputs: dict[str, str] | None = None
+        self.scan_field_note = ""
+        self.scan_stop_button = ""
+        self.scan_context: dict[str, object] = {}
+        self.scan_rows: list[dict[str, object]] = []
+        self.scan_total = 0
+        self.scan_started_at = 0.0
+        self.scan_settle_logged: float | None = None
+        self.source_fresh = False
+
+        self.run_recorder = None
+        self.run_folder = None
+
+        self.idle_autorange_enabled = False
+        self.k6221_zero_output = False
+        self.zurich_autorange_pending = False
+        self.last_current_trip = False
+        self.sr830_range_states: dict[str, object] = {}  # key -> runner SR830RangeState
+        self.sr830_time_constant_codes: dict[str, int] = {}
+        self.idle_range_ready_at: dict[str, float] = {}
+        self.sr830_connecting: set[str] = set()
+        self.persistent_watch: dict[str, object] | None = None
+        self.sample_trace = None
+
+    def _wrap_executor(self, executor, tracked: set):
+        original = executor.submit
+
+        def submit(fn, /, *args, **kwargs):
+            with self._lifecycle_lock:
+                if self.closed:
+                    raise RuntimeError("PPMS application is closing")
+                future = original(fn, *args, **kwargs)
+                tracked.add(future)
+            future.add_done_callback(lambda f: self._forget_future(tracked, f))
+            return future
+
+        executor.submit = submit
+        return submit
+
+    def _forget_future(self, tracked: set, future) -> None:
+        with self._lifecycle_lock:
+            tracked.discard(future)
+            self._protected_futures.discard(future)
+            if self._scan_future is future:
+                self._scan_future = None
+
+    def submit_output_off(self, fn, /, *args, **kwargs):
+        """Submit a 6221/2400 output-off task that safe_close must not cancel."""
+        with self._lifecycle_lock:
+            if self.closed:
+                raise RuntimeError("PPMS application is closing")
+            future = self.ppms_executor.submit(fn, *args, **kwargs)
+            if hasattr(future, "add_done_callback"):
+                if not hasattr(future, "done") or not future.done():
+                    self._protected_futures.add(future)
+                future.add_done_callback(
+                    lambda f: self._forget_future(self._ppms_futures, f)
+                )
+            return future
+
+    def submit_scan(self, fn, /, *args, **kwargs):
+        """Atomically mark scan handoff active and submit the scan to ppms_executor."""
+        with self._lifecycle_lock:
+            if self.closed:
+                raise RuntimeError("PPMS application is closing")
+            self.close_handoff.begin()
+            try:
+                future = self.ppms_executor.submit(fn, *args, **kwargs)
+            except BaseException:
+                self.close_handoff.end()
+                raise
+            if hasattr(future, "add_done_callback"):
+                if not hasattr(future, "done") or not future.done():
+                    self._scan_future = future
+                future.add_done_callback(
+                    lambda f: self._forget_future(self._ppms_futures, f)
+                )
+            return future
+
+    def wait_closed(self, timeout: float | None = None) -> bool:
+        """Wait until hardware shutdown and lease release have completed."""
+        return self._close_done.wait(timeout=timeout)
+
+    def safe_close(
+        self,
+        *,
+        log_warning: Callable[[str], None] | None = None,
+        field_rate_fn: Callable[[], float] | None = None,
+        field_approach_fn: Callable[[], int] | None = None,
+    ) -> None:
+        """Close hardware and executors once with an atomic admission boundary."""
+        with self._lifecycle_lock:
+            if self.closed:
+                return
+            self.closed = True
+            scan_was_running = self.scan_running
+            self.scan_stop_event.set()
+            self.macro_stop_event.set()
+
+            recorder = self.run_recorder
+            if recorder is not None:
+                try:
+                    recorder.event("stop_requested", button="the program closing")
+                except Exception:
+                    pass
+
+            for future in list(self._zurich_futures):
+                future.cancel()
+            for future in list(self._ppms_futures):
+                if (
+                    future is not self._scan_future
+                    and future not in self._protected_futures
+                ):
+                    future.cancel()
+
+            pending = [
+                future
+                for future in (*self._ppms_futures, *self._zurich_futures)
+                if not future.done()
+            ]
+            scan_active = self.close_handoff.active
+            self.zurich_executor.shutdown(wait=False, cancel_futures=False)
+            self.ppms_executor.shutdown(wait=False, cancel_futures=False)
+
+        def report_warning(message: str) -> None:
+            for sink in (log_warning, self.logger):
+                if sink is not None:
+                    try:
+                        sink(message)
+                    except BaseException:
+                        pass
+                    return
+
+        def cleanup(after_worker: bool) -> None:
+            errors: list[str] = []
+            if (
+                scan_was_running
+                and not after_worker
+                and self.active_scan_mode in PPMS_FIELD_COMMANDING_MODES
+                and not self.scan_field_zero_accepted
+                and self.ppms_environment_controller.connected
+            ):
+                try:
+                    rate = field_rate_fn() if field_rate_fn is not None else 100.0
+                    _target, rate = validate_ppms_field_command(0.0, rate)
+                    approach = (
+                        field_approach_fn() if field_approach_fn is not None else 0
+                    )
+                    self.ppms_environment_controller.set_field(
+                        0.0, rate, approach, 1
+                    )
+                except BaseException as error:
+                    errors.append(
+                        f"PPMS: zeroing the field before close failed: {error}"
+                    )
+
+            for controller in self.ppms_instrument_controllers.values():
+                try:
+                    controller.disconnect()
+                except BaseException as error:
+                    errors.append(str(error))
+
+            try:
+                self.ppms_environment_controller.disconnect()
+            except BaseException as error:
+                errors.append(str(error))
+
+            try:
+                self.zurich_executor.shutdown(wait=True, cancel_futures=False)
+            except BaseException as error:
+                errors.append(str(error))
+
+            try:
+                self.zurich_controller.disconnect_mfli()
+            except BaseException as error:
+                errors.append(str(error))
+
+            for error in errors:
+                report_warning(f"PPMS safe-close warning: {error}")
+
+        def emergency_outputs_off() -> None:
+            for key in ("6221", "2400"):
+                controller = self.ppms_instrument_controllers.get(key)
+                if controller is None:
+                    continue
+                lock = getattr(controller, "lock", None)
+                acquired = True
+                if lock is not None:
+                    acquired = lock.acquire(timeout=0.5)
+                if not acquired:
+                    report_warning(
+                        f"PPMS safe-close warning: {key} lock busy while turning output off"
+                    )
+                    continue
+                try:
+                    controller.safe_output_off()
+                except BaseException as error:
+                    report_warning(f"PPMS safe-close warning: {key}: {error}")
+                finally:
+                    if lock is not None:
+                        lock.release()
+
+        def wait_and_cleanup() -> None:
+            try:
+                remaining = list(pending)
+                outputs_forced_off = False
+                while remaining:
+                    _done, not_done = wait_futures(
+                        remaining, timeout=PPMS_CLOSE_DRAIN_TIMEOUT_S
+                    )
+                    remaining = list(not_done)
+                    if remaining:
+                        report_warning(
+                            f"PPMS safe-close pending: waiting for {len(remaining)} "
+                            "in-flight hardware task(s) before disconnecting"
+                        )
+                        if not outputs_forced_off:
+                            outputs_forced_off = True
+                            emergency_outputs_off()
+                try:
+                    self.ppms_executor.shutdown(wait=True, cancel_futures=False)
+                except BaseException:
+                    pass
+                try:
+                    self.zurich_executor.shutdown(wait=True, cancel_futures=False)
+                except BaseException:
+                    pass
+                cleanup(after_worker=bool(scan_active or pending))
+            finally:
+                self._close_done.set()
+
+        if not pending and not scan_active:
+            try:
+                cleanup(after_worker=False)
+            finally:
+                self._close_done.set()
+        else:
+            threading.Thread(
+                target=wait_and_cleanup, name="ppms-close-owner", daemon=True
+            ).start()
+
+
+__all__ = [
+    "PPMSAppState",
+    "PPMS_DEFAULT_RESOURCES",
+]

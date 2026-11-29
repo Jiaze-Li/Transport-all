@@ -2,12 +2,10 @@
 
 import unittest
 
-from test_ppms_motor_debug import app
 from transport.core.scan_sequences import build_round_trip_values
 
 
 class SharedScanSequenceTests(unittest.TestCase):
-
     def test_non_divisible_step_includes_endpoint_without_overshoot(self):
         self.assertEqual(
             build_round_trip_values(0, 1, 0.4, decimals=3),

@@ -32,7 +32,7 @@ from transport.common import (
     DEFAULT_SR830_MIN_HARMONIC,
     validate_transport_scan_settings,
 )
-import transport.ppms.app as app
+import transport.ppms.engine.planning as app
 
 
 class ReferenceOriginalValidation:
@@ -320,7 +320,8 @@ class TestDynamicMonkeypatchCompatibility(unittest.TestCase):
     """AC3: Monkeypatching Transport_all constants dynamically affects wrapper at call time."""
 
     def test_patch_max_current(self):
-        with mock.patch.object(app, "K6221_MAX_ABS_CURRENT_A", 0.05):
+        import transport.ppms.engine.planning as planning
+        with mock.patch.object(planning, "K6221_MAX_ABS_CURRENT_A", 0.05):
             # 0.05 A peak limit corresponds to RMS limit ~35.3553 mA
             with self.assertRaisesRegex(ValueError, r"6221 sine-wave peak must not exceed 50 mA; the GUI RMS current limit is about 35\.3553 mA"):
                 app.validate_ppms_transport_scan_settings(40.0, 100.0, 10.0, 1, 1)
@@ -330,8 +331,9 @@ class TestDynamicMonkeypatchCompatibility(unittest.TestCase):
             self.assertEqual(res["current_rms_ma"], 30.0)
 
     def test_patch_compliance_limits(self):
-        with mock.patch.object(app, "K6221_MIN_COMPLIANCE_V", 1.0), \
-             mock.patch.object(app, "K6221_MAX_COMPLIANCE_V", 50.0):
+        import transport.ppms.engine.planning as planning
+        with mock.patch.object(planning, "K6221_MIN_COMPLIANCE_V", 1.0), \
+             mock.patch.object(planning, "K6221_MAX_COMPLIANCE_V", 50.0):
             with self.assertRaisesRegex(ValueError, "6221 compliance voltage must be within 1–50 V"):
                 app.validate_ppms_transport_scan_settings(1.0, 100.0, 0.5, 1, 1)
             with self.assertRaisesRegex(ValueError, "6221 compliance voltage must be within 1–50 V"):
@@ -340,7 +342,8 @@ class TestDynamicMonkeypatchCompatibility(unittest.TestCase):
             self.assertEqual(res["compliance_v"], 25.0)
 
     def test_patch_sr830_keys(self):
-        with mock.patch.object(app, "PPMS_SR830_KEYS", ("830_a",)):
+        import transport.ppms.engine.planning as planning
+        with mock.patch.object(planning, "PPMS_SR830_KEYS", ("830_a",)):
             # 830_b is now considered invalid
             with self.assertRaisesRegex(ValueError, "PPMS SR830 slot is invalid"):
                 app.validate_ppms_transport_scan_settings(1.0, 100.0, 10.0, 1, 1, ("830_a", "830_b"))
@@ -439,24 +442,26 @@ class TestHardwareSafetyGuards(unittest.TestCase):
     """AC5: Ensure invalid settings reject before prohibited hardware operations."""
 
     def test_worker_configure_transport_scan_aborts_before_hardware_commands(self):
-        """_configure_ppms_transport_scan must fail at validation before calling *RST or safe_output_off."""
-        harness = object.__new__(app.CombinedControlApp)
-        harness.ppms_field_scan_stop_event = mock.Mock()
-        harness.ppms_field_scan_stop_event.is_set.return_value = False
-        harness.ppms_last_current_trip = False
-        harness._ppms_clear_sr830_range_floor = mock.Mock()
+        """configure_transport_scan must fail at validation before calling *RST or safe_output_off."""
+        from transport.ppms.engine.runner import PPMSScanRunner
+        from transport.ppms.state import PPMSAppState
+
+        state = PPMSAppState.__new__(PPMSAppState)
+        state.scan_stop_event = mock.Mock()
+        state.scan_stop_event.is_set.return_value = False
+        state.last_current_trip = False
+        state.sr830_range_states = {}
 
         mock_6221 = mock.Mock()
         mock_6221.connected = True
         mock_lockin = mock.Mock()
         mock_lockin.connected = True
-
-        harness.ppms_instrument_controllers = {
+        state.ppms_instrument_controllers = {
             "6221": mock_6221,
             "830_a": mock_lockin,
         }
+        runner = PPMSScanRunner(state, post_ui=lambda cb: cb())
 
-        # Invalid settings: 80 mA RMS exceeds 105 mA peak
         invalid_settings = {
             "current_rms_ma": 80.0,
             "frequency_hz": 100.0,
@@ -468,21 +473,23 @@ class TestHardwareSafetyGuards(unittest.TestCase):
         }
 
         with self.assertRaises(ValueError):
-            harness._configure_ppms_transport_scan(invalid_settings)
+            runner.configure_transport_scan(invalid_settings)
 
-        # Prohibited hardware operations must NOT have occurred
         mock_6221.safe_output_off.assert_not_called()
         mock_6221.instrument.write.assert_not_called()
 
     def test_worker_update_transport_current_aborts_before_scpi(self):
-        """_update_ppms_transport_current must fail at validation before SOUR:WAVE:AMPL."""
-        harness = object.__new__(app.CombinedControlApp)
-        harness.ppms_field_scan_stop_event = mock.Mock()
-        harness.ppms_field_scan_stop_event.is_set.return_value = False
-        harness.closing = False
-        harness._ppms_write_6221_checked = mock.Mock()
+        """update_transport_current must fail at validation before SOUR:WAVE:AMPL."""
+        from transport.ppms.engine.runner import PPMSScanRunner
+        from transport.ppms.state import PPMSAppState
 
-        # Invalid settings: current <= 0
+        state = PPMSAppState.__new__(PPMSAppState)
+        state.scan_stop_event = mock.Mock()
+        state.scan_stop_event.is_set.return_value = False
+        state.closed = False
+        runner = PPMSScanRunner(state, post_ui=lambda cb: cb())
+        runner.write_6221_checked = mock.Mock()
+
         invalid_settings = {
             "current_rms_ma": -5.0,
             "frequency_hz": 100.0,
@@ -495,9 +502,9 @@ class TestHardwareSafetyGuards(unittest.TestCase):
         }
 
         with self.assertRaises(ValueError):
-            harness._update_ppms_transport_current(invalid_settings)
+            runner.update_transport_current(invalid_settings)
 
-        harness._ppms_write_6221_checked.assert_not_called()
+        runner.write_6221_checked.assert_not_called()
 
 
 if __name__ == "__main__":

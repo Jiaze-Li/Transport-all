@@ -3,27 +3,29 @@ the step up for ever (user, 2026-11-16: "when the measured voltage is below
 1%, then decrease the range of lock-in. pls make sure the auto-range
 function work well and not get stuck in an endless auto-ranging loop").
 
-The rule was 15 % of the range on ST-FMR and Non-local and for the Zurich,
-10 % on PPMS and SHHV; it is 1 % everywhere (LOCKIN_DOWNRANGE_FRACTION).
-The loops it could run into, and what stops each:
+The rule is 1 % of the range (LOCKIN_DOWNRANGE_FRACTION).  The loops it
+could run into, and what stops each:
 
 - an SR830 whose finer range overloads on the input while R stays small (a
-  harmonic beside the fundamental): down, overload, up, down ... ST-FMR and
-  Non-local now keep the "overload floor" PPMS and SHHV had;
+  harmonic beside the fundamental): down, overload, up, down ... the PPMS
+  rule keeps an "overload floor" until a new set-up, pass or sweep;
 - the Zurich, whose firmware chooses the range: a "low" autorange that
   keeps the range was asked for again every few readings for good.
 
-Here: the Zurich's rule against a stand-in instrument (the ST-FMR and Non-local
-SR830 rules are not in this program: their tests went with that code on
-2026-11-28).  The PPMS rule is in test_review_fixes and test_ppms_sr830_tc.
+Here: the PPMS SR830 rule (PPMSScanRunner._autorange_sr830) and the
+Zurich's, each against a stand-in instrument.  More of the PPMS rule is in
+test_ppms_current_callbacks, test_ppms_run_save_zero and test_ppms_sr830_tc.
 """
+import time
 import inspect
 import unittest
 from unittest import mock
 
-from test_ppms_motor_debug import app
+import transport.ppms.controllers.sr830 as sr830_ctrl
+import transport.ppms.controllers.zurich as zurich_ctrl
+import transport.ppms.engine.runner as runner_mod
 
-SCALES = app.NONLOCAL_SR830_FULL_SCALE_V
+SCALES = sr830_ctrl.NONLOCAL_SR830_FULL_SCALE_V
 
 
 class SR830:
@@ -50,6 +52,141 @@ class SR830:
 
     def status(self, locked=True):
         return (1 if self.index < self.overloads_below else 0) | (0 if locked else 8)
+
+
+class Rule(unittest.TestCase):
+    """One SR830 range rule, driven reading by reading: step(r_v, status)
+    returns the action text ("" when the range is kept)."""
+
+    def setUp(self):
+        patcher = mock.patch.object(time, "sleep")
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def run_readings(self, device, step, fraction, readings, locked=True, volts=None):
+        """``readings`` readings of a signal at ``fraction`` of the range in
+        use (or a fixed ``volts``); the actions, in order."""
+        actions = []
+        for _ in range(readings):
+            r_v = volts if volts is not None else fraction * SCALES[device.index]
+            actions.append(step(r_v, device.status(locked)))
+        return actions
+
+
+class PpmsSR830RuleTests(Rule):
+    """The PPMS SR830 rule (PPMSScanRunner._autorange_sr830), reading by
+    reading against the stand-in: down after three readings under 1 %, up on
+    an overload, and an overload floor so it never loops."""
+
+    def make(self, index, overloads_below=0):
+        import threading
+        import types
+        from transport.ppms.state import PPMSAppState
+        device = SR830(index, overloads_below)
+        state = PPMSAppState.__new__(PPMSAppState)
+        state.sr830_range_states = {}
+        state.zurich_controller = None
+        state.ppms_instrument_controllers = {"830_a": types.SimpleNamespace(
+            instrument=device, lock=threading.RLock(), label="SR830-1", connected=True)}
+        self.runner = runner = runner_mod.PPMSScanRunner(state, post_ui=lambda callback: callback())
+        runner.query_numbers = lambda key, command, n: (
+            (float(device.index),) if command == "SENS?" else (10.0,))
+        actions = []
+
+        class Sink:
+            def on_sr830_range(self, key, label, status, action, index):
+                actions.append(action)
+
+        sink = Sink()
+
+        def step(r_v, status, allow_down=True):
+            actions.clear()
+            runner._autorange_sr830("830_a", r_v, status, allow_down=allow_down, sink=sink)
+            return actions[-1]
+
+        return device, step
+
+    def new_set_up(self):
+        self.runner.clear_sr830_range_floor()
+
+    def test_the_rule_is_one_percent_of_the_range(self):
+        self.assertEqual(sr830_ctrl.LOCKIN_DOWNRANGE_FRACTION, 0.01)
+        self.assertEqual(runner_mod.PPMS_SR830_DOWNRANGE_FRACTION, sr830_ctrl.LOCKIN_DOWNRANGE_FRACTION)
+        self.assertEqual(runner_mod.PPMS_SR830_DOWNRANGE_READINGS, 3)
+        self.assertEqual(sr830_ctrl.LOCKIN_UPRANGE_FRACTION, 0.85)   # the Zurich's step-up rule
+
+    def test_a_reading_above_one_percent_keeps_the_range(self):
+        for fraction in (0.012, 0.05, 0.14, 0.5, 0.98):
+            with self.subTest(fraction=fraction):
+                device, step = self.make(17)
+                self.assertEqual(self.run_readings(device, step, fraction, 30), [""] * 30)
+                self.assertEqual(device.index, 17)
+
+    def test_three_readings_under_one_percent_step_one_code_down(self):
+        device, step = self.make(17)                      # 1 mV full scale
+        volts = 0.009 * SCALES[17]                        # 9 uV: 0.9 %
+        actions = self.run_readings(device, step, None, 12, volts=volts)
+        self.assertEqual(actions[:3], ["", "", "SENS 17->16 (low signal)"])
+        self.assertEqual(actions[3:], [""] * 9)           # 1.8 % of 500 uV: it stays
+        self.assertEqual(device.index, 16)
+
+    def test_a_much_smaller_signal_walks_down_and_stops(self):
+        device, step = self.make(17)
+        volts = 3e-6                                       # 0.3 % of 1 mV
+        actions = [a for a in self.run_readings(device, step, None, 60, volts=volts) if a]
+        self.assertEqual(actions, ["SENS 17->16 (low signal)", "SENS 16->15 (low signal)"])
+        self.assertEqual(self.run_readings(device, step, None, 60, volts=volts), [""] * 60)
+
+    def test_an_unlocked_reference_never_steps_down(self):
+        device, step = self.make(17)
+        self.assertEqual(self.run_readings(device, step, 1e-4, 40, locked=False), [""] * 40)
+        self.assertEqual(device.index, 17)
+
+    def test_an_overload_steps_up_at_once(self):
+        device, step = self.make(10, overloads_below=12)
+        self.assertEqual(step(0.1 * SCALES[10], device.status()), "SENS 10->11 (overload)")
+        self.assertEqual(step(0.1 * SCALES[11], device.status()), "SENS 11->12 (overload)")
+        self.assertEqual(step(0.1 * SCALES[12], device.status()), "")
+
+    def test_a_range_that_overloaded_is_not_returned_to(self):
+        """The endless loop: every range finer than 100 uV overloads on the
+        input (the fundamental) while R (a harmonic) is tiny on all of them."""
+        device, step = self.make(16, overloads_below=14)   # 500 uV; finer than 100 uV overloads
+        volts = 20e-9
+        actions = [a for a in self.run_readings(device, step, None, 400, volts=volts) if a]
+        self.assertEqual(actions, ["SENS 16->15 (low signal)", "SENS 15->14 (low signal)",
+                                   "SENS 14->13 (low signal)", "SENS 13->14 (overload)"])
+        self.assertEqual(device.index, 14)
+        self.assertEqual(self.run_readings(device, step, None, 400, volts=volts), [""] * 400)
+
+    def test_a_new_set_up_forgets_the_floor(self):
+        device, step = self.make(14, overloads_below=14)
+        self.run_readings(device, step, None, 60, volts=20e-9)   # one try of 13, and back
+        self.assertEqual(device.index, 14)
+        device.overloads_below = 0
+        self.assertEqual(self.run_readings(device, step, None, 30, volts=20e-9), [""] * 30)
+        self.new_set_up()
+        self.assertEqual([a for a in self.run_readings(device, step, None, 4, volts=20e-9) if a],
+                         ["SENS 14->13 (low signal)"])
+
+    def test_a_later_reading_of_a_point_only_steps_up(self):
+        device, step = self.make(17, overloads_below=18)
+        for _ in range(10):
+            self.assertEqual(step(1e-9, 0, False), "")
+        self.assertEqual(step(1e-9, device.status(), False), "SENS 17->18 (overload)")
+
+    def test_no_pattern_of_overloads_makes_more_than_a_few_changes(self):
+        """Whatever range overloads and however small R is, the number of
+        range changes in a long run is bounded by the codes passed once."""
+        for start in (2, 9, 17, 26):
+            for overloads_below in (0, 5, 12, 20, 26):
+                for volts in (1e-10, 3e-8, 4e-6, 2e-3):
+                    with self.subTest(start=start, overloads_below=overloads_below, volts=volts):
+                        device, step = self.make(start, overloads_below=overloads_below)
+                        actions = [a for a in self.run_readings(device, step, None, 600, volts=volts) if a]
+                        self.assertLessEqual(len(actions), 28)
+                        self.assertEqual(self.run_readings(device, step, None, 300, volts=volts), [""] * 300,
+                                         "settled: no change in the next 300 readings")
 
 
 class Firmware:
@@ -85,7 +222,8 @@ class PeakFirmware(Firmware):
 
 class ZurichTests(unittest.TestCase):
     def make(self, start, *chosen, firmware=None):
-        controller = app.NonLocalACController(lambda _text: None)
+        from transport.ppms.controllers.zurich import ZurichMFLIController
+        controller = ZurichMFLIController(lambda _text: None)
         firmware = firmware or Firmware(*chosen)
         firmware.range = start
         controller.mfli_bridge = firmware
@@ -159,7 +297,7 @@ class ZurichTests(unittest.TestCase):
         self.assertEqual(gaps, sorted(gaps), "each turn later than the one before")
         self.assertGreaterEqual(gaps[-1], 4 * gaps[0])
         # The released rule: a change every three or four readings, for good.
-        self.assertLessEqual(controller.mfli_low_readings_needed, app.MFLI_DOWNRANGE_READINGS_LIMIT)
+        self.assertLessEqual(controller.mfli_low_readings_needed, zurich_ctrl.MFLI_DOWNRANGE_READINGS_LIMIT)
 
     def test_an_overload_is_still_answered_on_a_range_the_firmware_kept(self):
         controller, firmware = self.make(0.001, 0.001, 0.01, 0.01)
@@ -202,7 +340,8 @@ class ZurichTests(unittest.TestCase):
             self.assertEqual((controller.mfli_low_readings_needed, controller.mfli_low_floor_v), (3, 0.0))
 
     def test_a_new_set_up_starts_afresh(self):
-        for reason in app.NonLocalACController.MFLI_RANGE_FRESH_REASONS:
+        from transport.ppms.controllers.zurich import ZurichMFLIController
+        for reason in ZurichMFLIController.MFLI_RANGE_FRESH_REASONS:
             with self.subTest(reason=reason):
                 controller, firmware = self.make(0.001, 0.001)
                 self.read(controller, 0.002, 10)
@@ -210,36 +349,35 @@ class ZurichTests(unittest.TestCase):
                 controller._run_mfli_autorange(reason)
                 self.assertEqual((controller.mfli_low_floor_v, controller.mfli_low_readings_needed,
                                   controller.mfli_stepped_down), (0.0, 3, False))
-        self.assertEqual(app.NonLocalACController.MFLI_RANGE_FRESH_REASONS, ("initial", "STFMR frequency start"))
+        self.assertEqual(ZurichMFLIController.MFLI_RANGE_FRESH_REASONS, ("initial", "STFMR frequency start"))
         import inspect
-        self.assertIn("self.forget_mfli_range_guard()", inspect.getsource(app.NonLocalACController.configure_mfli))
+        self.assertIn("self.forget_mfli_range_guard()", inspect.getsource(ZurichMFLIController.configure_mfli))
 
     def test_ppms_and_shv_forget_it_where_they_forget_the_sr830_floors(self):
         """Review, 2026-11-16: a new excitation, pass or sweep forgot the
         SR830 floors and left the Zurich held back."""
-        page = app.CombinedControlApp.__new__(app.CombinedControlApp)
-        page.ppms_sr830_range_states = {}
-        page.zurich_controller = mock.Mock()
-        page._ppms_clear_sr830_range_floor()                              # a pass's or sweep's first point
-        page._ppms_clear_sr830_range_floor(("830_a",), zurich=True)       # a new excitation
-        self.assertEqual(page.zurich_controller.forget_mfli_range_guard.call_count, 2)
-        page._ppms_clear_sr830_range_floor(("830_a",))                    # one SR830 alone
-        self.assertEqual(page.zurich_controller.forget_mfli_range_guard.call_count, 2)
-        del page.zurich_controller                                        # a page without a Zurich
-        page._ppms_clear_sr830_range_floor()
+        from transport.ppms.engine.runner import PPMSScanRunner
+        from transport.ppms.state import PPMSAppState
+        state = PPMSAppState()
+        state.sr830_range_states = {}
+        state.zurich_controller = mock.Mock()
+        runner = PPMSScanRunner(state, post_ui=lambda _cb: None)
+        runner.clear_sr830_range_floor()                                   # a pass's or sweep's first point
+        runner.clear_sr830_range_floor(("830_a",), zurich=True)            # a new excitation
+        self.assertEqual(state.zurich_controller.forget_mfli_range_guard.call_count, 2)
+        runner.clear_sr830_range_floor(("830_a",))                         # one SR830 alone
+        self.assertEqual(state.zurich_controller.forget_mfli_range_guard.call_count, 2)
+        state.zurich_controller = None                                    # a page without a Zurich
+        runner.clear_sr830_range_floor()
         import inspect
-        self.assertIn("_ppms_clear_sr830_range_floor(active_lockins, zurich=True)",
-                      inspect.getsource(app.CombinedControlApp._configure_ppms_transport_scan))
+        self.assertIn("clear_sr830_range_floor(active_lockins, zurich=True)",
+                      inspect.getsource(PPMSScanRunner.configure_transport_scan))
 
     def test_the_tick_off_reads_only(self):
         controller, firmware = self.make(0.001, 0.001)
         controller.mfli_auto_range_enabled = False
         self.assertEqual(self.read(controller, 0.0001, 20), [""] * 20)
         self.assertEqual(firmware.calls, 0)
-
-
-class FirstPointToleranceTests(unittest.TestCase):
-    pass
 
 
 if __name__ == "__main__":
