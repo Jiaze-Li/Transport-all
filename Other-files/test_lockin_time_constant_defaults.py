@@ -26,9 +26,9 @@ for _path in (_HERE, _HERE.parent):
     if str(_path) not in sys.path:
         sys.path.insert(0, str(_path))
 
-from transport.ppms.controllers.sr830 import SR830Controller
 from transport.ppms.controllers.zurich import ZurichMFLIController
 from transport.ppms.engine.runner import PPMS_ZURICH_TIME_CONSTANT_S
+from transport.ppms.ui.panel import PPMSPanelView
 import test_ppms_two_panels as two_panels  # noqa: E402
 
 
@@ -43,8 +43,8 @@ class DefaultsAreOneSecond(NoWindows):
 
     def test_the_methods_default_to_1_s(self):
         """What the program sends when the caller gives no time constant."""
-        self.assertEqual(inspect.signature(SR830Controller.configure)
-                         .parameters["time_constant_code"].default, 10)
+        for method in (PPMSPanelView._initialize_ppms_sr830, PPMSPanelView._connect_and_initialize_ppms_device):
+            self.assertEqual(inspect.signature(method).parameters["time_constant_code"].default, 10)
         self.assertEqual(inspect.signature(ZurichMFLIController.configure_mfli)
                          .parameters["timeconstant_s"].default, 1.0)
 

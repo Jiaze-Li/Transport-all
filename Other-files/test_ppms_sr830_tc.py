@@ -418,7 +418,7 @@ class ChangeTests(NoWindows):
     def test_a_new_choice_is_set_on_every_connected_sr830_on_the_worker(self):
         panel = self.connected_panel()
         panel.state.ppms_executor = DeferredExecutor()
-        state = types.SimpleNamespace(low_range_count=2, range_cooldown=3, low_range_peak=1e-4,
+        state = types.SimpleNamespace(low_range_count=2, range_cooldown=3,
                                       sensitivity_index=12, clear_latch_pending=False)
         panel.state.sr830_range_states = {"830_a": state}
         panel.state.idle_range_ready_at = {"830_a": time.monotonic() + 50.0}  # 5 x 10 s, stale
@@ -443,7 +443,7 @@ class ChangeTests(NoWindows):
         self.assertIn("OFLT 8", panel.shell.thread_log.call_args.args[0])
         # Ranging restarts: the counts made with the old time constant are
         # dropped, and idle autorange waits 5 new time constants (0.5 s here).
-        self.assertEqual((state.low_range_count, state.range_cooldown, state.low_range_peak), (0, 0, 0.0))
+        self.assertEqual((state.low_range_count, state.range_cooldown), (0, 0))
         self.assertEqual(state.sensitivity_index, 12, "the range itself is kept")
         ready = panel.state.idle_range_ready_at["830_a"]
         self.assertGreaterEqual(ready, before + 0.5)
@@ -743,7 +743,7 @@ class IdlePollTests(NoWindows):
         panel._read_ppms_cryogen_display = lambda: {}
         panel.state.idle_autorange_enabled, panel.state.k6221_zero_output = True, False
         panel.state.scan_running = False
-        state = types.SimpleNamespace(low_range_count=2, range_cooldown=0, low_range_peak=0.0,
+        state = types.SimpleNamespace(low_range_count=2, range_cooldown=0,
                                       sensitivity_index=13, clear_latch_pending=False)
         panel.state.sr830_range_states = {"830_a": state}
         panel.state.idle_range_ready_at = {}

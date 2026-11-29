@@ -3,19 +3,18 @@ the step up for ever (user, 2026-11-16: "when the measured voltage is below
 1%, then decrease the range of lock-in. pls make sure the auto-range
 function work well and not get stuck in an endless auto-ranging loop").
 
-The rule was 15 % of the range on ST-FMR and Non-local and for the Zurich,
-10 % on PPMS and SHHV; it is 1 % everywhere (LOCKIN_DOWNRANGE_FRACTION).
-The loops it could run into, and what stops each:
+The rule is 1 % of the range (LOCKIN_DOWNRANGE_FRACTION).  The loops it
+could run into, and what stops each:
 
 - an SR830 whose finer range overloads on the input while R stays small (a
-  harmonic beside the fundamental): down, overload, up, down ... ST-FMR and
-  Non-local now keep the "overload floor" PPMS and SHHV had;
+  harmonic beside the fundamental): down, overload, up, down ... the PPMS
+  rule keeps an "overload floor" until a new set-up, pass or sweep;
 - the Zurich, whose firmware chooses the range: a "low" autorange that
   keeps the range was asked for again every few readings for good.
 
-Here: the ST-FMR and Non-local SR830 rules and the Zurich's, each against a
-stand-in instrument.  The PPMS / SHHV rule is in test_review_fixes,
-test_ppms_sr830_tc and test_ppms_zurich_servers.
+Here: the PPMS SR830 rule (PPMSScanRunner._autorange_sr830) and the
+Zurich's, each against a stand-in instrument.  More of the PPMS rule is in
+test_ppms_current_callbacks, test_ppms_run_save_zero and test_ppms_sr830_tc.
 """
 import time
 import inspect
@@ -74,17 +73,50 @@ class Rule(unittest.TestCase):
         return actions
 
 
-class SR830RuleTests:
-    """The same checks for the ST-FMR and the Non-local SR830 rule."""
+class PpmsSR830RuleTests(Rule):
+    """The PPMS SR830 rule (PPMSScanRunner._autorange_sr830), reading by
+    reading against the stand-in: down after three readings under 1 %, up on
+    an overload, and an overload floor so it never loops."""
+
+    def make(self, index, overloads_below=0):
+        import threading
+        import types
+        from transport.ppms.state import PPMSAppState
+        device = SR830(index, overloads_below)
+        state = PPMSAppState.__new__(PPMSAppState)
+        state.sr830_range_states = {}
+        state.zurich_controller = None
+        state.ppms_instrument_controllers = {"830_a": types.SimpleNamespace(
+            instrument=device, lock=threading.RLock(), label="SR830-1", connected=True)}
+        self.runner = runner = runner_mod.PPMSScanRunner(state, post_ui=lambda callback: callback())
+        runner.query_numbers = lambda key, command, n: (
+            (float(device.index),) if command == "SENS?" else (10.0,))
+        actions = []
+
+        class Sink:
+            def on_sr830_range(self, key, label, status, action, index):
+                actions.append(action)
+
+        sink = Sink()
+
+        def step(r_v, status, allow_down=True):
+            actions.clear()
+            runner._autorange_sr830("830_a", r_v, status, allow_down=allow_down, sink=sink)
+            return actions[-1]
+
+        return device, step
+
+    def new_set_up(self):
+        self.runner.clear_sr830_range_floor()
 
     def test_the_rule_is_one_percent_of_the_range(self):
         self.assertEqual(sr830_ctrl.LOCKIN_DOWNRANGE_FRACTION, 0.01)
         self.assertEqual(runner_mod.PPMS_SR830_DOWNRANGE_FRACTION, sr830_ctrl.LOCKIN_DOWNRANGE_FRACTION)
-        self.assertEqual(sr830_ctrl.LOCKIN_UPRANGE_FRACTION, 0.85)
+        self.assertEqual(runner_mod.PPMS_SR830_DOWNRANGE_READINGS, 3)
+        self.assertEqual(sr830_ctrl.LOCKIN_UPRANGE_FRACTION, 0.85)   # the Zurich's step-up rule
 
     def test_a_reading_above_one_percent_keeps_the_range(self):
-        # 5 % and 1.2 % of the range stepped it down while the rule was 15 %.
-        for fraction in (0.012, 0.05, 0.14, 0.5):
+        for fraction in (0.012, 0.05, 0.14, 0.5, 0.98):
             with self.subTest(fraction=fraction):
                 device, step = self.make(17)
                 self.assertEqual(self.run_readings(device, step, fraction, 30), [""] * 30)
@@ -94,38 +126,27 @@ class SR830RuleTests:
         device, step = self.make(17)                      # 1 mV full scale
         volts = 0.009 * SCALES[17]                        # 9 uV: 0.9 %
         actions = self.run_readings(device, step, None, 12, volts=volts)
-        self.assertEqual(actions[:3], ["", "", "SENS 17->16 (low)"])
-        # 1.8 % of the 500 uV range now: it stays there.
-        self.assertEqual(actions[3:], [""] * 9)
+        self.assertEqual(actions[:3], ["", "", "SENS 17->16 (low signal)"])
+        self.assertEqual(actions[3:], [""] * 9)           # 1.8 % of 500 uV: it stays
         self.assertEqual(device.index, 16)
 
     def test_a_much_smaller_signal_walks_down_and_stops(self):
         device, step = self.make(17)
         volts = 3e-6                                       # 0.3 % of 1 mV
         actions = [a for a in self.run_readings(device, step, None, 60, volts=volts) if a]
-        # 500 uV (0.6 %) and 200 uV (1.5 %): two steps, then none.
-        self.assertEqual(actions, ["SENS 17->16 (low)", "SENS 16->15 (low)"])
+        self.assertEqual(actions, ["SENS 17->16 (low signal)", "SENS 16->15 (low signal)"])
         self.assertEqual(self.run_readings(device, step, None, 60, volts=volts), [""] * 60)
 
     def test_an_unlocked_reference_never_steps_down(self):
-        # No reference (the source off): R is noise, not a small signal.
         device, step = self.make(17)
         self.assertEqual(self.run_readings(device, step, 1e-4, 40, locked=False), [""] * 40)
         self.assertEqual(device.index, 17)
 
-    def test_near_full_scale_and_an_overload_still_step_up_at_once(self):
-        device, step = self.make(10)
-        self.assertEqual(step(0.9 * SCALES[10], 0), "SENS 10->11 (overload/high)")
-        self.assertEqual(step(0.1 * SCALES[11], 1), "SENS 11->12 (overload/high)")
-
-    def test_an_overload_by_the_signal_itself_leaves_no_floor(self):
-        """Review, 2026-11-16: the loop is an input overloaded while R is
-        small.  R at full scale with the overload lamp is the signal, which
-        is followed down again when it shrinks."""
-        device, step = self.make(14)
-        self.assertEqual(step(1.2 * SCALES[14], 1), "SENS 14->15 (overload/high)")
-        self.assertEqual([a for a in self.run_readings(device, step, None, 30, volts=0.005 * SCALES[15]) if a],
-                         ["SENS 15->14 (low)"])
+    def test_an_overload_steps_up_at_once(self):
+        device, step = self.make(10, overloads_below=12)
+        self.assertEqual(step(0.1 * SCALES[10], device.status()), "SENS 10->11 (overload)")
+        self.assertEqual(step(0.1 * SCALES[11], device.status()), "SENS 11->12 (overload)")
+        self.assertEqual(step(0.1 * SCALES[12], device.status()), "")
 
     def test_a_range_that_overloaded_is_not_returned_to(self):
         """The endless loop: every range finer than 100 uV overloads on the
@@ -133,46 +154,26 @@ class SR830RuleTests:
         device, step = self.make(16, overloads_below=14)   # 500 uV; finer than 100 uV overloads
         volts = 20e-9
         actions = [a for a in self.run_readings(device, step, None, 400, volts=volts) if a]
-        # Down to 100 uV, one try of 50 uV, back, and never again.
-        self.assertEqual(actions, ["SENS 16->15 (low)", "SENS 15->14 (low)", "SENS 14->13 (low)",
-                                   "SENS 13->14 (overload/high)"])
+        self.assertEqual(actions, ["SENS 16->15 (low signal)", "SENS 15->14 (low signal)",
+                                   "SENS 14->13 (low signal)", "SENS 13->14 (overload)"])
         self.assertEqual(device.index, 14)
         self.assertEqual(self.run_readings(device, step, None, 400, volts=volts), [""] * 400)
-
-    def test_the_floor_follows_the_overload_up(self):
-        # The input grows: 100 uV overloads too.  The floor is the range left
-        # last, and the rule does not go under it.
-        device, step = self.make(14, overloads_below=14)
-        # One try of the finer range, which overloads, and back.
-        self.assertEqual([a for a in self.run_readings(device, step, None, 60, volts=20e-9) if a],
-                         ["SENS 14->13 (low)", "SENS 13->14 (overload/high)"])
-        self.assertEqual(self.run_readings(device, step, None, 30, volts=20e-9), [""] * 30)
-        device.overloads_below = 16
-        actions = [a for a in self.run_readings(device, step, None, 200, volts=20e-9) if a]
-        self.assertEqual(actions, ["SENS 14->15 (overload/high)", "SENS 15->16 (overload/high)"])
-        device.overloads_below = 0                          # the large signal is gone
-        self.assertEqual(self.run_readings(device, step, None, 200, volts=20e-9), [""] * 200)
-        self.assertEqual(device.index, 16)
-
-    def test_a_step_up_without_an_overload_leaves_no_floor(self):
-        # A signal that grew to 90 % and shrank again is followed both ways.
-        device, step = self.make(14)
-        self.assertEqual(step(0.9 * SCALES[14], 0), "SENS 14->15 (overload/high)")
-        actions = [a for a in self.run_readings(device, step, None, 30, volts=0.005 * SCALES[15]) if a]
-        self.assertEqual(actions, ["SENS 15->14 (low)"])
 
     def test_a_new_set_up_forgets_the_floor(self):
         device, step = self.make(14, overloads_below=14)
         self.run_readings(device, step, None, 60, volts=20e-9)   # one try of 13, and back
         self.assertEqual(device.index, 14)
-        device.overloads_below = 15
-        self.assertEqual([a for a in self.run_readings(device, step, None, 20, volts=20e-9) if a],
-                         ["SENS 14->15 (overload/high)"])
         device.overloads_below = 0
         self.assertEqual(self.run_readings(device, step, None, 30, volts=20e-9), [""] * 30)
         self.new_set_up()
         self.assertEqual([a for a in self.run_readings(device, step, None, 4, volts=20e-9) if a],
-                         ["SENS 15->14 (low)"])
+                         ["SENS 14->13 (low signal)"])
+
+    def test_a_later_reading_of_a_point_only_steps_up(self):
+        device, step = self.make(17, overloads_below=18)
+        for _ in range(10):
+            self.assertEqual(step(1e-9, 0, False), "")
+        self.assertEqual(step(1e-9, device.status(), False), "SENS 17->18 (overload)")
 
     def test_no_pattern_of_overloads_makes_more_than_a_few_changes(self):
         """Whatever range overloads and however small R is, the number of
@@ -186,40 +187,6 @@ class SR830RuleTests:
                         self.assertLessEqual(len(actions), 28)
                         self.assertEqual(self.run_readings(device, step, None, 300, volts=volts), [""] * 300,
                                          "settled: no change in the next 300 readings")
-
-
-class StfmrSR830Tests(SR830RuleTests, Rule):
-    def make(self, index, overloads_below=0):
-        device = SR830(index, overloads_below)
-        from transport.ppms.controllers.sr830 import SR830Controller
-        self.controller = controller = SR830Controller(lambda _text: None)
-        controller.instrument = device
-        controller.sensitivity_index = index
-        controller.auto_range_enabled = True
-        return device, controller._auto_range_locked
-
-    def new_set_up(self):
-        # configure() sets these at a scan's Start (test_stfmr_sr830_tc_fixed_current).
-        self.controller.overload_floor = 0
-        self.controller.range_cooldown = self.controller.low_range_count = 0
-
-    def test_configure_forgets_the_floor(self):
-        import inspect
-        from transport.ppms.controllers.sr830 import SR830Controller
-        source = inspect.getsource(SR830Controller.configure)
-        self.assertIn("self.overload_floor = 0", source)
-
-    def test_without_new_pass_a_latched_overload_would_step_up(self):
-        device, _step = self.make(14)
-        device.r_v = 0.1 * SCALES[14]
-        device.latched = [1]
-        self.assertEqual(self.controller.read_sample(17.0)["auto_range"], "SENS 14->15 (overload/high)")
-
-    def test_a_later_reading_of_a_point_only_steps_up(self):
-        device, step = self.make(17)
-        for _ in range(10):
-            self.assertEqual(step(1e-9, 0, False), "")
-        self.assertEqual(step(0.9 * SCALES[17], 0, False), "SENS 17->18 (overload/high)")
 
 
 class Firmware:

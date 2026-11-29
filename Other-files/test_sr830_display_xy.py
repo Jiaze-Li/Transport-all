@@ -1,13 +1,11 @@
 """An SR830's front panel shows X and Y once the program has connected it
 (user, 2026-11-15: "when the SR830 connect, it should display X and Y in its
-font panel instead of R and theta").  Every page had set R and theta
-("DDEF 1,1,0" / "DDEF 2,1,0"): PPMS and SHHV at Connect, ST-FMR and Non-local
-with a scan's Start, which connected and showed whatever was on the panel
-until then.
+font panel instead of R and theta").  The program had set R and theta
+("DDEF 1,1,0" / "DDEF 2,1,0").
 
-Here: the commands, and the Connect of the ST-FMR and Non-local pages.  The
-set-up lists of the pages are in test_stfmr_sr830_tc_fixed_current (ST-FMR's
-Start), test_ppms_sr830_tc (the PPMS / SHHV Connect) and test_ms_four_state.
+Here: the commands, and the PPMS SR830 controller's Connect.  The checked
+set-up that follows at once (display commands included) is in
+test_ppms_sr830_tc.
 """
 import inspect
 import unittest
@@ -52,10 +50,8 @@ class DisplayTests(unittest.TestCase):
         manager = mock.Mock()
         manager.open_resource.return_value = session
         for patcher in (mock.patch.object(visa_ctrl, "pyvisa", object()),
-                        mock.patch.object(zurich_ctrl, "pyvisa", object()),
                         mock.patch.object(visa_ctrl, "acquire_shared_visa_manager", return_value=manager),
                         mock.patch.object(visa_ctrl, "release_shared_visa_manager"),
-                        mock.patch.object(zurich_ctrl, "release_shared_visa_manager"),
                         mock.patch.object(visa_ctrl, "acquire_instrument_lease"),
                         mock.patch.object(zurich_ctrl, "acquire_instrument_lease"),
                         mock.patch.object(visa_ctrl, "release_instrument_lease"),
@@ -80,13 +76,14 @@ class DisplayTests(unittest.TestCase):
         self.assertEqual([line.strip() for line in code if "DDEF 1,1" in line or "DDEF 2,1" in line], [])
         self.assertGreaterEqual(sum("SR830_DISPLAY_XY_COMMANDS" in line for line in code), 3)
 
-    def test_stfmr_connect_shows_x_and_y(self):
+    def test_ppms_sr830_connect_shows_x_and_y(self):
         session = Session()
         self.visa(session)
         controller = SR830Controller(self.logged.append)
         self.assertEqual(controller.connect("GPIB0::8::INSTR"), SR830)
         # Nothing before the identity is known, then the display alone: the
-        # rest of the set-up (range, time constant ...) still comes with Start.
+        # rest of the set-up (harmonic, range, time constant ...) follows at
+        # once in the PPMS panel's initialization.
         self.assertEqual(session.log, [("query", "*IDN?"), *SHOW_XY])
         self.assertTrue(controller.connected)
 
@@ -103,15 +100,15 @@ class DisplayTests(unittest.TestCase):
         session = Session(refuse="DDEF")
         self.visa(session)
         controller = SR830Controller(self.logged.append)
+        controller.label = "SR830-1"
         self.assertEqual(controller.connect("GPIB0::8::INSTR"), SR830)
         self.assertTrue(controller.connected)
         self.assertFalse(session.closed)
         self.assertEqual(self.logged[-1],
-                         "STFMR SR830: the display was not set to X and Y: VI_ERROR_TMO")
+                         "SR830-1: the display was not set to X and Y: VI_ERROR_TMO")
 
-    def test_the_ppms_and_shv_controller_writes_nothing_itself(self):
-        """Their Connect's own set-up follows at once and holds the display
-        commands, each checked (test_ppms_sr830_tc)."""
+    def test_a_generic_visa_controller_writes_nothing_itself(self):
+        """Only the SR830 controller adds the display commands to Connect."""
         session = Session()
         self.visa(session)
         controller = SafeVisaIdentityController(self.logged.append, "SR830-1", "SR830")
