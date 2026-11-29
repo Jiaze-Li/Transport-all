@@ -211,19 +211,6 @@ class PPMSQDInstrumentReadbackController:
                 continue
         return tuple(matches)
 
-    @classmethod
-    def locate_dll(cls, explicit_path: str = "") -> Path:
-        candidates = cls.candidate_dll_paths(explicit_path)
-        matches = cls.discover_dll_paths(explicit_path)
-        if matches:
-            return matches[0]
-        checked = "\n".join(f"  - {path}" for path in candidates)
-        raise RuntimeError(
-            "QDInstrument.dll was not found. Please select that DLL from the currently available LabVIEW QDInstrument "
-            "directory, or set the environment variable "
-            f"{PPMS_QDINSTRUMENT_DLL_ENV}. Checked:\n{checked}"
-        )
-
     @staticmethod
     def _import_qdinstrument_api():
         from QuantumDesign.QDInstrument import QDInstrumentBase, QDInstrumentFactory

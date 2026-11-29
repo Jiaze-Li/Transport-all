@@ -18,9 +18,8 @@ from transport.common.settling import (
     format_settle_status_text,
 )
 from transport.common.validation import validate_transport_scan_settings
-from transport.core.scan_sequences import build_round_trip_values, ppms_scan_axis
+from transport.core.scan_sequences import ppms_scan_axis
 from transport.ppms.protocol import (
-    PPMS_FIELD_LIMIT_OE,
     PPMS_TEMPERATURE_LOW_MAX_RATE_K_MIN,
     validate_ppms_field_command,
     validate_ppms_temperature_command,
@@ -218,43 +217,6 @@ def parse_ppms_macro(text):
     return commands
 
 
-def build_ppms_field_scan_sequence(
-    start_oe: float, end_oe: float, step_oe: float, loops: int
-):
-    """Build PPMS start→end→start field targets for each loop."""
-    start_oe = float(start_oe)
-    end_oe = float(end_oe)
-    step_oe = abs(float(step_oe))
-    loops = int(loops)
-    if not all(math.isfinite(value) for value in (start_oe, end_oe, step_oe)):
-        raise ValueError("PPMS start field, end field and step must be finite values")
-    if step_oe <= 0:
-        raise ValueError("PPMS field step must be greater than 0 Oe")
-    if not 1 <= loops <= 1000:
-        raise ValueError("PPMS scan loop count must be between 1 and 1000")
-    if abs(start_oe) > PPMS_FIELD_LIMIT_OE or abs(end_oe) > PPMS_FIELD_LIMIT_OE:
-        raise ValueError(
-            f"PPMS start/end field must be within ±{PPMS_FIELD_LIMIT_OE:g} Oe"
-        )
-    cycle = build_round_trip_values(
-        start_oe,
-        end_oe,
-        step_oe,
-        decimals=9,
-        max_total_points=max(1, 100_000 // loops),
-        too_many_message="PPMS total scan points exceed 100000; please increase the step or reduce the loop count",
-    )
-    if len(cycle) * loops > 100000:
-        raise ValueError(
-            "PPMS total scan points exceed 100000; please increase the step or reduce the loop count"
-        )
-    return [
-        (loop_index, point_index, len(cycle), float(target))
-        for loop_index in range(1, loops + 1)
-        for point_index, target in enumerate(cycle, start=1)
-    ]
-
-
 def ppms_lockin_settle_s(settle_s, time_constants_s) -> float:
     """The wait before a scan point is read: Settle s, or LOCKIN_SETTLE_TAUS
     time constants of the slowest lock-in measured if that is longer.
@@ -389,7 +351,6 @@ __all__ = [
     "PPMS_SR830_KEYS",
     "PPMS_SR830_LABELS",
     "PPMS_ZURICH_MODE_ORDERS",
-    "build_ppms_field_scan_sequence",
     "nonlocal_prime_frequencies",
     "parse_ppms_macro",
     "plan_ppms_scan_axes",
