@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-11-29T16:20:14.071Z",
+  "task": {
+    "id": "ci/ppms-upstream-only-release",
+    "branch": "ci/ppms-upstream-only-release",
+    "title": "ci/ppms-upstream-only-release",
+    "task": "Development branch: ci/ppms-upstream-only-release",
+    "started": "2026-11-30T00:20:00+08:00",
+    "status": "In progress",
+    "current": "ci(ppms): publish releases only from official upstream",
+    "next": "",
+    "history": [],
+    "commits": [
+      {
+        "sha": "2bf424c6879a7cb40188c6b6e08d9729a33f356f",
+        "branch": "ci/ppms-upstream-only-release",
+        "timestamp": "2026-11-30T00:20:00+08:00",
+        "message": "ci(ppms): publish releases only from official upstream"
+      }
+    ],
+    "pr": null,
+    "completed": null,
+    "outcome": null
+  }
+}
