@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import importlib.util
 import os
 import subprocess
 import sys
@@ -102,27 +101,46 @@ class RemoteTestGuardTests(unittest.TestCase):
                     )
                     self.assertEqual(allowed.returncode, 0, allowed.stderr)
 
-    def test_pytest_cli_if_installed_blocks_before_importing_test_module(self):
-        if importlib.util.find_spec("pytest") is None:
-            return
-        with tempfile.TemporaryDirectory() as tmp:
+    def test_pytest_cli_blocks_without_ci_and_allows_with_override_or_github_actions(self):
+        with tempfile.TemporaryDirectory(dir=OTHER_FILES) as tmp:
             sentinel = Path(tmp) / "imported.txt"
             test_file = Path(tmp) / "test_sentinel.py"
             test_file.write_text(
-                f"from pathlib import Path\nPath({str(sentinel)!r}).write_text('imported')\n",
+                f"from pathlib import Path\n"
+                f"Path({str(sentinel)!r}).write_text('imported', encoding='utf-8')\n\n"
+                "def test_pass():\n"
+                "    assert True\n",
                 encoding="utf-8",
             )
             for cwd in (REPO_ROOT, OTHER_FILES):
-                proc = subprocess.run(
-                    [sys.executable, "-m", "pytest", "-q", str(test_file)],
-                    cwd=cwd,
-                    env=_clean_env(),
-                    capture_output=True,
-                    text=True,
-                    timeout=30,
-                )
-                self.assertNotEqual(proc.returncode, 0)
-                self.assertFalse(sentinel.exists())
+                with self.subTest(mode="blocked", cwd=str(cwd)):
+                    proc = subprocess.run(
+                        [sys.executable, "-m", "pytest", "-q", str(test_file)],
+                        cwd=cwd,
+                        env=_clean_env(CI="true"),
+                        capture_output=True,
+                        text=True,
+                        timeout=30,
+                    )
+                    self.assertNotEqual(proc.returncode, 0)
+                    output = proc.stderr + proc.stdout
+                    self.assertIn("Refusing to run pytest locally", output)
+                    self.assertIn("TRANSPORT_ALLOW_LOCAL_TESTS=1", output)
+                    self.assertFalse(sentinel.exists())
+
+            for env_pair in ({"GITHUB_ACTIONS": "true"}, {"TRANSPORT_ALLOW_LOCAL_TESTS": "1"}):
+                with self.subTest(mode="allowed", env=env_pair):
+                    sentinel.unlink(missing_ok=True)
+                    proc = subprocess.run(
+                        [sys.executable, "-m", "pytest", "-q", str(test_file)],
+                        cwd=REPO_ROOT,
+                        env=_clean_env(**env_pair),
+                        capture_output=True,
+                        text=True,
+                        timeout=30,
+                    )
+                    self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
+                    self.assertTrue(sentinel.exists())
 
     def test_override_allows_single_module_suite_execution(self):
         with tempfile.TemporaryDirectory() as tmp:
