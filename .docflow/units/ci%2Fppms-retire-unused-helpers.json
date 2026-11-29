@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-11-29T16:10:35.041Z",
+  "task": {
+    "id": "ci/ppms-retire-unused-helpers",
+    "branch": "ci/ppms-retire-unused-helpers",
+    "title": "ci/ppms-retire-unused-helpers",
+    "task": "Development branch: ci/ppms-retire-unused-helpers",
+    "started": "2026-11-30T00:10:21+08:00",
+    "status": "In progress",
+    "current": "refactor(ppms): remove three unused legacy helpers",
+    "next": "",
+    "history": [],
+    "commits": [
+      {
+        "sha": "e72f72335f12fc44749e8350c23ba87aa2e50464",
+        "branch": "ci/ppms-retire-unused-helpers",
+        "timestamp": "2026-11-30T00:10:21+08:00",
+        "message": "refactor(ppms): remove three unused legacy helpers"
+      }
+    ],
+    "pr": null,
+    "completed": null,
+    "outcome": null
+  }
+}
