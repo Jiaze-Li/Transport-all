@@ -449,7 +449,7 @@ class AppShell:
         path = filedialog.asksaveasfilename(
             parent=self.root,
             title="Save the full program log (including lines buffered while paused)",
-            initialfile=time.strftime("Transport_log_%Y%m%d_%H%M%S.txt"),
+            initialfile=time.strftime("Transport_PPMS_log_%Y%m%d_%H%M%S.txt"),
             defaultextension=".txt",
             filetypes=(("Text", "*.txt"),),
         )
