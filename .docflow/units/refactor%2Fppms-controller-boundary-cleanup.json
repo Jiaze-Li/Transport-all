@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-11-29T13:17:29.589Z",
+  "task": {
+    "id": "refactor/ppms-controller-boundary-cleanup",
+    "branch": "refactor/ppms-controller-boundary-cleanup",
+    "title": "refactor/ppms-controller-boundary-cleanup",
+    "task": "Development branch: refactor/ppms-controller-boundary-cleanup",
+    "started": "2026-11-29T21:17:19+08:00",
+    "status": "In progress",
+    "current": "refactor(ppms): remove orphaned non-MFLI controller state",
+    "next": "",
+    "history": [],
+    "commits": [
+      {
+        "sha": "ae05ed6713c97f3be9d74912ce35f214d65eeacc",
+        "branch": "refactor/ppms-controller-boundary-cleanup",
+        "timestamp": "2026-11-29T21:17:19+08:00",
+        "message": "refactor(ppms): remove orphaned non-MFLI controller state"
+      }
+    ],
+    "pr": null,
+    "completed": null,
+    "outcome": null
+  }
+}
