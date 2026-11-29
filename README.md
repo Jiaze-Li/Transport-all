@@ -24,8 +24,11 @@ with its MOKE, CIDWM, Non-local, SHHV & Switch, FMR and ST-FMR pages, stays on
   faster. Unzip it and double-click `Transport_PPMS\Transport_PPMS.exe`; keep
   the `_internal` folder beside it.
 
-Both are rebuilt from this branch after every push that passes its checks; the
-release notes give the commit and the SHA-256 of each file. The version is this
+Both are rebuilt on eligible pushes in the upstream repository and its forks.
+Only successful builds of the official `nbb2026/Transport-all` `Transport-PPMS`
+branch are published to GitHub Releases. Fork builds remain downloadable from
+Actions as the `Transport_PPMS-windows-x64` artifact. The official release
+notes give the commit and the SHA-256 of each file. The version is this
 program's own (`APP_VERSION` in [`transport/ppms/ui/theme.py`](transport/ppms/ui/theme.py), matched by `version` in `pyproject.toml`), not the main
 program's. Raising it starts a new release, once the owner has pushed the tag
 `ppms-v<version>` (only the owner can make tags in this repository).

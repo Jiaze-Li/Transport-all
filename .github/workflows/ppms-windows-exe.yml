@@ -3,8 +3,8 @@
 # runs without Python or any package installed.  Runs on every push to the
 # branch Transport-PPMS (and to ci/** test branches cut from it), or by hand:
 # Actions tab -> "PPMS Windows exe" -> Run workflow.  The .exe is attached to
-# the run as the artifact "Transport_PPMS-windows-x64".  A build of
-# Transport-PPMS also puts its files in the release "Transport_PPMS v<version>"
+# the run as the artifact "Transport_PPMS-windows-x64".  Only a build of
+# nbb2026/Transport-all's Transport-PPMS branch also puts its files in the release "Transport_PPMS v<version>"
 # (tag ppms-v<version>; the version is APP_VERSION of transport/ppms/ui/theme.py), so they
 # can be downloaded directly, without signing in: a release that is there
 # gets the new files, and a raised version starts a new release on the tag
@@ -168,10 +168,10 @@ jobs:
             build/Transport_PPMS/warn-Transport_PPMS.txt
           if-no-files-found: ignore
 
-  # Only a build of Transport-PPMS that passed every check above gets here.
+  # Only successful builds of the official upstream PPMS branch are released.
   release:
     needs: build
-    if: github.ref == 'refs/heads/Transport-PPMS'
+    if: github.repository == 'nbb2026/Transport-all' && github.ref == 'refs/heads/Transport-PPMS'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
