@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-29T02:06:25.774Z",
+  "updatedAt": "2026-11-29T02:06:26.296Z",
   "task": {
     "id": "test/ppms-test-governance",
     "branch": "test/ppms-test-governance",
@@ -56,7 +56,7 @@
       "title": "test(ppms): enforce CI-only tests and audit standalone coverage",
       "url": "https://github.com/Jiaze-Li/Transport-all/pull/8",
       "merged": false,
-      "updatedAt": "2026-11-29T02:01:19Z"
+      "updatedAt": "2026-11-29T02:06:12Z"
     },
     "completed": null,
     "outcome": null
