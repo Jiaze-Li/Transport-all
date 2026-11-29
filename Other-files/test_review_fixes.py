@@ -6,8 +6,8 @@ import unittest
 from unittest import mock
 
 from transport.core.scan_sequences import ppms_scan_axis
-from transport.ppms.controllers.sr830 import SR830Controller
 from transport.ppms.controllers.visa import instrument_lease_key
+from transport.ppms.engine.runner import PPMSScanRunner, SR830RangeState
 from transport.ppms.state import PPMSAppState
 from transport.ppms.ui.panel import PPMSPanelView
 from transport.ppms.ui.theme import format_nice_tick
@@ -55,21 +55,29 @@ class SharedHelperTests(unittest.TestCase):
 
 class SR830AutoRangeTests(unittest.TestCase):
     def test_the_overload_latched_by_a_range_change_is_dropped(self):
-        controller = SR830Controller.__new__(SR830Controller)
-        controller.lock = threading.RLock()
-        controller.auto_range_enabled = True
-        controller.sensitivity_index = 17
-        controller.low_range_count = controller.range_cooldown = 0
-        snap = "0.9e-3,0,0.95e-3,0,17.3"
-        controller.instrument = Recorder({
-            "SNAP? 1,2,3,4,9": [snap, "1e-4,0,1e-4,0,17.3"],
-            "LIAS?": ["0", "4", "0"],
-            "SENS?": "18",
-        })
-        controller.read_sample(17.3)
-        sample = controller.read_sample(17.3)
-        self.assertEqual(controller.sensitivity_index, 18, "no further step")
-        self.assertEqual(sample["status"], 0, "the latched bit was read and dropped")
+        """The PPMS rule: a range change latches LIAS overload bits, so the
+        next status read clears the latch once and reports the fresh byte."""
+        state = PPMSAppState.__new__(PPMSAppState)
+        state.zurich_controller = None
+        sens = {"index": 17}
+        instrument = Recorder({"SENS?": "18", "OFLT?": "10"})
+        state.ppms_instrument_controllers = {"830_a": mock.Mock(
+            instrument=instrument, lock=threading.RLock(), label="SR830-1", connected=True)}
+        state.sr830_range_states = {}
+        runner = PPMSScanRunner(state, post_ui=lambda callback: None)
+        runner.query_numbers = lambda key, command, n: (
+            (float(sens["index"]),) if command == "SENS?" else (10.0,))
+        self.assertEqual(runner._autorange_sr830("830_a", 0.0, 4), 5.0)   # overload: 17 -> 18
+        self.assertEqual(instrument.log[:2], ["SENS 18", "SENS?"])
+        range_state = state.sr830_range_states["830_a"]
+        self.assertIsInstance(range_state, SR830RangeState)
+        self.assertEqual(range_state.sensitivity_index, 18, "no further step")
+        self.assertTrue(range_state.clear_latch_pending)
+        runner.query_lias = mock.Mock(side_effect=[4, 0, 0])
+        self.assertEqual(runner._read_sr830_status("830_a"), 0, "the latched bit was read and dropped")
+        self.assertFalse(range_state.clear_latch_pending)
+        self.assertEqual(runner._read_sr830_status("830_a"), 0)
+        self.assertEqual(runner.query_lias.call_count, 3, "dropped once, not on every read")
 
 
 class PpmsTests(unittest.TestCase):

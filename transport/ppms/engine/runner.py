@@ -20,7 +20,6 @@ from transport.ppms.controllers.qdinstrument import (
 from transport.ppms.controllers.sr830 import (
     LOCKIN_DOWNRANGE_FRACTION,
     NONLOCAL_SR830_FULL_SCALE_V,
-    SR830Controller,
     SR830_TIME_CONSTANTS_S,
 )
 from transport.ppms.controllers.zurich import (
@@ -92,6 +91,17 @@ PPMS_TRANSPORT_HARMONIC = 1
 PPMS_TRANSPORT_REFERENCE_TIMEOUT_S = 8.0
 PPMS_SR830_REFERENCE_SLOPE = 1
 PPMS_SR830_DEFAULT_TIME_CONSTANT = "1 s"
+
+
+@dataclass
+class SR830RangeState:
+    """Per-lock-in auto-range memory of the PPMS SR830 rule in ``_autorange_sr830``."""
+
+    sensitivity_index: int = 0
+    low_range_count: int = 0
+    range_cooldown: int = 0
+    overload_floor: int | None = None
+    clear_latch_pending: bool = False
 
 
 @dataclass(frozen=True)
@@ -529,14 +539,8 @@ class PPMSScanRunner:
         with controller.lock:
             state = self.state.sr830_range_states.get(key)
             if state is None:
-                state = SR830Controller.__new__(SR830Controller)
-                state.auto_range_enabled = True
-                state.low_range_count = state.range_cooldown = 0
-                state.low_range_peak = 0.0
-                state.phase = None
-                state.clear_latch_pending = False
+                state = SR830RangeState()
                 self.state.sr830_range_states[key] = state
-            state.instrument = controller.instrument
             state.sensitivity_index = int(self.query_numbers(key, "SENS?", 1)[0])
             old = state.sensitivity_index
             scales = NONLOCAL_SR830_FULL_SCALE_V
@@ -2289,6 +2293,7 @@ __all__ = [
     "PPMS_ZURICH_TIME_CONSTANT_S",
     "PPMSScanRunner",
     "ScanEventSink",
+    "SR830RangeState",
     "ScanRequest",
     "format_scan_duration",
     "format_sr830_full_scale",

@@ -2985,7 +2985,6 @@ class PPMSPanelView:
             state = self.state.sr830_range_states.get(key)
             if state is not None:
                 state.low_range_count = state.range_cooldown = 0
-                state.low_range_peak = 0.0
                 state.overload_floor = None
             self.state.idle_range_ready_at[key] = time.monotonic() + max(
                 0.1, 5.0 * SR830_TIME_CONSTANTS_S[actual]
@@ -3153,7 +3152,6 @@ class PPMSPanelView:
                 self.state.idle_range_ready_at = {}
                 for state in self.state.sr830_range_states.values():
                     state.low_range_count = state.range_cooldown = 0
-                    state.low_range_peak = 0.0
                 self.state.idle_autorange_enabled = (
                     settings["current_rms_ma"] != 0
                     and not self.state.scan_stop_event.is_set()

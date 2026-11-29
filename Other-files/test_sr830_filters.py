@@ -24,7 +24,7 @@ class OptionalFilters(unittest.TestCase):
                     paths += 1
                     self.assertIn('SYNC 0', strings, node.name)
                 self.assertFalse(strings.intersection({'ILIN 1', 'ILIN 2', 'ILIN 3', 'SYNC 1'}), node.name)
-        self.assertEqual(paths, 2)  # SR830Controller.configure + PPMS panel initialization
+        self.assertEqual(paths, 1)  # the PPMS scan start; the panel initialization's pairs follow
         initializer = next(n for n in ast.walk(trees[0])
                            if isinstance(n, ast.FunctionDef) and n.name == '_initialize_ppms_sr830')
         pairs = [ast.literal_eval(n) for n in ast.walk(initializer)

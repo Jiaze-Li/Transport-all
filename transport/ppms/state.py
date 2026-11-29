@@ -88,7 +88,6 @@ class PPMSAppState:
         }
         for key in PPMS_SR830_KEYS:
             self.ppms_instrument_controllers[key].label = PPMS_SR830_LABELS[key]
-            self.ppms_instrument_controllers[key].owner_scope = "PPMS"
 
         self.ppms_environment_controller = PPMSRemoteReadbackController(logger)
         self.zurich_controller = ZurichMFLIController(logger)
@@ -124,7 +123,7 @@ class PPMSAppState:
         self.k6221_zero_output = False
         self.zurich_autorange_pending = False
         self.last_current_trip = False
-        self.sr830_range_states: dict[str, object] = {}
+        self.sr830_range_states: dict[str, object] = {}  # key -> runner SR830RangeState
         self.sr830_time_constant_codes: dict[str, int] = {}
         self.idle_range_ready_at: dict[str, float] = {}
         self.sr830_connecting: set[str] = set()

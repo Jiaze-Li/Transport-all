@@ -21,10 +21,6 @@ try:
 except ImportError:
     np = None
 try:
-    import pyvisa
-except ImportError:
-    pyvisa = None
-try:
     import zhinst.core as zi_core
 except ImportError:
     zi_core = None
@@ -44,7 +40,6 @@ from transport.ppms.controllers.sr830 import (
 from transport.ppms.controllers.visa import (
     acquire_instrument_lease,
     release_instrument_lease,
-    release_shared_visa_manager,
 )
 
 _PROGRAM_FILE = str(Path(__file__).resolve().parents[3] / "Transport_PPMS.py")
@@ -931,15 +926,11 @@ class ZurichMFLIController:
     SR830_LIAS_UNREADABLE = 0x0F
     def __init__(self, logger: Callable[[str], None]) -> None:
         self.logger = logger
-        self.resource_manager = None
-        self.source = None
-        self.lockins: dict[str, object] = {}
         self.mfli_daq = None
         self.mfli_bridge: LegacyMFLIBridge | None = None
         self.mfli_device = ""
         self.mfli_props: dict[str, object] = {}
         self.mfli_config: dict[str, object] = {}
-        self.nanovoltmeter = None
         self.mfli_identity = ""
         self.mfli_lease_resource = ""
         self.lock = threading.RLock()
@@ -959,12 +950,6 @@ class ZurichMFLIController:
     def mfli_connected(self) -> bool:
         return self.mfli_daq is not None or self.mfli_bridge is not None
 
-    def _close_manager_if_unused(self) -> None:
-        if self.source is not None or self.lockins or self.nanovoltmeter is not None or (self.resource_manager is None):
-            return
-        manager = self.resource_manager
-        self.resource_manager = None
-        release_shared_visa_manager(manager)
     @staticmethod
     def _mfli_reachable_servers(timeout_s: float=1.2, candidates=None) -> tuple[list[tuple[str, int]], list[str]]:
         reachable = []
@@ -1812,7 +1797,6 @@ class ZurichMFLIController:
             if daq is None and bridge is None:
                 self.mfli_lease_resource = ""
                 release_instrument_lease(mfli_lease_resource, self)
-                self._close_manager_if_unused()
                 return
             if daq is not None:
                 extref_demod = int(self.mfli_config.get('extref_demodulator', NONLOCAL_MFLI_DEMODULATOR))
@@ -1854,7 +1838,6 @@ class ZurichMFLIController:
             self.mfli_range_cooldown = 0
             self.mfli_initial_autorange_pending = False
             release_instrument_lease(mfli_lease_resource, self)
-            self._close_manager_if_unused()
             self.logger("Non-local Zurich MFLI disconnected")
 
 
@@ -1884,7 +1867,6 @@ __all__ = [
     "_MFLI_BRIDGE_PREFIX",
     "_MFLI_BRIDGE_SOURCE",
     "_find_mfli_legacy_python",
-    "pyvisa",
     "short_status_error",
     "zi_core",
     "zi_utils",
