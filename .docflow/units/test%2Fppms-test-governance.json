@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-11-29T01:54:41.929Z",
+  "task": {
+    "id": "test/ppms-test-governance",
+    "branch": "test/ppms-test-governance",
+    "title": "test/ppms-test-governance",
+    "task": "Development branch: test/ppms-test-governance",
+    "started": "2026-11-29T09:54:32+08:00",
+    "status": "In progress",
+    "current": "docs(ppms): require GitHub Actions for all test execution",
+    "next": "",
+    "history": [],
+    "commits": [
+      {
+        "sha": "3c2e258489747835705e5955646675ece33c863d",
+        "branch": "test/ppms-test-governance",
+        "timestamp": "2026-11-29T09:54:32+08:00",
+        "message": "docs(ppms): require GitHub Actions for all test execution"
+      }
+    ],
+    "pr": null,
+    "completed": null,
+    "outcome": null
+  }
+}
