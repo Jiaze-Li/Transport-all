@@ -29,13 +29,13 @@ import transport.ppms.ui.panel as panel_mod
 from transport.ppms.controllers.environment import PPMS_QDINSTRUMENT_BACKEND
 from transport.ppms.engine.planning import (
     PPMS_FIELD_COMMANDING_MODES,
-    PPMS_FIELD_LIMIT_OE,
     PPMS_SCAN_MODES,
     PPMS_SCAN_PLOT_AXES,
     PPMS_SR830_KEYS,
     plan_ppms_scan_axes,
 )
 from transport.ppms.engine.errors import PPMSScanCancelled
+from transport.ppms.protocol import PPMS_FIELD_LIMIT_OE
 from transport.ppms.engine.runner import PPMSScanRunner
 from transport.ppms.state import PPMSAppState
 from transport.ppms.ui.panel import PPMS_SR830_HARMONIC_ATTRS, PPMSPanelView
