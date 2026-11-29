@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-29T16:10:36.670Z",
+  "updatedAt": "2026-11-29T16:14:22.809Z",
   "task": {
     "id": "ci/ppms-retire-unused-helpers",
     "branch": "ci/ppms-retire-unused-helpers",
@@ -8,15 +8,26 @@
     "task": "Development branch: ci/ppms-retire-unused-helpers",
     "started": "2026-11-30T00:10:21+08:00",
     "status": "In progress",
-    "current": "refactor(ppms): remove three unused legacy helpers",
+    "current": "test(ppms): import field limit from the owning protocol module",
     "next": "",
-    "history": [],
+    "history": [
+      {
+        "at": "2026-11-30T00:14:10+08:00",
+        "text": "refactor(ppms): remove three unused legacy helpers"
+      }
+    ],
     "commits": [
       {
         "sha": "e72f72335f12fc44749e8350c23ba87aa2e50464",
         "branch": "ci/ppms-retire-unused-helpers",
         "timestamp": "2026-11-30T00:10:21+08:00",
         "message": "refactor(ppms): remove three unused legacy helpers"
+      },
+      {
+        "sha": "289b42693c277d9bde9d008331a960936b284727",
+        "branch": "ci/ppms-retire-unused-helpers",
+        "timestamp": "2026-11-30T00:14:10+08:00",
+        "message": "test(ppms): import field limit from the owning protocol module"
       }
     ],
     "pr": {
