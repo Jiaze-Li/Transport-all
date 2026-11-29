@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-29T13:17:29.589Z",
+  "updatedAt": "2026-11-29T13:17:57.961Z",
   "task": {
     "id": "refactor/ppms-controller-boundary-cleanup",
     "branch": "refactor/ppms-controller-boundary-cleanup",
@@ -19,7 +19,14 @@
         "message": "refactor(ppms): remove orphaned non-MFLI controller state"
       }
     ],
-    "pr": null,
+    "pr": {
+      "number": 9,
+      "state": "open",
+      "title": "refactor(ppms): remove residual legacy controller paths",
+      "url": "https://github.com/Jiaze-Li/Transport-all/pull/9",
+      "merged": false,
+      "updatedAt": "2026-11-29T13:17:45Z"
+    },
     "completed": null,
     "outcome": null
   }
