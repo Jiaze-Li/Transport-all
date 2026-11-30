@@ -9,6 +9,7 @@ APP_CONTAINER="${PPMS_PREVIEW_APP_CONTAINER:-ppms-preview-app}"
 PROXY_CONTAINER="${PPMS_PREVIEW_PROXY_CONTAINER:-ppms-preview-proxy}"
 PORT="${PPMS_PREVIEW_PORT:-6080}"
 SCRATCH_DIR="${PPMS_PREVIEW_SCRATCH_DIR:-$SCRIPT_DIR/.scratch}"
+CHECKOUT_CONFIG_FILE="${PPMS_PREVIEW_CONFIG_FILE:-$HOME/.config/ppms-preview/checkout_path}"
 PREVIEW_URL="http://127.0.0.1:${PORT}/vnc.html?autoconnect=1&resize=scale"
 
 usage() {
@@ -19,7 +20,8 @@ Commands:
   open [--mock-connected]     Start Docker/preview if needed (auto-rebuild on Dockerfile/entrypoint change) and open browser
   refresh [--mock-connected]  Restart preview against current checkout (auto-rebuild only if build inputs changed) and open browser
   start [--mock-connected]    Build if needed and start isolated preview
-  stop                        Stop and remove preview containers and socket volume (leaves Docker Desktop running)
+  stop [--quit-idle-docker]   Stop and remove preview containers and socket volume (optionally quit idle Docker Desktop)
+  use [path]                  Select the active Transport-PPMS worktree for the desktop launcher (default: current checkout)
   rebuild [--mock-connected]  Force image rebuild from current checkout and restart
   status                      Show container status, browser URL, and context path
   verify-isolation            Verify --network none, read-only /app, and import guard
@@ -169,7 +171,7 @@ PY
 }
 
 stop_preview() {
-    local existing_containers
+    local existing_containers remaining_containers existing_volumes remaining_volumes
     if ! existing_containers="$(docker ps -a --format '{{.Names}}')"; then
         return 1
     fi
@@ -178,13 +180,85 @@ stop_preview() {
             docker rm -f "$name" >/dev/null
         fi
     done
-    local existing_volumes
+    if ! remaining_containers="$(docker ps -a --format '{{.Names}}')"; then
+        return 1
+    fi
+    for name in "$PROXY_CONTAINER" "$APP_CONTAINER"; do
+        if printf '%s\n' "$remaining_containers" | grep -Fxq "$name"; then
+            echo "Failed to remove preview container: $name" >&2
+            return 1
+        fi
+    done
+
     if ! existing_volumes="$(docker volume ls --format '{{.Name}}')"; then
         return 1
     fi
     if printf '%s\n' "$existing_volumes" | grep -Fxq "$SOCK_VOL"; then
         docker volume rm "$SOCK_VOL" >/dev/null
     fi
+    if ! remaining_volumes="$(docker volume ls --format '{{.Name}}')"; then
+        return 1
+    fi
+    if printf '%s\n' "$remaining_volumes" | grep -Fxq "$SOCK_VOL"; then
+        echo "Failed to remove preview socket volume: $SOCK_VOL" >&2
+        return 1
+    fi
+}
+
+quit_idle_docker_desktop() {
+    if [[ "$(uname -s)" != "Darwin" ]]; then
+        echo "PPMS preview stopped."
+        return 0
+    fi
+    if [[ -n "${DOCKER_HOST:-}" && "${DOCKER_HOST}" != unix://* ]]; then
+        echo "PPMS preview stopped. Non-local DOCKER_HOST (${DOCKER_HOST}); leaving Docker running."
+        return 0
+    fi
+    local ctx_name ctx_host docker_os running_containers
+    ctx_name="$(docker context show 2>/dev/null || true)"
+    ctx_host="$(docker context inspect "$ctx_name" --format '{{.Endpoints.docker.Host}}' 2>/dev/null || true)"
+    if [[ -z "$ctx_name" || -z "$ctx_host" || "$ctx_host" != unix://* ]]; then
+        echo "PPMS preview stopped. Docker context is not a local Unix socket; leaving Docker running."
+        return 0
+    fi
+    docker_os="$(docker info --format '{{.OperatingSystem}}' 2>/dev/null || true)"
+    if [[ "$docker_os" != "Docker Desktop" ]]; then
+        echo "PPMS preview stopped. Active Docker engine is not Docker Desktop; leaving Docker running."
+        return 0
+    fi
+    if ! running_containers="$(docker ps -q 2>/dev/null)"; then
+        echo "PPMS preview stopped, but could not verify remaining containers; leaving Docker Desktop running."
+        return 0
+    fi
+    if [[ -n "$running_containers" ]]; then
+        echo "PPMS preview stopped. Other containers are still running; leaving Docker Desktop running."
+        return 0
+    fi
+    if osascript -e 'tell application id "com.docker.docker" to quit' >/dev/null 2>&1; then
+        echo "PPMS preview stopped and Docker Desktop quit (no other running containers)."
+    else
+        echo "PPMS preview stopped, but failed to quit Docker Desktop; Docker is still running."
+    fi
+}
+
+use_checkout() {
+    local target="${1:-$REPO_ROOT}"
+    if [[ ! -d "$target" ]]; then
+        echo "Checkout directory does not exist: $target" >&2
+        exit 1
+    fi
+    target="$(cd "$target" && pwd)"
+    if [[ ! -x "$target/Other-files/preview/preview.sh" ]] || [[ ! -f "$target/Transport_PPMS.py" ]]; then
+        echo "Invalid Transport-PPMS checkout (missing Transport_PPMS.py or executable Other-files/preview/preview.sh): $target" >&2
+        exit 1
+    fi
+    local cfg_dir tmp_cfg
+    cfg_dir="$(dirname "$CHECKOUT_CONFIG_FILE")"
+    mkdir -p "$cfg_dir"
+    tmp_cfg="$(mktemp "$cfg_dir/.checkout_path.XXXXXX")"
+    printf '%s\n' "$target" > "$tmp_cfg"
+    mv "$tmp_cfg" "$CHECKOUT_CONFIG_FILE"
+    echo "Selected PPMS preview checkout: $target"
 }
 
 start_preview() {
@@ -336,8 +410,30 @@ case "$cmd" in
         start_preview "$@"
         ;;
     stop)
+        quit_idle="0"
+        while [[ $# -gt 0 ]]; do
+            case "$1" in
+                --quit-idle-docker) quit_idle="1"; shift ;;
+                *) echo "Unknown option: $1" >&2; exit 2 ;;
+            esac
+        done
+        if ! docker info >/dev/null 2>&1; then
+            echo "Docker is not running; PPMS preview is already stopped."
+            exit 0
+        fi
         stop_preview
-        echo "PPMS preview stopped."
+        if [[ "$quit_idle" == "1" ]]; then
+            quit_idle_docker_desktop
+        else
+            echo "PPMS preview stopped."
+        fi
+        ;;
+    use)
+        if [[ $# -gt 1 ]]; then
+            echo "Usage: $(basename "$0") use [path]" >&2
+            exit 2
+        fi
+        use_checkout "${1:-$REPO_ROOT}"
         ;;
     rebuild)
         ensure_docker

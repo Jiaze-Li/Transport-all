@@ -19,7 +19,13 @@ This creates `~/Desktop/PPMS Preview.app` (which you can drag to the Dock) and s
 Double-clicking **PPMS Preview.app** offers three actions:
 - **Open Preview**: starts Docker Desktop if needed, waits for its engine, automatically builds/rebuilds the image only if `Dockerfile` or `entrypoint.sh` changed, starts the isolated preview if not already current, verifies browser readiness, and opens `http://127.0.0.1:6080/vnc.html?autoconnect=1&resize=scale`. If already healthy and current, it simply opens the browser.
 - **Refresh Preview**: restarts the preview container against the current checkout (automatically rebuilding the image only if build inputs changed) and opens the browser. Never runs `git pull`/`checkout` or discards edits.
-- **Stop Preview**: stops and removes only `ppms-preview-app`, `ppms-preview-proxy`, and `ppms-preview-sock`, leaving Docker Desktop and unrelated containers alone.
+- **Stop Preview**: stops and removes only `ppms-preview-app`, `ppms-preview-proxy`, and `ppms-preview-sock`, and gracefully quits local Docker Desktop if no other running containers remain (leaving Docker running if other containers exist or status/context is uncertain, and never launching Docker if already stopped).
+
+To switch the permanent desktop launcher to a different worktree without reinstalling `PPMS Preview.app`:
+
+```bash
+./Other-files/preview/preview.sh use [path]
+```
 
 ### Option B: CLI (implementation & debugging)
 
