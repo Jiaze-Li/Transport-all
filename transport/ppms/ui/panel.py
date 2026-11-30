@@ -1859,12 +1859,28 @@ class PPMSPanelView:
                 return False
         return bool(accepted and accepted[0])
 
+    def _preview_config(self):
+        from transport.ppms.preview import PreviewConfig
+
+        cfg = getattr(self.shell, "preview_config", None)
+        if isinstance(cfg, PreviewConfig) or getattr(cfg, "_is_preview_config", False) is True:
+            return cfg
+        return None
+
     def _ppms_motor_action(self, action: str) -> None:
         if (
             self.state.environment_busy
             or self.state.scan_running
             or self.shell.closing
         ):
+            return
+        if self._preview_config() is not None:
+            self.log(f"[PREVIEW] Motor action '{action}' is disabled in preview mode")
+            messagebox.showinfo(
+                "Preview mode",
+                f"Motor action '{action}' is disabled in isolated preview mode.",
+                parent=self.root,
+            )
             return
         try:
             probe = self.motor_service.create_probe()
@@ -2052,6 +2068,11 @@ class PPMSPanelView:
                 return
             commands = validate()
             if commands is None:
+                return
+            if self._preview_config() is not None:
+                self.ppms_macro_status.set(
+                    "Preview mode: macro execution is disabled (validation only)."
+                )
                 return
             try:
                 self._require_ppms_control_ready()
@@ -2382,10 +2403,14 @@ class PPMSPanelView:
         try:
             path = self.ppms_helium_csv_path
             if path is None:
-                frozen = getattr(sys, "frozen", False) or "__compiled__" in globals()
-                directory = Path(
-                    sys.argv[0] if frozen else _PROGRAM_FILE
-                ).resolve().parent
+                preview_config = self._preview_config()
+                if preview_config is not None:
+                    directory = preview_config.scratch_dir
+                else:
+                    frozen = getattr(sys, "frozen", False) or "__compiled__" in globals()
+                    directory = Path(
+                        sys.argv[0] if frozen else _PROGRAM_FILE
+                    ).resolve().parent
                 path = directory / PPMS_HELIUM_HISTORY_FILENAME
                 if not path.exists() or path.stat().st_size == 0:
                     with path.open("w", newline="", encoding="utf-8-sig") as handle:
@@ -4250,6 +4275,25 @@ class PPMSPanelView:
             zurich_reference=zurich_reference,
             zurich_tau=zurich_tau,
         )
+        if self._preview_config() is not None:
+            self.state.scan_running = False
+            self.runner.close_run(
+                "preview_disabled", sink=self, error="", points_saved=0
+            )
+            self.ppms_field_scan_status_var.set(
+                "Preview mode: live scan execution is disabled"
+            )
+            self.ppms_transport_status_var.set(
+                "Preview mode: parameters and dialogs verified (no hardware scan)"
+            )
+            self._update_ppms_control_ui()
+            messagebox.showinfo(
+                "Preview mode",
+                "Live scan execution is disabled in isolated preview mode.\n\n"
+                "Parameters and start dialogs were exercised without touching instruments.",
+                parent=self.root,
+            )
+            return
         try:
             self.state.submit_scan(self.runner.run, request, self)
         except Exception as error:

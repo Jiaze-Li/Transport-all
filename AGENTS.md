@@ -12,3 +12,9 @@ This branch is the authoritative standalone PPMS application. Preserve its measu
 
 ## Delivery
 Keep implementation within the authorized PR, preserve Draft until human acceptance, and do not merge or publish releases without explicit authorization. Report concrete verification evidence and remaining limitations.
+
+## Local UI preview worktree
+- When starting an authorized PPMS UI development task in a new worktree, run `./Other-files/preview/preview.sh use` in that worktree so the permanent desktop `PPMS Preview.app` points to it, read its matching fresh `Other-files/preview/.scratch/preview_state.json` when needed, and leave the user to manually Open/Stop.
+- Before deleting the currently selected worktree after merge, retarget preview with `./Other-files/preview/preview.sh use` to the appropriate existing checkout (such as the main `Transport-PPMS` checkout).
+- Do not steal the active preview on behalf of unrelated or concurrent tasks; if multiple UI tasks make the target ambiguous, ask which worktree to preview.
+- Do not add background watchers, auto-launch containers/apps, run automatic `git pull`/`checkout`, or repeatedly reinstall/re-sign `PPMS Preview.app`.

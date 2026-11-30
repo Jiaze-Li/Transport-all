@@ -232,3 +232,6 @@ STFMR_field_scan_*/
 
 # The PPMS helium history the program writes beside itself
 PPMS_He_history.csv
+
+# Disposable local UI preview scratch files
+Other-files/preview/.scratch/
