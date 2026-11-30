@@ -1859,6 +1859,12 @@ class PPMSPanelView:
                 return False
         return bool(accepted and accepted[0])
 
+    def _preview_config(self):
+        from transport.ppms.preview import PreviewConfig
+
+        cfg = getattr(self.shell, "preview_config", None)
+        return cfg if isinstance(cfg, PreviewConfig) else None
+
     def _ppms_motor_action(self, action: str) -> None:
         if (
             self.state.environment_busy
@@ -1866,7 +1872,7 @@ class PPMSPanelView:
             or self.shell.closing
         ):
             return
-        if getattr(self.shell, "preview_config", None) is not None:
+        if self._preview_config() is not None:
             self.log(f"[PREVIEW] Motor action '{action}' is disabled in preview mode")
             messagebox.showinfo(
                 "Preview mode",
@@ -2061,7 +2067,7 @@ class PPMSPanelView:
             commands = validate()
             if commands is None:
                 return
-            if getattr(self.shell, "preview_config", None) is not None:
+            if self._preview_config() is not None:
                 self.ppms_macro_status.set(
                     "Preview mode: macro execution is disabled (validation only)."
                 )
@@ -2395,7 +2401,7 @@ class PPMSPanelView:
         try:
             path = self.ppms_helium_csv_path
             if path is None:
-                preview_config = getattr(self.shell, "preview_config", None)
+                preview_config = self._preview_config()
                 if preview_config is not None:
                     directory = preview_config.scratch_dir
                 else:
@@ -4267,7 +4273,7 @@ class PPMSPanelView:
             zurich_reference=zurich_reference,
             zurich_tau=zurich_tau,
         )
-        if getattr(self.shell, "preview_config", None) is not None:
+        if self._preview_config() is not None:
             self.state.scan_running = False
             self.runner.close_run(
                 "preview_disabled", sink=self, error="", points_saved=0
