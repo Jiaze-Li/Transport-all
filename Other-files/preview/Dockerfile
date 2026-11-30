@@ -22,8 +22,8 @@ RUN python3 -m pip install --no-cache-dir \
     Pillow==12.3.0
 
 RUN useradd --create-home --uid 1000 --shell /bin/sh preview \
-    && mkdir -p /app /scratch \
-    && chown preview:preview /scratch
+    && mkdir -p /app /scratch /run/ppms-preview \
+    && chown preview:preview /scratch /run/ppms-preview
 
 COPY Other-files/preview/entrypoint.sh /usr/local/bin/preview-entrypoint.sh
 RUN chmod 755 /usr/local/bin/preview-entrypoint.sh

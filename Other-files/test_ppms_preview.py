@@ -115,11 +115,15 @@ class PPMSPreviewSeamTests(unittest.TestCase):
     def test_preview_container_scripts_enforce_isolation(self):
         preview_dir = REPO_ROOT / "Other-files" / "preview"
         script_text = (preview_dir / "preview.sh").read_text(encoding="utf-8")
-        self.assertIn("--internal", script_text)
+        entrypoint_text = (preview_dir / "entrypoint.sh").read_text(encoding="utf-8")
+        self.assertIn("--network none", script_text)
         self.assertIn("127.0.0.1:", script_text)
         self.assertIn("--read-only", script_text)
         self.assertIn(":/app:ro", script_text)
         self.assertIn("--cap-drop=ALL", script_text)
+        self.assertIn("192.0.2.1", entrypoint_text)
+        self.assertNotIn("192.168.137.", script_text)
+        self.assertNotIn("192.168.137.", entrypoint_text)
         self.assertTrue((preview_dir / "Dockerfile").is_file())
         self.assertTrue((preview_dir / "entrypoint.sh").is_file())
 

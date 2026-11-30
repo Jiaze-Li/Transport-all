@@ -45,6 +45,7 @@ MODULE_S = 1800
 GUI_ONLY_MODULES = {
     "test_folder_dialog": "Instantiates tk.Tk() and EditableFolderDialog(Toplevel) to test live modal folder dialog geometry",
     "test_plot_redraw_performance": "Instantiates tk.Tk() and CombinedControlApp(root) to benchmark live Tk plot canvas redraws",
+    "test_ppms_preview_gui": "Instantiates tk.Tk() and AppShell(root, preview_config=...) to test live preview UI startup and mock toggle",
     "test_scan_start_window": "Instantiates tk.Tk() and CombinedControlApp(root) to test live window startup and close dialogs",
     "test_zurich_choice": "Instantiates tk.Tk() and CombinedControlApp(root) to inspect live Zurich combobox width and connection",
 }

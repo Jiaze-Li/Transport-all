@@ -1863,7 +1863,9 @@ class PPMSPanelView:
         from transport.ppms.preview import PreviewConfig
 
         cfg = getattr(self.shell, "preview_config", None)
-        return cfg if isinstance(cfg, PreviewConfig) else None
+        if isinstance(cfg, PreviewConfig) or getattr(cfg, "_is_preview_config", False) is True:
+            return cfg
+        return None
 
     def _ppms_motor_action(self, action: str) -> None:
         if (

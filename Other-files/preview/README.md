@@ -36,9 +36,9 @@ Other commands:
    - `PPMSAppState` controllers are replaced with `PreviewEnvironmentController`, `PreviewVisaController`, and `PreviewZurichController`. Any unknown or unsupported attribute/method raises `PreviewUnsupportedError` (fail closed, no fallback to real controllers).
    - Disposable preview files (Helium history CSV, `preview_state.json`) are directed to `--scratch-dir` (`/scratch` in container, `Other-files/preview/.scratch/` on host).
 3. **Container-level runtime isolation**
-   - `ppms-preview-app` runs as non-root (`uid 1000`) with `--read-only` root filesystem, `--cap-drop=ALL`, `--security-opt=no-new-privileges:true`, read-only repo mount (`/app:ro`), and writable scratch mount (`/scratch:rw`).
-   - `ppms-preview-app` is attached **only** to an `--internal` Docker network (`ppms-preview-internal`) with no default gateway and no outbound route to the host, lab LAN, or internet.
-   - A separate `ppms-preview-proxy` container binds `127.0.0.1:6080` (loopback only) and forwards noVNC traffic to `ppms-preview-app:6080`.
+   - `ppms-preview-app` runs as non-root (`uid 1000`) with `--network none` (loopback only — zero eth0, zero gateway, zero host/LAN/internet route), `--read-only` root filesystem, `--cap-drop=ALL`, `--security-opt=no-new-privileges:true`, read-only repo mount (`/app:ro`), and writable scratch mount (`/scratch:rw`).
+   - `entrypoint.sh` runs an automatic startup isolation self-check (verifying `/app` is read-only, `/proc/net/route` has no non-loopback routes, outbound connections to controlled test endpoints `192.0.2.1:80` / `host.docker.internal:80` fail, and `install_preview_hardware_guard()` blocks hardware modules) and refuses to start if any check fails.
+   - A separate `ppms-preview-proxy` container mounts only the shared Unix socket volume (`ppms-preview-sock`), binds `127.0.0.1:6080` (loopback only), and forwards noVNC traffic over the Unix socket to `ppms-preview-app`.
 
 ## Supported interactions, mock states, and unsupported actions
 

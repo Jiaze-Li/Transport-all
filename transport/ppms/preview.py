@@ -103,6 +103,7 @@ class PreviewConfig:
     source_revision: str = "unknown"
     mock_connected: bool = False
     context_file: Path | None = None
+    _is_preview_config: bool = True
 
     def resolved_context_file(self) -> Path:
         return self.context_file or (self.scratch_dir / "preview_state.json")
@@ -329,12 +330,15 @@ class PreviewZurichController:
         if not self._connected:
             raise RuntimeError("Zurich MFLI preview is not connected")
         return {
-            "x": 0.0,
-            "y": 0.0,
-            "r": 0.0,
-            "phase": 0.0,
-            "frequency": float(expected_frequency_hz),
-            "range_v": 1.0,
+            "X": 0.0,
+            "Y": 0.0,
+            "R": 0.0,
+            "phase_deg": 0.0,
+            "reference_frequency_hz": float(expected_frequency_hz),
+            "reference_valid": True,
+            "status_text": "Preview Mock",
+            "input_overload": False,
+            "input_range_v": 1.0,
         }
 
     def read_stfmr_mfli(
@@ -390,9 +394,18 @@ def apply_preview_mock_connection(shell, connected: bool) -> None:
             controller.connect(resource)
             panel.ppms_device_connection_vars[key].set("Connected (Preview Mock)")
             panel._set_ppms_device_ui(key, True)
-        dev_id = panel.zurich_device.get().strip() or "dev-preview"
+        dev_id = panel.zurich_resource.get().strip() or "dev-preview"
         state.zurich_controller.connect_mfli(dev_id)
-        panel.zurich_status_var.set("Connected (Preview Mock)")
+        panel.zurich_status.set("Connected (Preview Mock)")
+        panel.zurich_values.set(
+            "X: 0 V    Y: 0 V    R: 0 V    θ: 0.0000°    Ref: 317.3000 Hz"
+        )
+        panel.shell._set_connection_indicator("zurich", True)
+        panel.shell._set_connection_indicator("zurich_reference", True)
+        if hasattr(panel, "zurich_connect_button"):
+            panel.zurich_connect_button.configure(state="disabled")
+        if hasattr(panel, "zurich_disconnect_button"):
+            panel.zurich_disconnect_button.configure(state="normal")
         panel._update_ppms_control_ui()
     else:
         state.ppms_environment_controller.disconnect()
@@ -410,8 +423,23 @@ def apply_preview_mock_connection(shell, connected: bool) -> None:
             panel.ppms_device_connection_vars[key].set("Not connected")
             panel._set_ppms_device_ui(key, False)
         state.zurich_controller.disconnect_mfli()
-        panel.zurich_status_var.set("Not connected")
+        panel.zurich_status.set("Not connected")
+        panel.zurich_values.set("Not connected")
+        panel.shell._set_connection_indicator("zurich", False)
+        panel.shell._set_connection_indicator("zurich_reference", False)
+        if hasattr(panel, "zurich_connect_button"):
+            panel.zurich_connect_button.configure(state="normal")
+        if hasattr(panel, "zurich_disconnect_button"):
+            panel.zurich_disconnect_button.configure(state="disabled")
         panel._update_ppms_control_ui()
+
+
+def _safe_tk_get(obj, attr: str, default=None):
+    try:
+        var = getattr(obj, attr)
+        return var.get()
+    except Exception:
+        return default
 
 
 def collect_preview_ui_context(shell) -> dict[str, object]:
@@ -442,20 +470,20 @@ def collect_preview_ui_context(shell) -> dict[str, object]:
     state = getattr(shell, "state", None)
     visible_selections: dict[str, object] = {}
     if panel is not None:
+        lockin_selection: dict[str, bool] = {}
         try:
-            visible_selections = {
-                "backend": panel.ppms_backend_var.get(),
-                "scan_mode": panel.ppms_simple_mode.get(),
-                "lockin_selection": {
-                    key: bool(var.get())
-                    for key, var in panel.ppms_lockin_selection.items()
-                },
-                "acquisition_s": panel.ppms_acquisition_var.get(),
-                "zurich_harmonic": panel.zurich_harmonic.get(),
-                "zurich_timeconstant_s": panel.zurich_timeconstant.get(),
-            }
+            for key, var in panel.ppms_lockin_selection.items():
+                lockin_selection[key] = bool(var.get())
         except Exception:
-            visible_selections = {}
+            pass
+        visible_selections = {
+            "backend": _safe_tk_get(panel, "ppms_backend_var", ""),
+            "scan_mode": _safe_tk_get(panel, "ppms_simple_mode", ""),
+            "lockin_selection": lockin_selection,
+            "acquisition_s": _safe_tk_get(panel, "ppms_acquisition_time_var", ""),
+            "zurich_harmonic": _safe_tk_get(panel, "zurich_harmonic", ""),
+            "zurich_timeconstant_s": _safe_tk_get(panel, "zurich_timeconstant", ""),
+        }
 
     return {
         "preview_mode": True,
@@ -534,4 +562,8 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    # Ensure `python -m transport.ppms.preview` shares the canonical module
+    # identity with `import transport.ppms.preview` so PreviewConfig isinstance
+    # checks match across __main__ and UI modules.
+    sys.modules.setdefault("transport.ppms.preview", sys.modules[__name__])
     raise SystemExit(main())
