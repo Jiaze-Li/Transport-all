@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-30T11:00:49.579Z",
+  "updatedAt": "2026-11-30T11:03:07.752Z",
   "task": {
     "id": "feat/ppms-local-ui-preview",
     "branch": "feat/ppms-local-ui-preview",
@@ -8,12 +8,16 @@
     "task": "Development branch: feat/ppms-local-ui-preview",
     "started": "2026-11-30T17:41:57+08:00",
     "status": "In progress",
-    "current": "feat(ppms): add isolated local browser UI preview and fail-closed mock seam",
+    "current": "fix(ppms): type-check PreviewConfig in PPMSPanelView._preview_config",
     "next": "",
     "history": [
       {
         "at": "2026-11-30T19:00:11+08:00",
         "text": "docs(preview): scope isolated local PPMS UI preview"
+      },
+      {
+        "at": "2026-11-30T19:02:55+08:00",
+        "text": "feat(ppms): add isolated local browser UI preview and fail-closed mock seam"
       }
     ],
     "commits": [
@@ -28,6 +32,12 @@
         "branch": "feat/ppms-local-ui-preview",
         "timestamp": "2026-11-30T19:00:11+08:00",
         "message": "feat(ppms): add isolated local browser UI preview and fail-closed mock seam"
+      },
+      {
+        "sha": "f97aeda285f175a70a0b3a6ce80f1bf26351224d",
+        "branch": "feat/ppms-local-ui-preview",
+        "timestamp": "2026-11-30T19:02:55+08:00",
+        "message": "fix(ppms): type-check PreviewConfig in PPMSPanelView._preview_config"
       }
     ],
     "pr": {
