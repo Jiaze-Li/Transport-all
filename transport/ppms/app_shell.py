@@ -39,9 +39,15 @@ from transport.ppms.ui.theme import (
 class AppShell:
     """Tk shell and composition root for Transport_PPMS."""
 
-    def __init__(self, root: tk.Tk) -> None:
+    def __init__(self, root: tk.Tk, *, preview_config=None) -> None:
         self.root = root
-        self.root.title(MAIN_WINDOW_TITLE)
+        self.preview_config = preview_config
+        if preview_config is not None:
+            self.root.title(
+                f"[PREVIEW — MOCK / NO INSTRUMENTS] {MAIN_WINDOW_TITLE} (rev {preview_config.source_revision})"
+            )
+        else:
+            self.root.title(MAIN_WINDOW_TITLE)
         apply_application_identity(self.root)
         self.window_layout = calculate_window_layout(self.root)
         self.ui_scale = float(self.window_layout["ui_scale"])
@@ -65,11 +71,23 @@ class AppShell:
         self.connection_overview = None
 
         self.state = PPMSAppState(self.thread_log)
+        if self.preview_config is not None:
+            from transport.ppms.preview import install_preview_controllers
+
+            install_preview_controllers(self.state, self.preview_config)
         self.build_ui()
         self.notebook.bind(
             "<<NotebookTabChanged>>", self._on_notebook_tab_changed, add="+"
         )
         self._apply_commercial_look()
+        if self.preview_config is not None:
+            if self.preview_config.mock_connected:
+                from transport.ppms.preview import apply_preview_mock_connection
+
+                self.root.after_idle(
+                    lambda: apply_preview_mock_connection(self, True)
+                )
+            self.root.after(200, self._refresh_preview_context)
         self.root.after(20, self.drain_ui_queue)
         self.root.protocol("WM_DELETE_WINDOW", self.request_close)
 
@@ -319,15 +337,107 @@ class AppShell:
     def _on_notebook_tab_changed(self, _event=None) -> None:
         return
 
+    def _toggle_preview_mock_connected(self) -> None:
+        if self.preview_config is None:
+            return
+        from transport.ppms.preview import apply_preview_mock_connection
+
+        connected = not self.state.ppms_environment_controller.connected
+        apply_preview_mock_connection(self, connected)
+        if hasattr(self, "_preview_mock_button"):
+            self._preview_mock_button.configure(
+                text="Disconnect Mock" if connected else "Connect Mock"
+            )
+        self._refresh_preview_context(reschedule=False)
+
+    def _copy_preview_context(self) -> None:
+        if self.preview_config is None:
+            return
+        import json
+        from transport.ppms.preview import collect_preview_ui_context
+
+        payload = json.dumps(collect_preview_ui_context(self), indent=2, sort_keys=True)
+        self.root.clipboard_clear()
+        self.root.clipboard_append(payload)
+        self.append_log("[PREVIEW] Copied UI context JSON to clipboard")
+
+    def _refresh_preview_context(self, *, reschedule: bool = True) -> None:
+        if self.preview_config is None or self.closing:
+            return
+        try:
+            if not self.root.winfo_exists():
+                return
+        except tk.TclError:
+            return
+        try:
+            from transport.ppms.preview import (
+                collect_preview_ui_context,
+                write_preview_context_atomic,
+            )
+
+            write_preview_context_atomic(
+                self.preview_config.resolved_context_file(),
+                collect_preview_ui_context(self),
+            )
+            if hasattr(self, "_preview_mock_button"):
+                connected = bool(self.state.ppms_environment_controller.connected)
+                self._preview_mock_button.configure(
+                    text="Disconnect Mock" if connected else "Connect Mock"
+                )
+        except Exception:
+            pass
+        if reschedule:
+            try:
+                if self.root.winfo_exists():
+                    self.root.after(1000, self._refresh_preview_context)
+            except tk.TclError:
+                pass
+
     def build_ui(self) -> None:
-        self.root.rowconfigure(0, weight=1)
+        notebook_row = 1 if self.preview_config is not None else 0
+        self.root.rowconfigure(notebook_row, weight=1)
         self.root.columnconfigure(0, weight=1)
         self._configure_ui_styles()
+        if self.preview_config is not None:
+            banner = tk.Frame(
+                self.root,
+                background="#fff1a8",
+                highlightthickness=1,
+                highlightbackground="#b45309",
+                padx=8,
+                pady=4,
+            )
+            banner.grid(row=0, column=0, sticky="ew", padx=4, pady=(4, 0))
+            tk.Label(
+                banner,
+                text=(
+                    f"PREVIEW MODE — ISOLATED MOCK INSTRUMENTS (NO HARDWARE ACCESS) "
+                    f"| rev {self.preview_config.source_revision}"
+                ),
+                background="#fff1a8",
+                foreground="#6f4500",
+                font=(self.ui_font_family, self.ui_font_size, "bold"),
+            ).pack(side="left")
+            ttk.Button(
+                banner,
+                text="Copy UI Context",
+                style="Compact.TButton",
+                command=self._copy_preview_context,
+            ).pack(side="right", padx=(4, 0))
+            self._preview_mock_button = ttk.Button(
+                banner,
+                text="Disconnect Mock"
+                if self.preview_config.mock_connected
+                else "Connect Mock",
+                style="Compact.TButton",
+                command=self._toggle_preview_mock_connected,
+            )
+            self._preview_mock_button.pack(side="right", padx=(4, 0))
         notebook_pad = self._ui_px(3, 2)
         self.notebook = ttk.Notebook(
             self.root, padding=(notebook_pad, notebook_pad, notebook_pad, 0)
         )
-        self.notebook.grid(row=0, column=0, sticky="nsew")
+        self.notebook.grid(row=notebook_row, column=0, sticky="nsew")
         self.ppms_panel_tab = ttk.Frame(self.notebook)
         self.notebook.add(self.ppms_panel_tab, text="PPMS")
         self.log_tab = ttk.Frame(self.notebook)

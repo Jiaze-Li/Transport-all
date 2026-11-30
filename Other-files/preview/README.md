@@ -1,29 +1,70 @@
-# Local PPMS UI Preview (implementation brief)
+# Local PPMS UI Preview
 
-Status: proposed first iteration; not yet implemented. Baseline: Transport-PPMS at 5eed1014.
+Isolated browser-based preview of the real `Transport_PPMS` Tkinter UI for local interactive requirement discussion on macOS.
 
-## Purpose
+The laboratory Windows PC is production-only and is never accessed, configured, or used by this workflow.
 
-Let the developer operate the real PPMS interface in a browser on their Mac while discussing feature requirements with a local AI coding agent (e.g. “in this scan mode, add this parameter”). The laboratory Windows PC is production only: it must not be accessed, configured, remotely controlled or used as a preview host. It may be running another person's experiment.
+## Quick start (on developer Mac with Docker)
 
-## Minimal first version
+```bash
+# Start isolated preview (disconnected mock instruments by default)
+./Other-files/preview/preview.sh start
 
-- Prefer an isolated Linux container on the developer's Mac running the current checkout's real Tkinter UI via Xvfb + a VNC/WebSocket bridge (e.g. x11vnc + noVNC). Bind browser access to host loopback only. Do not open a native Mac Tk window, require a cloud host or touch the laboratory PC.
-- Inspect the actual composition root, PPMSAppState, controller creation, GUI startup and poll/callback paths before selecting the smallest explicit preview composition seam. Reuse the production UI rather than generating or maintaining a second UI. Preview must be opt-in and visually unmistakable; the normal application and packaged executable retain their existing behavior.
-- First support browsing pages, choosing the existing scan modes, editing parameters and opening relevant dialogs. Add only the minimal simulated/disconnected instrument state needed to make those interactions usable, including safe mock connected states when controls otherwise cannot be inspected. No complete physics simulation, live measurement or exhaustive instrument emulator is required.
-- Provide a documented, simple launch/stop/rebuild-or-restart workflow for the current development checkout. Identify the source revision in the preview. Store only disposable preview data in a dedicated scratch location. No management service, database, automated deploy system or second product.
-- If cheap after basic preview works, export a small read-only UI context snapshot (e.g. preview_state.json) accessible to the local coding agent: current page, scan mode, open dialog if readily identifiable, and only relevant non-sensitive visible selections. Include freshness/source revision and use safe/atomic writes if a file is used. A manual “copy context” alternative is acceptable if it is simpler. Screenshots and text descriptions remain the primary fallback; no click tracking, automatic source mapping, continuous observation, MCP server or AI-chat integration. Ordinary web ChatGPT cannot automatically read this file.
+# Or start with mock instruments already connected
+./Other-files/preview/preview.sh start --mock-connected
+```
 
-## Non-negotiable isolation
+Open in a local browser:
+- `http://127.0.0.1:6080/vnc.html?autoconnect=1&resize=scale`
 
-- No actual instrument access or changes, including PPMS/MultiVu/QDInstrument, VISA/GPIB, Zurich/LabOne, serial, USB, or lab network endpoints. Do not depend on a simulation flag alone: substitute/disable all real hardware connection and command paths in preview and enforce network/device/filesystem isolation independently. Inspect indirect paths such as startup discovery, polling, connect buttons, macros, shutdown, vendor adapters and fallback code. Unknown/unsupported operations must fail closed, not fall back to a real controller.
-- Restrict preview runtime network reachability to the minimum needed for browser display; explicitly verify that it cannot initiate connections to host/lab/external instrument endpoints. Loopback port binding alone is not an outbound network boundary. If a standard Docker network cannot satisfy this, use a separate isolated runtime/display bridge or stop and report the blocker. Never use host networking, privileged mode, device passthrough, Docker socket mounts, production configuration/credentials or real experimental data. Build-time dependency download is distinct from runtime isolation.
-- Use a dedicated scratch output directory; do not expose writable host source or production directories to the running preview. Keep preview tooling/dependencies outside official EXE/update/release paths. Do not alter scientific algorithms, measurements, safety limits, production defaults or output formats to make preview work.
+Other commands:
+```bash
+./Other-files/preview/preview.sh status
+./Other-files/preview/preview.sh verify-isolation
+./Other-files/preview/preview.sh rebuild [--mock-connected]
+./Other-files/preview/preview.sh stop
+```
 
-## Delivery and scope control
+## Architecture and isolation
 
-Start with a short feasibility check of the current code and the smallest safe implementation. If real UI requires a disproportionate refactor or complex simulator, stop expanding scope and report the concrete blocker/trade-off; a standalone source-informed HTML interaction prototype (clearly marked as approximate and with screenshots as feedback) is an acceptable fallback after choosing that route explicitly. Do not build both versions by default. No pixel-perfect Windows rendering requirement.
+1. **Opt-in composition seam (`transport/ppms/preview.py`)**
+   - Production `Transport_PPMS.py` / `transport.ppms.app.main()` / `AppShell(root)` retain their exact production behavior.
+   - Preview is launched explicitly via `python3 -m transport.ppms.preview`.
+   - When active, `AppShell` displays a prominent amber banner (`PREVIEW MODE — ISOLATED MOCK INSTRUMENTS (NO HARDWARE ACCESS) | rev <sha>`), a `Connect Mock` / `Disconnect Mock` toggle, and a `Copy UI Context` button.
+2. **Code-level fail-closed hardware isolation**
+   - `install_preview_hardware_guard()` installs a `sys.meta_path` import blocker that rejects `pyvisa`, `zhinst`, `MultiPyVu`, `clr`, `pythonnet`, and `System`.
+   - `PPMSAppState` controllers are replaced with `PreviewEnvironmentController`, `PreviewVisaController`, and `PreviewZurichController`. Any unknown or unsupported attribute/method raises `PreviewUnsupportedError` (fail closed, no fallback to real controllers).
+   - Disposable preview files (Helium history CSV, `preview_state.json`) are directed to `--scratch-dir` (`/scratch` in container, `Other-files/preview/.scratch/` on host).
+3. **Container-level runtime isolation**
+   - `ppms-preview-app` runs as non-root (`uid 1000`) with `--read-only` root filesystem, `--cap-drop=ALL`, `--security-opt=no-new-privileges:true`, read-only repo mount (`/app:ro`), and writable scratch mount (`/scratch:rw`).
+   - `ppms-preview-app` is attached **only** to an `--internal` Docker network (`ppms-preview-internal`) with no default gateway and no outbound route to the host, lab LAN, or internet.
+   - A separate `ppms-preview-proxy` container binds `127.0.0.1:6080` (loopback only) and forwards noVNC traffic to `ppms-preview-app:6080`.
 
-Acceptance target: a developer can open a browser preview on the Mac, inspect the real current UI, switch representative modes, edit parameters and open dialogs, stop/restart the preview against an updated checkout, and optionally share the current minimal context with a local agent. Explicitly list unsupported actions and mock states. If HTML fallback is selected, state that it is not real Tkinter or behavioral acceptance.
+## Supported interactions, mock states, and unsupported actions
 
-Follow root AGENTS.md: formal automated tests, GUI acceptance and packaging checks run on GitHub Actions only; add narrowly scoped CI coverage for changed seams and isolation where feasible and keep existing Linux/Windows PPMS and EXE checks. The user's voluntary manual interaction with the isolated preview is its intended use, not authorization for agents to launch it or run formal tests locally. Do not install software, change local settings, start preview on the user's machine or connect to devices without explicit permission for that action. If local manual validation is not performed, mark it unverified. No release, merge or ready-for-review transition without human acceptance.
+- **Supported**:
+  - Browsing `PPMS` and `Log` tabs.
+  - Switching scan modes (`Field`, `Temperature`, `Field+Temperature`, `Angle`, etc.) and editing parameters.
+  - Opening dialogs (`PPMS Macro`, `ConnectionOverview`, scan start confirmation, folder/stem dialogs).
+  - Toggling `Connect Mock` / `Disconnect Mock` in the preview banner or clicking individual Connect/Disconnect buttons to inspect enabled vs. disabled control states.
+  - Exporting/copying the lightweight UI context snapshot (`preview_state.json`).
+- **Mock states**:
+  - Mock PPMS environment reports `300.0 K` (`Preview Mock (Stable)`) and `0.0 Oe` (`Preview Mock (Persistent)`), updating in-memory targets if `Set Temp` / `Set Field` is clicked.
+  - Mock 6221 / 2400 / SR830-1..3 / Zurich MFLI report `Connected (Preview Mock)` with zeroed sample readbacks.
+- **Unsupported (fail closed)**:
+  - Live scan execution (`Start Scan` validates parameters and shows confirmation dialogs, then stops with a preview notice before submitting any scan).
+  - Macro execution (`PPMS Macro` validates scripts, then stops with a preview notice instead of running hardware commands).
+  - Motor movement/debug actions (`_ppms_motor_action` stops with a preview notice).
+  - Real instrument discovery, VISA/GPIB/USB/serial I/O, MultiVu/QDInstrument, and Zurich LabOne connections.
+
+## UI context snapshot (`preview_state.json`)
+
+While preview is running, `AppShell` atomically writes `Other-files/preview/.scratch/preview_state.json` every ~1 second with:
+- `preview_mode`, `source_revision`, `updated_at`, `mock_connected`
+- `current_tab`, `scan_mode`, `open_dialog`
+- `visible_selections` (backend, scan mode, lock-in checkboxes, acquisition time, Zurich harmonic/time constant)
+
+## Verification
+
+- Formal automated tests for preview seams and isolation run on GitHub Actions (`Other-files/test_ppms_preview.py`).
+- Local manual browser preview validation by the developer is required for visual/interactive acceptance and is marked unverified until performed on the developer's Mac.
