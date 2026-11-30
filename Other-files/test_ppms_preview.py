@@ -79,7 +79,8 @@ class PPMSPreviewSeamTests(unittest.TestCase):
         zurich.connect_mfli("dev1234")
         self.assertTrue(zurich.mfli_connected)
         sample = zurich.read_mfli(317.3)
-        self.assertEqual(sample["frequency"], 317.3)
+        self.assertEqual(sample["reference_frequency_hz"], 317.3)
+        self.assertEqual(sample["X"], 0.0)
         with self.assertRaises(preview_mod.PreviewUnsupportedError):
             _ = zurich.open_real_labone_socket
         zurich.disconnect_mfli()
