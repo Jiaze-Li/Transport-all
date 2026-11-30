@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-30T13:22:32.749Z",
+  "updatedAt": "2026-11-30T13:25:37.385Z",
   "task": {
     "id": "feat/ppms-local-ui-preview",
     "branch": "feat/ppms-local-ui-preview",
@@ -8,7 +8,7 @@
     "task": "Development branch: feat/ppms-local-ui-preview",
     "started": "2026-11-30T17:41:57+08:00",
     "status": "In progress",
-    "current": "feat(ppms): add Mac shortcut launcher with open/refresh/stop and auto-rebuild",
+    "current": "fix(ppms): detect Python source changes on Open and propagate Stop errors",
     "next": "Install and test the Mac PPMS Preview shortcut (Open, Refresh, Stop) for acceptance, then authorize PR #13 ready for review.",
     "history": [
       {
@@ -30,6 +30,10 @@
       {
         "at": "2026-11-30T21:20:29+08:00",
         "text": "test(ppms): align preview Zurich mock readback keys with panel display"
+      },
+      {
+        "at": "2026-11-30T21:25:23+08:00",
+        "text": "feat(ppms): add Mac shortcut launcher with open/refresh/stop and auto-rebuild"
       }
     ],
     "commits": [
@@ -68,6 +72,12 @@
         "branch": "feat/ppms-local-ui-preview",
         "timestamp": "2026-11-30T21:20:29+08:00",
         "message": "feat(ppms): add Mac shortcut launcher with open/refresh/stop and auto-rebuild"
+      },
+      {
+        "sha": "ff03c54d08accad0ba8068ff79e45a731f490576",
+        "branch": "feat/ppms-local-ui-preview",
+        "timestamp": "2026-11-30T21:25:23+08:00",
+        "message": "fix(ppms): detect Python source changes on Open and propagate Stop errors"
       }
     ],
     "pr": {
