@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-30T11:05:01.831Z",
+  "updatedAt": "2026-11-30T11:16:05.249Z",
   "task": {
     "id": "feat/ppms-local-ui-preview",
     "branch": "feat/ppms-local-ui-preview",
@@ -8,7 +8,7 @@
     "task": "Development branch: feat/ppms-local-ui-preview",
     "started": "2026-11-30T17:41:57+08:00",
     "status": "In progress",
-    "current": "fix(ppms): type-check PreviewConfig in PPMSPanelView._preview_config",
+    "current": "fix(ppms): fix preview identity, mock/context bindings, --network none isolation, and GUI tests",
     "next": "Run local Docker browser preview on Mac for interactive acceptance, then authorize PR #13 ready for review.",
     "history": [
       {
@@ -18,6 +18,10 @@
       {
         "at": "2026-11-30T19:02:55+08:00",
         "text": "feat(ppms): add isolated local browser UI preview and fail-closed mock seam"
+      },
+      {
+        "at": "2026-11-30T19:15:53+08:00",
+        "text": "fix(ppms): type-check PreviewConfig in PPMSPanelView._preview_config"
       }
     ],
     "commits": [
@@ -38,6 +42,12 @@
         "branch": "feat/ppms-local-ui-preview",
         "timestamp": "2026-11-30T19:02:55+08:00",
         "message": "fix(ppms): type-check PreviewConfig in PPMSPanelView._preview_config"
+      },
+      {
+        "sha": "604bd334039072c1fc87b958a257b26938a9c626",
+        "branch": "feat/ppms-local-ui-preview",
+        "timestamp": "2026-11-30T19:15:53+08:00",
+        "message": "fix(ppms): fix preview identity, mock/context bindings, --network none isolation, and GUI tests"
       }
     ],
     "pr": {
