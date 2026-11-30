@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-30T11:03:11.608Z",
+  "updatedAt": "2026-11-30T11:05:01.831Z",
   "task": {
     "id": "feat/ppms-local-ui-preview",
     "branch": "feat/ppms-local-ui-preview",
@@ -9,7 +9,7 @@
     "started": "2026-11-30T17:41:57+08:00",
     "status": "In progress",
     "current": "fix(ppms): type-check PreviewConfig in PPMSPanelView._preview_config",
-    "next": "",
+    "next": "Run local Docker browser preview on Mac for interactive acceptance, then authorize PR #13 ready for review.",
     "history": [
       {
         "at": "2026-11-30T19:00:11+08:00",
