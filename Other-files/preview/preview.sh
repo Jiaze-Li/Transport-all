@@ -37,6 +37,27 @@ print(h.hexdigest()[:16])
 PY
 }
 
+source_fingerprint() {
+    python3 - "$REPO_ROOT" <<'PY'
+import hashlib, sys
+from pathlib import Path
+root = Path(sys.argv[1])
+h = hashlib.sha256()
+files = []
+entry = root / "Transport_PPMS.py"
+if entry.is_file():
+    files.append(entry)
+transport_dir = root / "transport"
+if transport_dir.is_dir():
+    files.extend(sorted(p for p in transport_dir.rglob("*.py") if p.is_file()))
+for path in files:
+    h.update(path.relative_to(root).as_posix().encode("utf-8"))
+    h.update(b"\0")
+    h.update(path.read_bytes())
+print(h.hexdigest()[:16])
+PY
+}
+
 current_revision() {
     local rev
     rev="$(git -C "$REPO_ROOT" rev-parse --short HEAD 2>/dev/null || echo unknown)"
@@ -124,7 +145,7 @@ open_browser() {
 }
 
 is_preview_current() {
-    local app_running proxy_running expected_fp image_fp container_checkout
+    local app_running proxy_running expected_fp image_fp container_checkout expected_src container_src
     app_running="$(docker inspect -f '{{.State.Running}}' "$APP_CONTAINER" 2>/dev/null || echo false)"
     proxy_running="$(docker inspect -f '{{.State.Running}}' "$PROXY_CONTAINER" 2>/dev/null || echo false)"
     [[ "$app_running" == "true" && "$proxy_running" == "true" ]] || return 1
@@ -136,6 +157,10 @@ is_preview_current() {
     container_checkout="$(docker inspect -f '{{index .Config.Labels "ppms.preview.checkout"}}' "$APP_CONTAINER" 2>/dev/null || true)"
     [[ "$container_checkout" == "$REPO_ROOT" ]] || return 1
 
+    expected_src="$(source_fingerprint)"
+    container_src="$(docker inspect -f '{{index .Config.Labels "ppms.preview.source_hash"}}' "$APP_CONTAINER" 2>/dev/null || true)"
+    [[ "$container_src" == "$expected_src" ]] || return 1
+
     python3 - "http://127.0.0.1:${PORT}/vnc.html" <<'PY' >/dev/null 2>&1
 import sys, urllib.request
 with urllib.request.urlopen(sys.argv[1], timeout=1.0) as resp:
@@ -144,8 +169,22 @@ PY
 }
 
 stop_preview() {
-    docker rm -f "$PROXY_CONTAINER" "$APP_CONTAINER" >/dev/null 2>&1 || true
-    docker volume rm "$SOCK_VOL" >/dev/null 2>&1 || true
+    local existing_containers
+    if ! existing_containers="$(docker ps -a --format '{{.Names}}')"; then
+        return 1
+    fi
+    for name in "$PROXY_CONTAINER" "$APP_CONTAINER"; do
+        if printf '%s\n' "$existing_containers" | grep -Fxq "$name"; then
+            docker rm -f "$name" >/dev/null
+        fi
+    done
+    local existing_volumes
+    if ! existing_volumes="$(docker volume ls --format '{{.Name}}')"; then
+        return 1
+    fi
+    if printf '%s\n' "$existing_volumes" | grep -Fxq "$SOCK_VOL"; then
+        docker volume rm "$SOCK_VOL" >/dev/null
+    fi
 }
 
 start_preview() {
@@ -163,8 +202,9 @@ start_preview() {
     mkdir -p "$SCRATCH_DIR"
     docker volume create "$SOCK_VOL" >/dev/null
 
-    local rev
+    local rev src_fp
     rev="$(current_revision)"
+    src_fp="$(source_fingerprint)"
 
     # --network none gives kernel-level zero-network isolation (loopback only).
     # entrypoint.sh runs a mandatory isolation self-check before starting the UI.
@@ -176,6 +216,7 @@ start_preview() {
         --cap-drop=ALL \
         --security-opt=no-new-privileges:true \
         --label "ppms.preview.checkout=$REPO_ROOT" \
+        --label "ppms.preview.source_hash=$src_fp" \
         -e PPMS_PREVIEW_REVISION="$rev" \
         -e PPMS_PREVIEW_MOCK_CONNECTED="$mock_connected" \
         -e PPMS_PREVIEW_SCRATCH_DIR=/scratch \
