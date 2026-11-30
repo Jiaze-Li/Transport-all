@@ -9,30 +9,138 @@ APP_CONTAINER="${PPMS_PREVIEW_APP_CONTAINER:-ppms-preview-app}"
 PROXY_CONTAINER="${PPMS_PREVIEW_PROXY_CONTAINER:-ppms-preview-proxy}"
 PORT="${PPMS_PREVIEW_PORT:-6080}"
 SCRATCH_DIR="${PPMS_PREVIEW_SCRATCH_DIR:-$SCRIPT_DIR/.scratch}"
+PREVIEW_URL="http://127.0.0.1:${PORT}/vnc.html?autoconnect=1&resize=scale"
 
 usage() {
     cat <<EOF
 Usage: $(basename "$0") <command> [options]
 
 Commands:
+  open [--mock-connected]     Start Docker/preview if needed (auto-rebuild on Dockerfile/entrypoint change) and open browser
+  refresh [--mock-connected]  Restart preview against current checkout (auto-rebuild only if build inputs changed) and open browser
   start [--mock-connected]    Build if needed and start isolated preview
-  stop                        Stop and remove preview containers and socket volume
-  rebuild [--mock-connected]  Rebuild image from current checkout and restart
+  stop                        Stop and remove preview containers and socket volume (leaves Docker Desktop running)
+  rebuild [--mock-connected]  Force image rebuild from current checkout and restart
   status                      Show container status, browser URL, and context path
   verify-isolation            Verify --network none, read-only /app, and import guard
 EOF
 }
 
-ensure_image() {
+build_fingerprint() {
+    python3 - "$SCRIPT_DIR/Dockerfile" "$SCRIPT_DIR/entrypoint.sh" <<'PY'
+import hashlib, sys
+from pathlib import Path
+h = hashlib.sha256()
+for path in sys.argv[1:]:
+    h.update(Path(path).read_bytes())
+print(h.hexdigest()[:16])
+PY
+}
+
+current_revision() {
     local rev
     rev="$(git -C "$REPO_ROOT" rev-parse --short HEAD 2>/dev/null || echo unknown)"
     if [[ -n "$(git -C "$REPO_ROOT" status --porcelain 2>/dev/null || true)" ]]; then
         rev="${rev}-dirty"
     fi
-    export PPMS_PREVIEW_REVISION="$rev"
-    if ! docker image inspect "$IMAGE_NAME" >/dev/null 2>&1; then
-        docker build -t "$IMAGE_NAME" -f "$SCRIPT_DIR/Dockerfile" "$REPO_ROOT"
+    echo "$rev"
+}
+
+ensure_docker() {
+    if docker info >/dev/null 2>&1; then
+        return 0
     fi
+    if [[ "$(uname -s)" == "Darwin" ]]; then
+        if ! open -g -a Docker >/dev/null 2>&1; then
+            echo "Could not launch Docker Desktop. Please install or open Docker Desktop." >&2
+            exit 1
+        fi
+        echo "Waiting for Docker Desktop engine..."
+        local i=0
+        while [[ "$i" -lt 60 ]]; do
+            if docker info >/dev/null 2>&1; then
+                return 0
+            fi
+            sleep 1
+            i=$((i + 1))
+        done
+        echo "Docker Desktop engine did not become ready within 60 seconds." >&2
+        exit 1
+    fi
+    echo "Docker daemon is not running." >&2
+    exit 1
+}
+
+build_image() {
+    local fp
+    fp="$(build_fingerprint)"
+    docker build \
+        --label "ppms.preview.build_hash=$fp" \
+        -t "$IMAGE_NAME" \
+        -f "$SCRIPT_DIR/Dockerfile" \
+        "$REPO_ROOT"
+}
+
+ensure_image() {
+    local expected_fp current_fp
+    expected_fp="$(build_fingerprint)"
+    current_fp="$(docker image inspect -f '{{index .Config.Labels "ppms.preview.build_hash"}}' "$IMAGE_NAME" 2>/dev/null || true)"
+    if [[ "$current_fp" != "$expected_fp" ]]; then
+        echo "Building preview image (fingerprint $expected_fp)..."
+        build_image
+    fi
+}
+
+wait_for_browser_ready() {
+    local check_url="http://127.0.0.1:${PORT}/vnc.html"
+    local i=0
+    while [[ "$i" -lt 30 ]]; do
+        if python3 - "$check_url" <<'PY' >/dev/null 2>&1; then
+import sys, urllib.request
+with urllib.request.urlopen(sys.argv[1], timeout=1.0) as resp:
+    sys.exit(0 if resp.status == 200 else 1)
+PY
+            return 0
+        fi
+        if [[ "$(docker inspect -f '{{.State.Running}}' "$APP_CONTAINER" 2>/dev/null || echo false)" != "true" ]]; then
+            echo "PPMS preview container exited during startup:" >&2
+            docker logs "$APP_CONTAINER" >&2 || true
+            return 1
+        fi
+        sleep 0.5
+        i=$((i + 1))
+    done
+    echo "Timed out waiting for noVNC browser endpoint at $check_url" >&2
+    docker logs "$APP_CONTAINER" >&2 || true
+    return 1
+}
+
+open_browser() {
+    if [[ "$(uname -s)" == "Darwin" ]]; then
+        open "$PREVIEW_URL"
+    elif command -v xdg-open >/dev/null 2>&1; then
+        xdg-open "$PREVIEW_URL" >/dev/null 2>&1 || true
+    fi
+}
+
+is_preview_current() {
+    local app_running proxy_running expected_fp image_fp container_checkout
+    app_running="$(docker inspect -f '{{.State.Running}}' "$APP_CONTAINER" 2>/dev/null || echo false)"
+    proxy_running="$(docker inspect -f '{{.State.Running}}' "$PROXY_CONTAINER" 2>/dev/null || echo false)"
+    [[ "$app_running" == "true" && "$proxy_running" == "true" ]] || return 1
+
+    expected_fp="$(build_fingerprint)"
+    image_fp="$(docker image inspect -f '{{index .Config.Labels "ppms.preview.build_hash"}}' "$IMAGE_NAME" 2>/dev/null || true)"
+    [[ "$image_fp" == "$expected_fp" ]] || return 1
+
+    container_checkout="$(docker inspect -f '{{index .Config.Labels "ppms.preview.checkout"}}' "$APP_CONTAINER" 2>/dev/null || true)"
+    [[ "$container_checkout" == "$REPO_ROOT" ]] || return 1
+
+    python3 - "http://127.0.0.1:${PORT}/vnc.html" <<'PY' >/dev/null 2>&1
+import sys, urllib.request
+with urllib.request.urlopen(sys.argv[1], timeout=1.0) as resp:
+    sys.exit(0 if resp.status == 200 else 1)
+PY
 }
 
 stop_preview() {
@@ -49,13 +157,14 @@ start_preview() {
         esac
     done
 
+    ensure_docker
     ensure_image
     stop_preview
     mkdir -p "$SCRATCH_DIR"
     docker volume create "$SOCK_VOL" >/dev/null
 
     local rev
-    rev="${PPMS_PREVIEW_REVISION:-$(git -C "$REPO_ROOT" rev-parse --short HEAD 2>/dev/null || echo unknown)}"
+    rev="$(current_revision)"
 
     # --network none gives kernel-level zero-network isolation (loopback only).
     # entrypoint.sh runs a mandatory isolation self-check before starting the UI.
@@ -66,6 +175,7 @@ start_preview() {
         --tmpfs /tmp:rw,noexec,nosuid \
         --cap-drop=ALL \
         --security-opt=no-new-privileges:true \
+        --label "ppms.preview.checkout=$REPO_ROOT" \
         -e PPMS_PREVIEW_REVISION="$rev" \
         -e PPMS_PREVIEW_MOCK_CONNECTED="$mock_connected" \
         -e PPMS_PREVIEW_SCRATCH_DIR=/scratch \
@@ -74,14 +184,6 @@ start_preview() {
         -v "$SCRATCH_DIR:/scratch:rw" \
         -v "$SOCK_VOL:/run/ppms-preview:rw" \
         "$IMAGE_NAME" >/dev/null
-
-    sleep 1
-    if [[ "$(docker inspect -f '{{.State.Running}}' "$APP_CONTAINER" 2>/dev/null || echo false)" != "true" ]]; then
-        echo "PPMS preview failed startup isolation or initialization:" >&2
-        docker logs "$APP_CONTAINER" >&2 || true
-        stop_preview
-        exit 1
-    fi
 
     # Loopback-only proxy container forwarding 127.0.0.1:$PORT <-> Unix socket.
     docker run -d \
@@ -122,8 +224,13 @@ while True:
     threading.Thread(target=pipe, args=(u, c), daemon=True).start()
 ' >/dev/null
 
+    if ! wait_for_browser_ready; then
+        stop_preview
+        exit 1
+    fi
+
     echo "PPMS preview started (rev $rev)."
-    echo "Open in browser: http://127.0.0.1:${PORT}/vnc.html?autoconnect=1&resize=scale"
+    echo "Open in browser: $PREVIEW_URL"
     echo "UI context file: $SCRATCH_DIR/preview_state.json"
 }
 
@@ -171,6 +278,19 @@ for mod in ("pyvisa", "zhinst", "MultiPyVu", "clr", "pythonnet", "System"):
 cmd="${1:-}"
 shift || true
 case "$cmd" in
+    open)
+        ensure_docker
+        if is_preview_current; then
+            echo "PPMS preview is already running and current."
+        else
+            start_preview "$@"
+        fi
+        open_browser
+        ;;
+    refresh)
+        start_preview "$@"
+        open_browser
+        ;;
     start)
         start_preview "$@"
         ;;
@@ -179,13 +299,14 @@ case "$cmd" in
         echo "PPMS preview stopped."
         ;;
     rebuild)
+        ensure_docker
         stop_preview
-        docker build -t "$IMAGE_NAME" -f "$SCRIPT_DIR/Dockerfile" "$REPO_ROOT"
+        build_image
         start_preview "$@"
         ;;
     status)
         docker ps --filter "name=ppms-preview-" --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}"
-        echo "URL: http://127.0.0.1:${PORT}/vnc.html?autoconnect=1&resize=scale"
+        echo "URL: $PREVIEW_URL"
         echo "Context: $SCRATCH_DIR/preview_state.json"
         ;;
     verify-isolation)

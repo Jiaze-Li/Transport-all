@@ -122,11 +122,26 @@ class PPMSPreviewSeamTests(unittest.TestCase):
         self.assertIn("--read-only", script_text)
         self.assertIn(":/app:ro", script_text)
         self.assertIn("--cap-drop=ALL", script_text)
+        self.assertIn("ppms.preview.build_hash", script_text)
+        self.assertIn("open)", script_text)
+        self.assertIn("refresh)", script_text)
+        self.assertIn("stop)", script_text)
         self.assertIn("192.0.2.1", entrypoint_text)
         self.assertNotIn("192.168.137.", script_text)
         self.assertNotIn("192.168.137.", entrypoint_text)
         self.assertTrue((preview_dir / "Dockerfile").is_file())
         self.assertTrue((preview_dir / "entrypoint.sh").is_file())
+
+    def test_mac_launcher_installer_contract(self):
+        installer = REPO_ROOT / "Other-files" / "preview" / "install_mac_launcher.sh"
+        self.assertTrue(installer.is_file())
+        text = installer.read_text(encoding="utf-8")
+        self.assertIn("Open Preview", text)
+        self.assertIn("Refresh Preview", text)
+        self.assertIn("Stop Preview", text)
+        self.assertIn("checkout_path", text)
+        self.assertNotIn("LaunchAgents", text)
+        self.assertNotIn("osascript -e 'tell application \"System Events\" to make login item", text)
 
 
 if __name__ == "__main__":

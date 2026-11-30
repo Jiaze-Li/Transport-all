@@ -6,19 +6,34 @@ The laboratory Windows PC is production-only and is never accessed, configured, 
 
 ## Quick start (on developer Mac with Docker)
 
-```bash
-# Start isolated preview (disconnected mock instruments by default)
-./Other-files/preview/preview.sh start
+### Option A: macOS Desktop / Dock shortcut (recommended for daily use)
 
-# Or start with mock instruments already connected
-./Other-files/preview/preview.sh start --mock-connected
+Install the lightweight `.app` shortcut once, pointing it at your main `Transport-PPMS` checkout (not a temporary PR worktree):
+
+```bash
+./Other-files/preview/install_mac_launcher.sh /path/to/Transport-PPMS
 ```
 
-Open in a local browser:
-- `http://127.0.0.1:6080/vnc.html?autoconnect=1&resize=scale`
+This creates `~/Desktop/PPMS Preview.app` (which you can drag to the Dock) and stores the checkout path in `~/.config/ppms-preview/checkout_path`. No login item, background daemon, or auto-start is installed.
 
-Other commands:
+Double-clicking **PPMS Preview.app** offers three actions:
+- **Open Preview**: starts Docker Desktop if needed, waits for its engine, automatically builds/rebuilds the image only if `Dockerfile` or `entrypoint.sh` changed, starts the isolated preview if not already current, verifies browser readiness, and opens `http://127.0.0.1:6080/vnc.html?autoconnect=1&resize=scale`. If already healthy and current, it simply opens the browser.
+- **Refresh Preview**: restarts the preview container against the current checkout (automatically rebuilding the image only if build inputs changed) and opens the browser. Never runs `git pull`/`checkout` or discards edits.
+- **Stop Preview**: stops and removes only `ppms-preview-app`, `ppms-preview-proxy`, and `ppms-preview-sock`, leaving Docker Desktop and unrelated containers alone.
+
+### Option B: CLI (implementation & debugging)
+
 ```bash
+# Open (starts Docker/preview if needed, auto-rebuilds on build-input change, opens browser)
+./Other-files/preview/preview.sh open
+
+# Refresh against current checkout (auto-rebuilds only if build inputs changed)
+./Other-files/preview/preview.sh refresh
+
+# Start isolated preview (disconnected mock instruments by default, or --mock-connected)
+./Other-files/preview/preview.sh start
+
+# Inspect / verify / stop
 ./Other-files/preview/preview.sh status
 ./Other-files/preview/preview.sh verify-isolation
 ./Other-files/preview/preview.sh rebuild [--mock-connected]
