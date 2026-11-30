@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-30T09:42:06.747Z",
+  "updatedAt": "2026-11-30T09:42:23.279Z",
   "task": {
     "id": "feat/ppms-local-ui-preview",
     "branch": "feat/ppms-local-ui-preview",
@@ -19,7 +19,14 @@
         "message": "docs(preview): scope isolated local PPMS UI preview"
       }
     ],
-    "pr": null,
+    "pr": {
+      "number": 13,
+      "state": "open",
+      "title": "feat(ppms): isolated local UI preview for interactive development",
+      "url": "https://github.com/Jiaze-Li/Transport-all/pull/13",
+      "merged": false,
+      "updatedAt": "2026-11-30T09:42:11Z"
+    },
     "completed": null,
     "outcome": null
   }
