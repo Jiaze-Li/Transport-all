@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-30T15:37:43.459Z",
+  "updatedAt": "2026-11-30T15:50:48.671Z",
   "task": {
     "id": "feat/ppms-local-ui-preview",
     "branch": "feat/ppms-local-ui-preview",
     "title": "feat/ppms-local-ui-preview",
     "task": "Development branch: feat/ppms-local-ui-preview",
     "started": "2026-11-30T17:41:57+08:00",
-    "status": "In progress",
+    "status": "Completed",
     "current": "fix(ppms): sign AppleScript launcher, add worktree use, and quit idle Docker on Stop",
     "next": "Manual Mac acceptance of PPMS Preview.app (Downloads permission, Open/Refresh/Stop with idle Docker quit, and worktree switch) before marking PR #13 ready for review.",
     "history": [
@@ -102,13 +102,15 @@
     ],
     "pr": {
       "number": 13,
-      "state": "open",
+      "state": "closed",
       "title": "feat(ppms): isolated local UI preview for interactive development",
       "url": "https://github.com/Jiaze-Li/Transport-all/pull/13",
-      "merged": false,
-      "updatedAt": "2026-11-30T15:34:14Z"
+      "merged": true,
+      "mergedAt": "2026-11-30T15:50:31Z",
+      "closedAt": "2026-11-30T15:50:31Z",
+      "updatedAt": "2026-11-30T15:50:31Z"
     },
-    "completed": null,
-    "outcome": null
+    "completed": "2026-11-30T15:50:31Z",
+    "outcome": "Merged"
   }
 }
