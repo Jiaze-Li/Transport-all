@@ -143,6 +143,8 @@ class PPMSPreviewSeamTests(unittest.TestCase):
         self.assertIn("Refresh Preview", text)
         self.assertIn("Stop Preview", text)
         self.assertIn("checkout_path", text)
+        self.assertIn("CFBundleIconFile", text)
+        self.assertIn("Transport_PPMS_icon.png", text)
         self.assertNotIn("LaunchAgents", text)
         self.assertNotIn("osascript -e 'tell application \"System Events\" to make login item", text)
 

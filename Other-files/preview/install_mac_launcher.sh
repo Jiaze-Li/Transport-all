@@ -24,9 +24,28 @@ mkdir -p "$CONFIG_DIR"
 printf '%s\n' "$CHECKOUT_DIR" > "$CONFIG_FILE"
 
 MACOS_DIR="$APP_PATH/Contents/MacOS"
-mkdir -p "$MACOS_DIR"
+RESOURCES_DIR="$APP_PATH/Contents/Resources"
+mkdir -p "$MACOS_DIR" "$RESOURCES_DIR"
 
-cat > "$APP_PATH/Contents/Info.plist" <<'PLIST'
+ICON_SRC="$CHECKOUT_DIR/Other-files/assets/Transport_PPMS_icon.png"
+ICON_KEY=""
+if [[ -f "$ICON_SRC" ]] && command -v sips >/dev/null 2>&1 && command -v iconutil >/dev/null 2>&1; then
+    ICONSET_TMP="$(mktemp -d)"
+    ICONSET_DIR="$ICONSET_TMP/PPMSPreview.iconset"
+    mkdir -p "$ICONSET_DIR"
+    for size in 16 32 128 256 512; do
+        sips -z "$size" "$size" "$ICON_SRC" --out "$ICONSET_DIR/icon_${size}x${size}.png" >/dev/null
+        size2=$((size * 2))
+        sips -z "$size2" "$size2" "$ICON_SRC" --out "$ICONSET_DIR/icon_${size}x${size}@2x.png" >/dev/null
+    done
+    if iconutil -c icns "$ICONSET_DIR" -o "$RESOURCES_DIR/PPMSPreview.icns" >/dev/null 2>&1; then
+        ICON_KEY="    <key>CFBundleIconFile</key>
+    <string>PPMSPreview</string>"
+    fi
+    rm -rf "$ICONSET_TMP"
+fi
+
+cat > "$APP_PATH/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -41,6 +60,7 @@ cat > "$APP_PATH/Contents/Info.plist" <<'PLIST'
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
     <string>1.0</string>
+${ICON_KEY}
 </dict>
 </plist>
 PLIST
@@ -105,6 +125,11 @@ fi
 LAUNCHER
 
 chmod +x "$MACOS_DIR/ppms-preview-launcher"
+touch "$APP_PATH"
+LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
+if [[ -x "$LSREGISTER" ]]; then
+    "$LSREGISTER" -f "$APP_PATH" >/dev/null 2>&1 || true
+fi
 
 echo "Installed macOS launcher: $APP_PATH"
 echo "Configured checkout:      $CHECKOUT_DIR ($CONFIG_FILE)"
