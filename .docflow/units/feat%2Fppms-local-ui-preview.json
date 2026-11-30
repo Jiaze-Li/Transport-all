@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-30T11:16:10.783Z",
+  "updatedAt": "2026-11-30T11:18:13.520Z",
   "task": {
     "id": "feat/ppms-local-ui-preview",
     "branch": "feat/ppms-local-ui-preview",
@@ -8,7 +8,7 @@
     "task": "Development branch: feat/ppms-local-ui-preview",
     "started": "2026-11-30T17:41:57+08:00",
     "status": "In progress",
-    "current": "fix(ppms): fix preview identity, mock/context bindings, --network none isolation, and GUI tests",
+    "current": "test(ppms): align preview Zurich mock readback keys with panel display",
     "next": "Run local Docker browser preview on Mac for interactive acceptance, then authorize PR #13 ready for review.",
     "history": [
       {
@@ -22,6 +22,10 @@
       {
         "at": "2026-11-30T19:15:53+08:00",
         "text": "fix(ppms): type-check PreviewConfig in PPMSPanelView._preview_config"
+      },
+      {
+        "at": "2026-11-30T19:18:00+08:00",
+        "text": "fix(ppms): fix preview identity, mock/context bindings, --network none isolation, and GUI tests"
       }
     ],
     "commits": [
@@ -48,6 +52,12 @@
         "branch": "feat/ppms-local-ui-preview",
         "timestamp": "2026-11-30T19:15:53+08:00",
         "message": "fix(ppms): fix preview identity, mock/context bindings, --network none isolation, and GUI tests"
+      },
+      {
+        "sha": "aca4914bc4dd45d1face215fbcf775a6efd87526",
+        "branch": "feat/ppms-local-ui-preview",
+        "timestamp": "2026-11-30T19:18:00+08:00",
+        "message": "test(ppms): align preview Zurich mock readback keys with panel display"
       }
     ],
     "pr": {
