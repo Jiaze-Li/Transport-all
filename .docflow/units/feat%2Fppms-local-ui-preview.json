@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-11-30T09:42:06.747Z",
+  "task": {
+    "id": "feat/ppms-local-ui-preview",
+    "branch": "feat/ppms-local-ui-preview",
+    "title": "feat/ppms-local-ui-preview",
+    "task": "Development branch: feat/ppms-local-ui-preview",
+    "started": "2026-11-30T17:41:57+08:00",
+    "status": "In progress",
+    "current": "docs(preview): scope isolated local PPMS UI preview",
+    "next": "",
+    "history": [],
+    "commits": [
+      {
+        "sha": "9dcabd28d7b595933969bfd6271c3aa11a615ba7",
+        "branch": "feat/ppms-local-ui-preview",
+        "timestamp": "2026-11-30T17:41:57+08:00",
+        "message": "docs(preview): scope isolated local PPMS UI preview"
+      }
+    ],
+    "pr": null,
+    "completed": null,
+    "outcome": null
+  }
+}
