@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-01T05:55:17.716Z",
+  "updatedAt": "2026-12-01T05:56:47.275Z",
   "task": {
     "id": "fix/ppms-scan-layout-and-icon",
     "branch": "fix/ppms-scan-layout-and-icon",
@@ -9,7 +9,7 @@
     "started": "2026-12-01T10:26:32+08:00",
     "status": "In progress",
     "current": "docs(ppms): align preview README with automatic UI context export",
-    "next": "请在 PPMS Preview 里最终验收：布局、图标和已移除复制按钮的横幅。",
+    "next": "审查已通过，等你决定是否合并。",
     "history": [
       {
         "at": "2026-12-01T10:30:49+08:00",
