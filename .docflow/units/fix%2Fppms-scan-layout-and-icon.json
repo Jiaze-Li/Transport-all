@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-01T02:52:18.289Z",
+  "updatedAt": "2026-12-01T04:17:20.533Z",
   "task": {
     "id": "fix/ppms-scan-layout-and-icon",
     "branch": "fix/ppms-scan-layout-and-icon",
@@ -8,7 +8,7 @@
     "task": "Development branch: fix/ppms-scan-layout-and-icon",
     "started": "2026-12-01T10:26:32+08:00",
     "status": "In progress",
-    "current": "fix(ppms): remove redundant Copy UI Context button from preview banner",
+    "current": "chore(ppms): untrack local PPMS Preview.app and keep the exact original icon artwork",
     "next": "请在 PPMS Preview 里最终验收：布局、图标和已移除复制按钮的横幅。",
     "history": [
       {
@@ -26,6 +26,10 @@
       {
         "at": "2026-12-01T10:49:44+08:00",
         "text": "chore(ppms): keep a recoverable copy of the installed PPMS Preview launcher"
+      },
+      {
+        "at": "2026-12-01T12:17:03+08:00",
+        "text": "fix(ppms): remove redundant Copy UI Context button from preview banner"
       }
     ],
     "commits": [
@@ -58,6 +62,12 @@
         "branch": "fix/ppms-scan-layout-and-icon",
         "timestamp": "2026-12-01T10:49:44+08:00",
         "message": "fix(ppms): remove redundant Copy UI Context button from preview banner"
+      },
+      {
+        "sha": "3c3e9d439b23abd364474242874868308bf0a747",
+        "branch": "fix/ppms-scan-layout-and-icon",
+        "timestamp": "2026-12-01T12:17:03+08:00",
+        "message": "chore(ppms): untrack local PPMS Preview.app and keep the exact original icon artwork"
       }
     ],
     "pr": {
