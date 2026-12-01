@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-01T02:31:13.243Z",
+  "updatedAt": "2026-12-01T02:33:21.181Z",
   "task": {
     "id": "fix/ppms-scan-layout-and-icon",
     "branch": "fix/ppms-scan-layout-and-icon",
@@ -9,7 +9,7 @@
     "started": "2026-12-01T10:26:32+08:00",
     "status": "In progress",
     "current": "fix(ppms): give scan actions and Live readings non-overlapping layout cells",
-    "next": "",
+    "next": "请在桌面 PPMS Preview 里验收扫描面板布局；图标需要你提供选定的图标原图后才能更新。",
     "history": [
       {
         "at": "2026-12-01T10:30:49+08:00",
