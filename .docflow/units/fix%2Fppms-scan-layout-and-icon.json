@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-01T02:33:21.181Z",
+  "updatedAt": "2026-12-01T02:35:33.721Z",
   "task": {
     "id": "fix/ppms-scan-layout-and-icon",
     "branch": "fix/ppms-scan-layout-and-icon",
@@ -8,12 +8,16 @@
     "task": "Development branch: fix/ppms-scan-layout-and-icon",
     "started": "2026-12-01T10:26:32+08:00",
     "status": "In progress",
-    "current": "fix(ppms): give scan actions and Live readings non-overlapping layout cells",
+    "current": "feat(ppms): new app icon with native macOS sizing and no launcher icon plate",
     "next": "请在桌面 PPMS Preview 里验收扫描面板布局；图标需要你提供选定的图标原图后才能更新。",
     "history": [
       {
         "at": "2026-12-01T10:30:49+08:00",
         "text": "docs(ppms): scope scan layout and application icon update"
+      },
+      {
+        "at": "2026-12-01T10:35:15+08:00",
+        "text": "fix(ppms): give scan actions and Live readings non-overlapping layout cells"
       }
     ],
     "commits": [
@@ -28,6 +32,12 @@
         "branch": "fix/ppms-scan-layout-and-icon",
         "timestamp": "2026-12-01T10:30:49+08:00",
         "message": "fix(ppms): give scan actions and Live readings non-overlapping layout cells"
+      },
+      {
+        "sha": "b105b0fcb43171c3edb038290de2792145c56b76",
+        "branch": "fix/ppms-scan-layout-and-icon",
+        "timestamp": "2026-12-01T10:35:15+08:00",
+        "message": "feat(ppms): new app icon with native macOS sizing and no launcher icon plate"
       }
     ],
     "pr": {
