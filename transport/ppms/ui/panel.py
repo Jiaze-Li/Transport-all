@@ -531,14 +531,15 @@ class PPMSPanelView:
 
         scan = ttk.LabelFrame(content, text="PPMS scan", padding=7)
         scan.grid(row=2, column=0, columnspan=3, sticky="ew", pady=(7, 0))
+        scan_actions = ttk.Frame(scan)
         self.ppms_field_scan_start_button = ttk.Button(
-            scan, text="Start scan", command=self.start_ppms_field_scan
+            scan_actions, text="Start scan", command=self.start_ppms_field_scan
         )
         self.ppms_field_scan_stop_button = ttk.Button(
-            scan, text="Stop", command=self.stop_ppms_field_scan, state="disabled"
+            scan_actions, text="Stop", command=self.stop_ppms_field_scan, state="disabled"
         )
         self.ppms_field_scan_save_button = ttk.Button(
-            scan,
+            scan_actions,
             text="Save CSV",
             command=self.save_ppms_field_scan_csv,
             state="disabled",
@@ -1217,10 +1218,17 @@ class PPMSPanelView:
             content.columnconfigure(0, weight=2 if wide else 0)
             instruments.grid_configure(columnspan=1 if wide else 2)
             control.grid_configure(columnspan=1 if wide else 2)
-            metrics.grid_configure(row=1 if wide else 4)
+            # Every panel gets an explicit, non-overlapping cell in both layouts.
+            metrics.grid_configure(
+                row=1 if wide else 5,
+                column=1 if wide else 0,
+                columnspan=1 if wide else 2,
+                padx=(6, 0) if wide else 0,
+            )
             scan.grid_configure(
                 row=3 if wide else 4,
                 column=1 if wide else 0,
+                columnspan=1 if wide else 2,
                 padx=(6, 0) if wide else 0,
             )
             harm.grid_configure(
