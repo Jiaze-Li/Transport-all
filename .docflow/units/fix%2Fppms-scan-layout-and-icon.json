@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-01T02:26:43.759Z",
+  "updatedAt": "2026-12-01T02:26:56.712Z",
   "task": {
     "id": "fix/ppms-scan-layout-and-icon",
     "branch": "fix/ppms-scan-layout-and-icon",
@@ -19,7 +19,14 @@
         "message": "docs(ppms): scope scan layout and application icon update"
       }
     ],
-    "pr": null,
+    "pr": {
+      "number": 14,
+      "state": "open",
+      "title": "fix(ppms): correct scan panel layout and update app icon",
+      "url": "https://github.com/Jiaze-Li/Transport-all/pull/14",
+      "merged": false,
+      "updatedAt": "2026-12-01T02:26:44Z"
+    },
     "completed": null,
     "outcome": null
   }
