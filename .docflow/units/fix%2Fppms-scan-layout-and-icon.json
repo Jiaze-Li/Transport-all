@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-01T05:56:47.275Z",
+  "updatedAt": "2026-12-01T05:58:19.994Z",
   "task": {
     "id": "fix/ppms-scan-layout-and-icon",
     "branch": "fix/ppms-scan-layout-and-icon",
     "title": "fix/ppms-scan-layout-and-icon",
     "task": "Development branch: fix/ppms-scan-layout-and-icon",
     "started": "2026-12-01T10:26:32+08:00",
-    "status": "In progress",
+    "status": "Completed",
     "current": "docs(ppms): align preview README with automatic UI context export",
     "next": "审查已通过，等你决定是否合并。",
     "history": [
@@ -92,13 +92,15 @@
     ],
     "pr": {
       "number": 14,
-      "state": "open",
+      "state": "closed",
       "title": "fix(ppms): correct scan panel layout and update app icon",
       "url": "https://github.com/Jiaze-Li/Transport-all/pull/14",
-      "merged": false,
-      "updatedAt": "2026-12-01T05:55:03Z"
+      "merged": true,
+      "mergedAt": "2026-12-01T05:58:08Z",
+      "closedAt": "2026-12-01T05:58:08Z",
+      "updatedAt": "2026-12-01T05:58:08Z"
     },
-    "completed": null,
-    "outcome": null
+    "completed": "2026-12-01T05:58:08Z",
+    "outcome": "Merged"
   }
 }
