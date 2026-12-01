@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-01T02:50:00.151Z",
+  "updatedAt": "2026-12-01T02:52:18.289Z",
   "task": {
     "id": "fix/ppms-scan-layout-and-icon",
     "branch": "fix/ppms-scan-layout-and-icon",
@@ -9,7 +9,7 @@
     "started": "2026-12-01T10:26:32+08:00",
     "status": "In progress",
     "current": "fix(ppms): remove redundant Copy UI Context button from preview banner",
-    "next": "请重装一次 PPMS Preview 启动器并确认新图标在 Dock 里没有白色底板，同时验收扫描面板布局。",
+    "next": "请在 PPMS Preview 里最终验收：布局、图标和已移除复制按钮的横幅。",
     "history": [
       {
         "at": "2026-12-01T10:30:49+08:00",
