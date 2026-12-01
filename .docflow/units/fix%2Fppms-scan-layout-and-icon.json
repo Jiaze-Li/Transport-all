@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-01T02:26:56.712Z",
+  "updatedAt": "2026-12-01T02:31:04.608Z",
   "task": {
     "id": "fix/ppms-scan-layout-and-icon",
     "branch": "fix/ppms-scan-layout-and-icon",
@@ -8,15 +8,26 @@
     "task": "Development branch: fix/ppms-scan-layout-and-icon",
     "started": "2026-12-01T10:26:32+08:00",
     "status": "In progress",
-    "current": "docs(ppms): scope scan layout and application icon update",
+    "current": "fix(ppms): give scan actions and Live readings non-overlapping layout cells",
     "next": "",
-    "history": [],
+    "history": [
+      {
+        "at": "2026-12-01T10:30:49+08:00",
+        "text": "docs(ppms): scope scan layout and application icon update"
+      }
+    ],
     "commits": [
       {
         "sha": "e4ce00c0bd8ba293b251cb7177c1695ec5f6575a",
         "branch": "fix/ppms-scan-layout-and-icon",
         "timestamp": "2026-12-01T10:26:32+08:00",
         "message": "docs(ppms): scope scan layout and application icon update"
+      },
+      {
+        "sha": "e60108a07014a16040a21ac53089c3047ab9df53",
+        "branch": "fix/ppms-scan-layout-and-icon",
+        "timestamp": "2026-12-01T10:30:49+08:00",
+        "message": "fix(ppms): give scan actions and Live readings non-overlapping layout cells"
       }
     ],
     "pr": {
