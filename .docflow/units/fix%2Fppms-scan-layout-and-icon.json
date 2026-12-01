@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-01T05:43:56.109Z",
+  "updatedAt": "2026-12-01T05:55:14.983Z",
   "task": {
     "id": "fix/ppms-scan-layout-and-icon",
     "branch": "fix/ppms-scan-layout-and-icon",
@@ -8,7 +8,7 @@
     "task": "Development branch: fix/ppms-scan-layout-and-icon",
     "started": "2026-12-01T10:26:32+08:00",
     "status": "In progress",
-    "current": "docs(ppms): remove temporary scan layout task brief",
+    "current": "docs(ppms): align preview README with automatic UI context export",
     "next": "请在 PPMS Preview 里最终验收：布局、图标和已移除复制按钮的横幅。",
     "history": [
       {
@@ -34,6 +34,10 @@
       {
         "at": "2026-12-01T13:43:29+08:00",
         "text": "chore(ppms): untrack local PPMS Preview.app and keep the exact original icon artwork"
+      },
+      {
+        "at": "2026-12-01T13:54:59+08:00",
+        "text": "docs(ppms): remove temporary scan layout task brief"
       }
     ],
     "commits": [
@@ -78,6 +82,12 @@
         "branch": "fix/ppms-scan-layout-and-icon",
         "timestamp": "2026-12-01T13:43:29+08:00",
         "message": "docs(ppms): remove temporary scan layout task brief"
+      },
+      {
+        "sha": "212455eeaba6587d0b06c5ef414d08fbac4ca622",
+        "branch": "fix/ppms-scan-layout-and-icon",
+        "timestamp": "2026-12-01T13:54:59+08:00",
+        "message": "docs(ppms): align preview README with automatic UI context export"
       }
     ],
     "pr": {
