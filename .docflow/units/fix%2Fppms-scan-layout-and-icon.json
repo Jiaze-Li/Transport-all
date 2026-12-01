@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-01T02:46:39.059Z",
+  "updatedAt": "2026-12-01T02:49:59.775Z",
   "task": {
     "id": "fix/ppms-scan-layout-and-icon",
     "branch": "fix/ppms-scan-layout-and-icon",
@@ -8,7 +8,7 @@
     "task": "Development branch: fix/ppms-scan-layout-and-icon",
     "started": "2026-12-01T10:26:32+08:00",
     "status": "In progress",
-    "current": "chore(ppms): keep a recoverable copy of the installed PPMS Preview launcher",
+    "current": "fix(ppms): remove redundant Copy UI Context button from preview banner",
     "next": "请重装一次 PPMS Preview 启动器并确认新图标在 Dock 里没有白色底板，同时验收扫描面板布局。",
     "history": [
       {
@@ -22,6 +22,10 @@
       {
         "at": "2026-12-01T10:46:17+08:00",
         "text": "feat(ppms): new app icon with native macOS sizing and no launcher icon plate"
+      },
+      {
+        "at": "2026-12-01T10:49:44+08:00",
+        "text": "chore(ppms): keep a recoverable copy of the installed PPMS Preview launcher"
       }
     ],
     "commits": [
@@ -48,6 +52,12 @@
         "branch": "fix/ppms-scan-layout-and-icon",
         "timestamp": "2026-12-01T10:46:17+08:00",
         "message": "chore(ppms): keep a recoverable copy of the installed PPMS Preview launcher"
+      },
+      {
+        "sha": "cf92688da083afd0fb641a42ba7fed03c3974a51",
+        "branch": "fix/ppms-scan-layout-and-icon",
+        "timestamp": "2026-12-01T10:49:44+08:00",
+        "message": "fix(ppms): remove redundant Copy UI Context button from preview banner"
       }
     ],
     "pr": {
