@@ -151,7 +151,13 @@ class PPMSPreviewSeamTests(unittest.TestCase):
         self.assertIn("osacompile", text)
         self.assertIn("codesign", text)
         self.assertIn("CFBundleIconFile", text)
-        self.assertIn("Transport_PPMS_icon.png", text)
+        self.assertIn("Transport_PPMS_macos_icon.png", text)
+        self.assertIn("Assets.car", text)
+        self.assertNotIn('set_plist_string "CFBundleIconName"', text)
+        import struct
+        png = (Path(__file__).parent / "assets" / "Transport_PPMS_macos_icon.png").read_bytes()
+        width, height, depth, color_type = struct.unpack(">IIBB", png[16:26])
+        self.assertEqual((width, height, depth, color_type), (1024, 1024, 8, 6))
         self.assertNotIn("LaunchAgents", text)
         self.assertNotIn("osascript -e 'tell application \"System Events\" to make login item", text)
 

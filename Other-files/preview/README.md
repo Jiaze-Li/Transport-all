@@ -51,7 +51,7 @@ To switch the permanent desktop launcher to a different worktree without reinsta
 1. **Opt-in composition seam (`transport/ppms/preview.py`)**
    - Production `Transport_PPMS.py` / `transport.ppms.app.main()` / `AppShell(root)` retain their exact production behavior.
    - Preview is launched explicitly via `python3 -m transport.ppms.preview`.
-   - When active, `AppShell` displays a prominent amber banner (`PREVIEW MODE — ISOLATED MOCK INSTRUMENTS (NO HARDWARE ACCESS) | rev <sha>`), a `Connect Mock` / `Disconnect Mock` toggle, and a `Copy UI Context` button.
+   - When active, `AppShell` displays a prominent amber banner (`PREVIEW MODE — ISOLATED MOCK INSTRUMENTS (NO HARDWARE ACCESS) | rev <sha>`), and a `Connect Mock` / `Disconnect Mock` toggle. The UI context is exported automatically to `preview_state.json`; there is no manual copy button.
 2. **Code-level fail-closed hardware isolation**
    - `install_preview_hardware_guard()` installs a `sys.meta_path` import blocker that rejects `pyvisa`, `zhinst`, `MultiPyVu`, `clr`, `pythonnet`, and `System`.
    - `PPMSAppState` controllers are replaced with `PreviewEnvironmentController`, `PreviewVisaController`, and `PreviewZurichController`. Any unknown or unsupported attribute/method raises `PreviewUnsupportedError` (fail closed, no fallback to real controllers).
@@ -68,7 +68,7 @@ To switch the permanent desktop launcher to a different worktree without reinsta
   - Switching scan modes (`Field`, `Temperature`, `Field+Temperature`, `Angle`, etc.) and editing parameters.
   - Opening dialogs (`PPMS Macro`, `ConnectionOverview`, scan start confirmation, folder/stem dialogs).
   - Toggling `Connect Mock` / `Disconnect Mock` in the preview banner or clicking individual Connect/Disconnect buttons to inspect enabled vs. disabled control states.
-  - Exporting/copying the lightweight UI context snapshot (`preview_state.json`).
+  - Automatic export of the lightweight UI context snapshot (`preview_state.json`).
 - **Mock states**:
   - Mock PPMS environment reports `300.0 K` (`Preview Mock (Stable)`) and `0.0 Oe` (`Preview Mock (Persistent)`), updating in-memory targets if `Set Temp` / `Set Field` is clicked.
   - Mock 6221 / 2400 / SR830-1..3 / Zurich MFLI report `Connected (Preview Mock)` with zeroed sample readbacks.
