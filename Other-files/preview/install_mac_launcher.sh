@@ -127,7 +127,7 @@ set_plist_string "CFBundleName" "PPMS Preview"
 set_plist_string "CFBundleShortVersionString" "1.0"
 set_plist_string "NSDownloadsFolderUsageDescription" "PPMS Preview needs access to your Downloads folder to run the preview scripts in your Transport-PPMS checkout."
 
-ICON_SRC="$CHECKOUT_DIR/Other-files/assets/Transport_PPMS_icon.png"
+ICON_SRC="$CHECKOUT_DIR/Other-files/assets/Transport_PPMS_macos_icon.png"
 if [[ -f "$ICON_SRC" ]] && command -v sips >/dev/null 2>&1 && command -v iconutil >/dev/null 2>&1; then
     ICONSET_DIR="$BUILD_TMP/PPMSPreview.iconset"
     mkdir -p "$ICONSET_DIR"
@@ -137,9 +137,10 @@ if [[ -f "$ICON_SRC" ]] && command -v sips >/dev/null 2>&1 && command -v iconuti
         sips -z "$size2" "$size2" "$ICON_SRC" --out "$ICONSET_DIR/icon_${size}x${size}@2x.png" >/dev/null
     done
     if iconutil -c icns "$ICONSET_DIR" -o "$TMP_APP/Contents/Resources/PPMSPreview.icns" >/dev/null 2>&1; then
-        rm -f "$TMP_APP/Contents/Resources/applet.icns"
+        # The applet's stock Assets.car would shadow the icns on recent macOS.
+        rm -f "$TMP_APP/Contents/Resources/applet.icns" "$TMP_APP/Contents/Resources/Assets.car"
         set_plist_string "CFBundleIconFile" "PPMSPreview"
-        set_plist_string "CFBundleIconName" "PPMSPreview"
+        "$MACOS_PLIST_HELPER" -c "Delete :CFBundleIconName" "$INFO_PLIST" >/dev/null 2>&1 || true
     fi
 fi
 
