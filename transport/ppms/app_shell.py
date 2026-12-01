@@ -350,17 +350,6 @@ class AppShell:
             )
         self._refresh_preview_context(reschedule=False)
 
-    def _copy_preview_context(self) -> None:
-        if self.preview_config is None:
-            return
-        import json
-        from transport.ppms.preview import collect_preview_ui_context
-
-        payload = json.dumps(collect_preview_ui_context(self), indent=2, sort_keys=True)
-        self.root.clipboard_clear()
-        self.root.clipboard_append(payload)
-        self.append_log("[PREVIEW] Copied UI context JSON to clipboard")
-
     def _refresh_preview_context(self, *, reschedule: bool = True) -> None:
         if self.preview_config is None or self.closing:
             return
@@ -418,12 +407,6 @@ class AppShell:
                 foreground="#6f4500",
                 font=(self.ui_font_family, self.ui_font_size, "bold"),
             ).pack(side="left")
-            ttk.Button(
-                banner,
-                text="Copy UI Context",
-                style="Compact.TButton",
-                command=self._copy_preview_context,
-            ).pack(side="right", padx=(4, 0))
             self._preview_mock_button = ttk.Button(
                 banner,
                 text="Disconnect Mock"

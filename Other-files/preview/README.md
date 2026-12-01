@@ -51,7 +51,7 @@ To switch the permanent desktop launcher to a different worktree without reinsta
 1. **Opt-in composition seam (`transport/ppms/preview.py`)**
    - Production `Transport_PPMS.py` / `transport.ppms.app.main()` / `AppShell(root)` retain their exact production behavior.
    - Preview is launched explicitly via `python3 -m transport.ppms.preview`.
-   - When active, `AppShell` displays a prominent amber banner (`PREVIEW MODE — ISOLATED MOCK INSTRUMENTS (NO HARDWARE ACCESS) | rev <sha>`), a `Connect Mock` / `Disconnect Mock` toggle, and a `Copy UI Context` button.
+   - When active, `AppShell` displays a prominent amber banner (`PREVIEW MODE — ISOLATED MOCK INSTRUMENTS (NO HARDWARE ACCESS) | rev <sha>`), a `Connect Mock` / `Disconnect Mock` toggle. The UI context is exported automatically to `preview_state.json`; there is no manual copy button.
 2. **Code-level fail-closed hardware isolation**
    - `install_preview_hardware_guard()` installs a `sys.meta_path` import blocker that rejects `pyvisa`, `zhinst`, `MultiPyVu`, `clr`, `pythonnet`, and `System`.
    - `PPMSAppState` controllers are replaced with `PreviewEnvironmentController`, `PreviewVisaController`, and `PreviewZurichController`. Any unknown or unsupported attribute/method raises `PreviewUnsupportedError` (fail closed, no fallback to real controllers).
