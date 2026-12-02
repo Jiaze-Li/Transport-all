@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-02T16:10:02.270Z",
+  "updatedAt": "2026-12-02T16:10:56.644Z",
   "task": {
     "id": "feat/ppms-ramp-rate-limits",
     "branch": "feat/ppms-ramp-rate-limits",
@@ -9,7 +9,7 @@
     "started": "2026-12-02T23:57:43+08:00",
     "status": "In progress",
     "current": "test(ppms): update scan segment rate bound to 20 K/min in nested tests",
-    "next": "",
+    "next": "等待人工验收 PR 17 的 20 K/min 温变速率上限与常量集中改动，确认后转为 Ready 并清理临时任务简报。",
     "history": [
       {
         "at": "2026-12-03T00:03:53+08:00",
