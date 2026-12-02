@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-02T07:45:14.577Z",
+  "task": {
+    "id": "pilot/ppms-correctness-check",
+    "branch": "pilot/ppms-correctness-check",
+    "title": "pilot/ppms-correctness-check",
+    "task": "Development branch: pilot/ppms-correctness-check",
+    "started": "2026-12-02T15:44:55+08:00",
+    "status": "In progress",
+    "current": "test(ppms): add focused correctness lint and auto-voltage plot regression",
+    "next": "",
+    "history": [],
+    "commits": [
+      {
+        "sha": "621614cdba01d2984c7698e6118887e0bc61da6e",
+        "branch": "pilot/ppms-correctness-check",
+        "timestamp": "2026-12-02T15:44:55+08:00",
+        "message": "test(ppms): add focused correctness lint and auto-voltage plot regression"
+      }
+    ],
+    "pr": null,
+    "completed": null,
+    "outcome": null
+  }
+}
