@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-01T05:58:19.255Z",
+  "updatedAt": "2026-12-02T12:50:50.729Z",
   "task": {
     "id": "Transport-PPMS",
     "branch": "Transport-PPMS",
@@ -8,7 +8,7 @@
     "task": "Development branch: Transport-PPMS",
     "started": "2026-11-27T23:24:15+08:00",
     "status": "In progress",
-    "current": "Merge pull request #14 from Jiaze-Li/fix/ppms-scan-layout-and-icon",
+    "current": "Merge pull request #16 from Jiaze-Li/audit/ppms-upstream-review-20261201",
     "next": "",
     "history": [
       {
@@ -58,6 +58,10 @@
       {
         "at": "2026-12-01T13:58:07+08:00",
         "text": "Merge pull request #13 from Jiaze-Li/feat/ppms-local-ui-preview"
+      },
+      {
+        "at": "2026-12-02T20:50:28+08:00",
+        "text": "Merge pull request #14 from Jiaze-Li/fix/ppms-scan-layout-and-icon"
       }
     ],
     "commits": [
@@ -138,6 +142,12 @@
         "branch": "Transport-PPMS",
         "timestamp": "2026-12-01T13:58:07+08:00",
         "message": "Merge pull request #14 from Jiaze-Li/fix/ppms-scan-layout-and-icon"
+      },
+      {
+        "sha": "c2996a9941d9f48c97c4a50c7ddb4a5a7befa093",
+        "branch": "Transport-PPMS",
+        "timestamp": "2026-12-02T20:50:28+08:00",
+        "message": "Merge pull request #16 from Jiaze-Li/audit/ppms-upstream-review-20261201"
       }
     ],
     "pr": null,
