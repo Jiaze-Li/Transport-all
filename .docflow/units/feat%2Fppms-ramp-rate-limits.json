@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-02T16:06:32.518Z",
+  "updatedAt": "2026-12-02T16:08:12.838Z",
   "task": {
     "id": "feat/ppms-ramp-rate-limits",
     "branch": "feat/ppms-ramp-rate-limits",
@@ -8,12 +8,16 @@
     "task": "Development branch: feat/ppms-ramp-rate-limits",
     "started": "2026-12-02T23:57:43+08:00",
     "status": "In progress",
-    "current": "feat(ppms): raise temperature ramp limit to 20 K/min and centralize rate constants",
+    "current": "test(ppms): update scan segment rate bound to 20 K/min in nested tests",
     "next": "",
     "history": [
       {
         "at": "2026-12-03T00:03:53+08:00",
         "text": "docs(ppms): define ramp-rate limit and consolidation task"
+      },
+      {
+        "at": "2026-12-03T00:07:58+08:00",
+        "text": "feat(ppms): raise temperature ramp limit to 20 K/min and centralize rate constants"
       }
     ],
     "commits": [
@@ -28,6 +32,12 @@
         "branch": "feat/ppms-ramp-rate-limits",
         "timestamp": "2026-12-03T00:03:53+08:00",
         "message": "feat(ppms): raise temperature ramp limit to 20 K/min and centralize rate constants"
+      },
+      {
+        "sha": "9d4f8fe7dbbc7cb19ee3753e34ae231f64c1045a",
+        "branch": "feat/ppms-ramp-rate-limits",
+        "timestamp": "2026-12-03T00:07:58+08:00",
+        "message": "test(ppms): update scan segment rate bound to 20 K/min in nested tests"
       }
     ],
     "pr": {
