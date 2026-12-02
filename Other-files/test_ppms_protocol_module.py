@@ -18,6 +18,7 @@ if str(_REPO_ROOT) not in sys.path:
 
 from transport.ppms import (
     PPMS_FIELD_LIMIT_OE,
+    PPMS_FIELD_PERSIST_ZERO_RATE_OE_S,
     PPMS_FIELD_RATE_DEFAULT_OE_S,
     PPMS_FIELD_RATE_LIMIT_OE_S,
     PPMS_FIELD_SHUTDOWN_FALLBACK_RATE_OE_S,
@@ -42,6 +43,7 @@ class TestPPMSProtocolModule(unittest.TestCase):
         """Verify __all__ exports of transport.ppms and protocol module."""
         for symbol in (
             "PPMS_FIELD_LIMIT_OE",
+            "PPMS_FIELD_PERSIST_ZERO_RATE_OE_S",
             "PPMS_FIELD_RATE_DEFAULT_OE_S",
             "PPMS_FIELD_RATE_LIMIT_OE_S",
             "PPMS_FIELD_SHUTDOWN_FALLBACK_RATE_OE_S",
@@ -197,12 +199,14 @@ class TestPPMSProtocolModule(unittest.TestCase):
         self.assertEqual(protocol.PPMS_TEMPERATURE_MAX_RATE_K_MIN, 20.0)
         self.assertEqual(protocol.PPMS_TEMPERATURE_LOW_MAX_RATE_K_MIN, PPMS_TEMPERATURE_LOW_MAX_RATE_K_MIN)
         self.assertEqual(protocol.PPMS_FIELD_LIMIT_OE, PPMS_FIELD_LIMIT_OE)
+        self.assertEqual(protocol.PPMS_FIELD_PERSIST_ZERO_RATE_OE_S, 100.0)
         self.assertEqual(protocol.PPMS_FIELD_RATE_DEFAULT_OE_S, 100.0)
         self.assertEqual(protocol.PPMS_FIELD_RATE_LIMIT_OE_S, PPMS_FIELD_RATE_LIMIT_OE_S)
         self.assertEqual(protocol.PPMS_FIELD_STOP_ZERO_RATE_OE_S, 100.0)
         self.assertEqual(protocol.PPMS_FIELD_SHUTDOWN_FALLBACK_RATE_OE_S, 100.0)
         self.assertEqual(PPMS_TEMPERATURE_DEFAULT_RATE_K_MIN, 10.0)
         self.assertEqual(PPMS_TEMPERATURE_MAX_RATE_K_MIN, 20.0)
+        self.assertEqual(PPMS_FIELD_PERSIST_ZERO_RATE_OE_S, 100.0)
         self.assertEqual(PPMS_FIELD_RATE_DEFAULT_OE_S, 100.0)
         self.assertEqual(PPMS_FIELD_STOP_ZERO_RATE_OE_S, 100.0)
         self.assertEqual(PPMS_FIELD_SHUTDOWN_FALLBACK_RATE_OE_S, 100.0)

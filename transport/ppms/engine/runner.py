@@ -53,6 +53,7 @@ from transport.ppms.engine.planning import (
     validate_ppms_transport_scan_settings,
 )
 from transport.ppms.protocol import (
+    PPMS_FIELD_PERSIST_ZERO_RATE_OE_S,
     PPMS_FIELD_RATE_DEFAULT_OE_S,
     PPMS_FIELD_STOP_ZERO_RATE_OE_S,
     PPMS_TEMPERATURE_LOW_BOUNDARY_K,
@@ -1266,7 +1267,11 @@ class PPMSScanRunner:
     ) -> bool:
         if self.state.scan_field_zero_accepted:
             return True
-        zero_rate = 100.0 if self.state.scan_stop_event.is_set() else rate_oe_s
+        zero_rate = (
+            PPMS_FIELD_STOP_ZERO_RATE_OE_S
+            if self.state.scan_stop_event.is_set()
+            else rate_oe_s
+        )
         if sink is not None and not self.state.closed:
             self.post_ui(
                 lambda: sink.on_persistent_follow_up_ended("The scan clean-up")
@@ -1753,8 +1758,10 @@ class PPMSScanRunner:
                             target, seg_rate, settings["temperature_approach"]
                         )
                     except ValueError as error:
-                        if seg_rate <= 1.0 or "must not exceed 1 K/min" not in str(
-                            error
+                        if (
+                            seg_rate <= PPMS_TEMPERATURE_LOW_MAX_RATE_K_MIN
+                            or f"must not exceed {PPMS_TEMPERATURE_LOW_MAX_RATE_K_MIN:g} K/min"
+                            not in str(error)
                         ):
                             raise
                         if stop.is_set() or self.state.closed:
@@ -1763,7 +1770,7 @@ class PPMSScanRunner:
                         restore_high_rate = target > PPMS_TEMPERATURE_LOW_BOUNDARY_K
                         self._log(
                             sink,
-                            f"9 K boundary rate limit: switched to 1 K/min automatically, continuing to {target:g} K",
+                            f"{PPMS_TEMPERATURE_LOW_BOUNDARY_K:g} K boundary rate limit: switched to {PPMS_TEMPERATURE_LOW_MAX_RATE_K_MIN:g} K/min automatically, continuing to {target:g} K",
                         )
                         remote.set_temperature(
                             target, seg_rate, settings["temperature_approach"]
@@ -2130,7 +2137,7 @@ class PPMSScanRunner:
                 for mode in (1, 0):
                     if self.state.scan_stop_event.is_set() or self.state.closed:
                         raise PPMSScanCancelled("Zero/Persistent wrap-up cancelled")
-                    remote.set_field(0.0, PPMS_FIELD_STOP_ZERO_RATE_OE_S, 0, mode)
+                    remote.set_field(0.0, PPMS_FIELD_PERSIST_ZERO_RATE_OE_S, 0, mode)
                     deadline = time.monotonic() + 1800
                     while True:
                         if self.state.scan_stop_event.is_set() or self.state.closed:

@@ -3,6 +3,7 @@
 from transport.ppms.controllers.multivu import PPMSMultiVuReadbackController
 from transport.ppms.protocol import (
     PPMS_FIELD_LIMIT_OE,
+    PPMS_FIELD_PERSIST_ZERO_RATE_OE_S,
     PPMS_FIELD_RATE_DEFAULT_OE_S,
     PPMS_FIELD_RATE_LIMIT_OE_S,
     PPMS_FIELD_SHUTDOWN_FALLBACK_RATE_OE_S,
@@ -21,6 +22,7 @@ from transport.ppms.protocol import (
 __all__ = [
     "PPMSMultiVuReadbackController",
     "PPMS_FIELD_LIMIT_OE",
+    "PPMS_FIELD_PERSIST_ZERO_RATE_OE_S",
     "PPMS_FIELD_RATE_DEFAULT_OE_S",
     "PPMS_FIELD_RATE_LIMIT_OE_S",
     "PPMS_FIELD_SHUTDOWN_FALLBACK_RATE_OE_S",
