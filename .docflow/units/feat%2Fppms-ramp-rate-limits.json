@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-02T16:56:30.028Z",
+  "updatedAt": "2026-12-02T16:59:41.533Z",
   "task": {
     "id": "feat/ppms-ramp-rate-limits",
     "branch": "feat/ppms-ramp-rate-limits",
@@ -9,7 +9,7 @@
     "started": "2026-12-02T23:57:43+08:00",
     "status": "In progress",
     "current": "docs(ppms): document 20 K/min limit in Macro README and remove temporary brief",
-    "next": "等待人工验收 PR 17 的 20 K/min 温变速率上限与常量集中改动，确认后转为 Ready 并清理临时任务简报。",
+    "next": "PR #17 已完成 CI 与 Bot Review，等待用户确认并授权 merge。",
     "history": [
       {
         "at": "2026-12-03T00:03:53+08:00",
