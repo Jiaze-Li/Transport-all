@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-02T12:50:42.310Z",
+  "updatedAt": "2026-12-02T12:50:51.226Z",
   "task": {
     "id": "audit/ppms-upstream-review-20261201",
     "branch": "audit/ppms-upstream-review-20261201",
@@ -9,7 +9,7 @@
     "started": "2026-12-02T19:43:55+08:00",
     "status": "Completed",
     "current": "test(ppms): require the exact number of X/Y display command uses again",
-    "next": "决定是否合并 PR 16；发布修复版前在实验室完成五项硬件核对",
+    "next": "用合并后构建的 Windows 包在实验室仪器上做硬件检查，通过后再向上游提交。",
     "history": [
       {
         "at": "2026-12-02T20:06:40+08:00",
