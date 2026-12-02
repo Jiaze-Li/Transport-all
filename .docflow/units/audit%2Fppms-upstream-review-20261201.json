@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-02T12:23:05.765Z",
+  "updatedAt": "2026-12-02T12:27:25.551Z",
   "task": {
     "id": "audit/ppms-upstream-review-20261201",
     "branch": "audit/ppms-upstream-review-20261201",
@@ -9,7 +9,7 @@
     "started": "2026-12-02T19:43:55+08:00",
     "status": "In progress",
     "current": "chore(ppms): drop the import the close fix no longer uses",
-    "next": "验收 PPMS 审查修复，在实验室电脑上核对仪器关断和连接，然后决定是否进入评审",
+    "next": "决定是否让 PR 16 进入机器人评审；发布前在实验室完成五项硬件核对",
     "history": [
       {
         "at": "2026-12-02T20:06:40+08:00",
