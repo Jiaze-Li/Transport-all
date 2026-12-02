@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-02T11:44:40.475Z",
+  "updatedAt": "2026-12-02T12:07:01.186Z",
   "task": {
     "id": "audit/ppms-upstream-review-20261201",
     "branch": "audit/ppms-upstream-review-20261201",
@@ -8,15 +8,46 @@
     "task": "Development branch: audit/ppms-upstream-review-20261201",
     "started": "2026-12-02T19:43:55+08:00",
     "status": "In progress",
-    "current": "docs(ppms): preserve upstream refactor review for triage",
+    "current": "docs(ppms): drop the trailing blank line in the preserved review",
     "next": "",
-    "history": [],
+    "history": [
+      {
+        "at": "2026-12-02T20:06:40+08:00",
+        "text": "docs(ppms): preserve upstream refactor review for triage"
+      },
+      {
+        "at": "2026-12-02T20:06:40+08:00",
+        "text": "fix(ppms): repair the scan faults and restore instrument behaviour found by the upstream review"
+      },
+      {
+        "at": "2026-12-02T20:06:46+08:00",
+        "text": "test(ppms): add regressions for the review findings and tighten loosened checks"
+      }
+    ],
     "commits": [
       {
         "sha": "bc48a4fec8153e5e6dbb72c6437ade97cfd63092",
         "branch": "audit/ppms-upstream-review-20261201",
         "timestamp": "2026-12-02T19:43:55+08:00",
         "message": "docs(ppms): preserve upstream refactor review for triage"
+      },
+      {
+        "sha": "05569a7a1a29cfea34a50268530d92e8fd77af66",
+        "branch": "audit/ppms-upstream-review-20261201",
+        "timestamp": "2026-12-02T20:06:40+08:00",
+        "message": "fix(ppms): repair the scan faults and restore instrument behaviour found by the upstream review"
+      },
+      {
+        "sha": "2a13cc1d2d183686542b227aa462f89762e867c9",
+        "branch": "audit/ppms-upstream-review-20261201",
+        "timestamp": "2026-12-02T20:06:40+08:00",
+        "message": "test(ppms): add regressions for the review findings and tighten loosened checks"
+      },
+      {
+        "sha": "41c1181655a5976a822815fc9036e229689fa0a5",
+        "branch": "audit/ppms-upstream-review-20261201",
+        "timestamp": "2026-12-02T20:06:46+08:00",
+        "message": "docs(ppms): drop the trailing blank line in the preserved review"
       }
     ],
     "pr": {
