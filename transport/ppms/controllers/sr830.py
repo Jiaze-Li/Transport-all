@@ -1,10 +1,6 @@
-"""Stanford Research SR830 connection controller, constants and display helpers."""
+"""Stanford Research SR830 constants and display commands."""
 
 from __future__ import annotations
-
-from typing import Callable
-
-from transport.ppms.controllers.visa import SafeVisaIdentityController
 
 LOCKIN_DOWNRANGE_FRACTION = 0.01
 LOCKIN_DOWNRANGE_READINGS = 3
@@ -37,37 +33,6 @@ SR830_TIME_CONSTANTS_S = (
 
 SR830_DISPLAY_XY_COMMANDS = ("DDEF 1,0,0", "DDEF 2,0,0")
 
-
-def show_sr830_x_and_y(instrument, logger=None, label: str = "SR830") -> bool:
-    """Configure SR830 front-panel displays to show X and Y."""
-    try:
-        for command in SR830_DISPLAY_XY_COMMANDS:
-            instrument.write(command)
-        return True
-    except Exception as error:
-        if logger is not None:
-            logger(f"{label}: the display was not set to X and Y: {error}")
-        return False
-
-
-class SR830Controller(SafeVisaIdentityController):
-    """PPMS SR830 connection: identity check, lease and the X/Y front-panel display.
-
-    The PPMS set-up, range rule and readings live in the panel's initialization
-    and the scan runner; this class owns only the VISA connection.
-    """
-
-    def __init__(self, logger: Callable[[str], None]) -> None:
-        super().__init__(logger, "Stanford SR830", "SR830", owner_scope="PPMS")
-
-    def connect(self, resource_name: str) -> str:
-        identity = super().connect(resource_name)
-        with self.lock:
-            if self.instrument is not None:
-                show_sr830_x_and_y(self.instrument, self.logger, self.label)
-        return identity
-
-
 __all__ = [
     "LOCKIN_DOWNRANGE_FRACTION",
     "LOCKIN_DOWNRANGE_READINGS",
@@ -75,9 +40,7 @@ __all__ = [
     "NONLOCAL_LOCKIN_FILTER_ORDER",
     "NONLOCAL_LOCKIN_TIME_CONSTANT_S",
     "NONLOCAL_SR830_FULL_SCALE_V",
-    "SR830Controller",
     "SR830_DISPLAY_XY_COMMANDS",
     "SR830_TIME_CONSTANTS_S",
     "STFMR_LOCKIN_SR830_TIME_CONSTANTS",
-    "show_sr830_x_and_y",
 ]

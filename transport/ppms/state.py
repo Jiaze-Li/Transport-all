@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor, wait as wait_futures
 from typing import Callable
 
 from transport.core.scan_lifecycle import ScanCloseHandoff
 from transport.ppms.controllers.environment import PPMSRemoteReadbackController
-from transport.ppms.controllers.sr830 import SR830Controller
 from transport.ppms.controllers.visa import SafeVisaIdentityController
 from transport.ppms.controllers.zurich import ZurichMFLIController
 from transport.ppms.engine.planning import (
@@ -29,6 +29,7 @@ PPMS_DEFAULT_RESOURCES = {
 
 # How long safe_close waits between pending-shutdown warnings.
 PPMS_CLOSE_DRAIN_TIMEOUT_S = 30.0
+PPMS_CLOSE_GIVE_UP_S = 120.0
 
 
 class PPMSAppState:
@@ -72,17 +73,23 @@ class PPMSAppState:
                 logger,
                 "Keithley 6221",
                 "6221",
-                safe_off_commands=("SOUR:WAVE:ABOR", "OUTP OFF"),
+                safe_off_commands=("SOUR:WAVE:ABOR", "CURR 0", "OUTP OFF"),
                 owner_scope="PPMS",
             ),
-            "830_a": SR830Controller(logger),
-            "830_b": SR830Controller(logger),
-            "830_c": SR830Controller(logger),
+            "830_a": SafeVisaIdentityController(
+                logger, "Stanford SR830", "SR830", owner_scope="PPMS"
+            ),
+            "830_b": SafeVisaIdentityController(
+                logger, "Stanford SR830", "SR830", owner_scope="PPMS"
+            ),
+            "830_c": SafeVisaIdentityController(
+                logger, "Stanford SR830", "SR830", owner_scope="PPMS"
+            ),
             "2400": SafeVisaIdentityController(
                 logger,
                 "Keithley 2400",
                 "2400",
-                safe_off_commands=(":OUTP OFF",),
+                safe_off_commands=("OUTP OFF",),
                 owner_scope="PPMS",
             ),
         }
@@ -184,6 +191,22 @@ class PPMSAppState:
                     lambda f: self._forget_future(self._ppms_futures, f)
                 )
             return future
+
+    def record_note(self, message: str) -> None:
+        recorder = self.run_recorder
+        if recorder is not None:
+            try:
+                recorder.event("note", text=str(message))
+            except Exception:
+                pass
+
+    def zurich_needs_md_text(self, harmonic: str) -> str | None:
+        """Why this Zurich cannot measure `harmonic`, or None when it can."""
+        controller = self.zurich_controller
+        if "+" not in str(harmonic) or self.zurich_has_md or not controller.mfli_connected:
+            return None
+        device = str(controller.mfli_device or "This Zurich").upper()
+        return f"{device} has no MF-MD option: it reads one harmonic at a time. Choose Zurich harmonic 1, 2 or 3 (1+2 and 1+2+3 need MF-MD, as on DEV4414)"
 
     def wait_closed(self, timeout: float | None = None) -> bool:
         """Wait until hardware shutdown and lease release have completed."""
@@ -312,10 +335,26 @@ class PPMSAppState:
             try:
                 remaining = list(pending)
                 outputs_forced_off = False
+                scan_involved = scan_active or scan_was_running
+                if remaining and not scan_involved:
+                    # No scan owns the sources: do not keep their outputs on
+                    # while an unrelated task finishes.
+                    emergency_outputs_off()
+                started = time.monotonic()
                 while remaining:
-                    _done, not_done = wait_futures(
-                        remaining, timeout=PPMS_CLOSE_DRAIN_TIMEOUT_S
-                    )
+                    timeout = PPMS_CLOSE_DRAIN_TIMEOUT_S
+                    if not scan_involved and not self._close_done.is_set():
+                        left = PPMS_CLOSE_GIVE_UP_S - (time.monotonic() - started)
+                        if left <= 0:
+                            report_warning(
+                                "PPMS safe-close warning: a hardware task has not "
+                                "returned; closing the window. Check every instrument "
+                                "output and power supply"
+                            )
+                            self._close_done.set()
+                        else:
+                            timeout = min(timeout, left)
+                    _done, not_done = wait_futures(remaining, timeout=timeout)
                     remaining = list(not_done)
                     if remaining:
                         report_warning(

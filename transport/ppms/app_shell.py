@@ -484,6 +484,10 @@ class AppShell:
 
     def thread_log(self, message: str) -> None:
         self.post_ui(lambda text=message: self.append_log(text))
+        # Every program-log line during a run is also a note in that run's log.
+        state = getattr(self, "state", None)
+        if state is not None:
+            state.record_note(message)
 
     def drain_ui_queue(self) -> None:
         deadline = time.perf_counter() + UI_QUEUE_TIME_BUDGET_S
