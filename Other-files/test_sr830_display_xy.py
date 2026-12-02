@@ -75,7 +75,8 @@ class DisplayTests(unittest.TestCase):
         source = "\n".join(inspect.getsource(m) for m in (app, sr830_ctrl, zurich_ctrl, runner_mod, panel_mod))
         code = [line.split("#")[0] for line in source.splitlines()]
         self.assertEqual([line.strip() for line in code if "DDEF 1,1" in line or "DDEF 2,1" in line], [])
-        self.assertGreaterEqual(sum("SR830_DISPLAY_XY_COMMANDS" in line for line in code), 3)
+        # sr830: the definition and __all__; panel: the import and the set-up loop.
+        self.assertEqual(sum("SR830_DISPLAY_XY_COMMANDS" in line for line in code), 4)
 
     def test_ppms_sr830_connect_only_asks_the_identity(self):
         """Connect writes nothing; the panel's checked set-up follows at once."""
