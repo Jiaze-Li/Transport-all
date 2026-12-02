@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-02T16:10:56.644Z",
+  "updatedAt": "2026-12-02T16:13:48.456Z",
   "task": {
     "id": "feat/ppms-ramp-rate-limits",
     "branch": "feat/ppms-ramp-rate-limits",
@@ -8,7 +8,7 @@
     "task": "Development branch: feat/ppms-ramp-rate-limits",
     "started": "2026-12-02T23:57:43+08:00",
     "status": "In progress",
-    "current": "test(ppms): update scan segment rate bound to 20 K/min in nested tests",
+    "current": "fix(ppms): wire Stop zeroing and 9 K retry to shared rate constants",
     "next": "等待人工验收 PR 17 的 20 K/min 温变速率上限与常量集中改动，确认后转为 Ready 并清理临时任务简报。",
     "history": [
       {
@@ -18,6 +18,10 @@
       {
         "at": "2026-12-03T00:07:58+08:00",
         "text": "feat(ppms): raise temperature ramp limit to 20 K/min and centralize rate constants"
+      },
+      {
+        "at": "2026-12-03T00:13:34+08:00",
+        "text": "test(ppms): update scan segment rate bound to 20 K/min in nested tests"
       }
     ],
     "commits": [
@@ -38,6 +42,12 @@
         "branch": "feat/ppms-ramp-rate-limits",
         "timestamp": "2026-12-03T00:07:58+08:00",
         "message": "test(ppms): update scan segment rate bound to 20 K/min in nested tests"
+      },
+      {
+        "sha": "3cdb149a9ace2186b8db57697f8d93cb21d5097f",
+        "branch": "feat/ppms-ramp-rate-limits",
+        "timestamp": "2026-12-03T00:13:34+08:00",
+        "message": "fix(ppms): wire Stop zeroing and 9 K retry to shared rate constants"
       }
     ],
     "pr": {
