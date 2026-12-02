@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-02T07:45:14.577Z",
+  "updatedAt": "2026-12-02T07:45:20.406Z",
   "task": {
     "id": "pilot/ppms-correctness-check",
     "branch": "pilot/ppms-correctness-check",
@@ -19,7 +19,14 @@
         "message": "test(ppms): add focused correctness lint and auto-voltage plot regression"
       }
     ],
-    "pr": null,
+    "pr": {
+      "number": 15,
+      "state": "open",
+      "title": "test(ppms): focused correctness lint and auto-voltage regression",
+      "url": "https://github.com/Jiaze-Li/Transport-all/pull/15",
+      "merged": false,
+      "updatedAt": "2026-12-02T07:45:06Z"
+    },
     "completed": null,
     "outcome": null
   }
