@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-02T11:44:14.396Z",
+  "updatedAt": "2026-12-02T11:44:40.475Z",
   "task": {
     "id": "audit/ppms-upstream-review-20261201",
     "branch": "audit/ppms-upstream-review-20261201",
@@ -19,7 +19,14 @@
         "message": "docs(ppms): preserve upstream refactor review for triage"
       }
     ],
-    "pr": null,
+    "pr": {
+      "number": 16,
+      "state": "open",
+      "title": "audit(ppms): triage upstream refactor review (PRs #7 and #8)",
+      "url": "https://github.com/Jiaze-Li/Transport-all/pull/16",
+      "merged": false,
+      "updatedAt": "2026-12-02T11:44:25Z"
+    },
     "completed": null,
     "outcome": null
   }
