@@ -116,4 +116,3 @@ Compared by AST and by reading both sides; these match `6806f07`:
 - The program has not been run on the PPMS since the refactor, and the exe in release `ppms-v1.0` is this build.
 - `tools/extract_app.py` and `tools/ppms_host.py` are deleted, so a change to the PPMS page of `Transport_all.py` on `main` can no longer be regenerated into this branch. To be confirmed between Jiaze and Heng.
 - Both pull requests were merged without a description or a review, and a merge into `Transport-PPMS` publishes the exe.
-
