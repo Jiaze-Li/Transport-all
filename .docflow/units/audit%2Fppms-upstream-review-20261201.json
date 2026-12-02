@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-02T12:45:18.249Z",
+  "updatedAt": "2026-12-02T12:50:42.310Z",
   "task": {
     "id": "audit/ppms-upstream-review-20261201",
     "branch": "audit/ppms-upstream-review-20261201",
     "title": "audit/ppms-upstream-review-20261201",
     "task": "Development branch: audit/ppms-upstream-review-20261201",
     "started": "2026-12-02T19:43:55+08:00",
-    "status": "In progress",
+    "status": "Completed",
     "current": "test(ppms): require the exact number of X/Y display command uses again",
     "next": "决定是否合并 PR 16；发布修复版前在实验室完成五项硬件核对",
     "history": [
@@ -112,13 +112,15 @@
     ],
     "pr": {
       "number": 16,
-      "state": "open",
+      "state": "closed",
       "title": "fix(ppms): fix the upstream refactor review findings (PRs #7 and #8)",
       "url": "https://github.com/Jiaze-Li/Transport-all/pull/16",
-      "merged": false,
-      "updatedAt": "2026-12-02T12:33:02Z"
+      "merged": true,
+      "mergedAt": "2026-12-02T12:50:29Z",
+      "closedAt": "2026-12-02T12:50:29Z",
+      "updatedAt": "2026-12-02T12:50:29Z"
     },
-    "completed": null,
-    "outcome": null
+    "completed": "2026-12-02T12:50:29Z",
+    "outcome": "Merged"
   }
 }
