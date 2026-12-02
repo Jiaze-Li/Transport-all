@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-02T16:13:48.456Z",
+  "updatedAt": "2026-12-02T16:16:29.402Z",
   "task": {
     "id": "feat/ppms-ramp-rate-limits",
     "branch": "feat/ppms-ramp-rate-limits",
@@ -8,7 +8,7 @@
     "task": "Development branch: feat/ppms-ramp-rate-limits",
     "started": "2026-12-02T23:57:43+08:00",
     "status": "In progress",
-    "current": "fix(ppms): wire Stop zeroing and 9 K retry to shared rate constants",
+    "current": "test(ppms): call real _zero_field_after_interrupted_scan in constant test",
     "next": "等待人工验收 PR 17 的 20 K/min 温变速率上限与常量集中改动，确认后转为 Ready 并清理临时任务简报。",
     "history": [
       {
@@ -22,6 +22,10 @@
       {
         "at": "2026-12-03T00:13:34+08:00",
         "text": "test(ppms): update scan segment rate bound to 20 K/min in nested tests"
+      },
+      {
+        "at": "2026-12-03T00:16:14+08:00",
+        "text": "fix(ppms): wire Stop zeroing and 9 K retry to shared rate constants"
       }
     ],
     "commits": [
@@ -48,6 +52,12 @@
         "branch": "feat/ppms-ramp-rate-limits",
         "timestamp": "2026-12-03T00:13:34+08:00",
         "message": "fix(ppms): wire Stop zeroing and 9 K retry to shared rate constants"
+      },
+      {
+        "sha": "9c7476a13745b2aead82ccec075ca83d8ee0f29f",
+        "branch": "feat/ppms-ramp-rate-limits",
+        "timestamp": "2026-12-03T00:16:14+08:00",
+        "message": "test(ppms): call real _zero_field_after_interrupted_scan in constant test"
       }
     ],
     "pr": {
