@@ -7,7 +7,7 @@ Supported commands:
 
 - `REM note` or `# note`: comment.
 - `TEMP 300`: set temperature; without a rate, the run picks it from the live temperature: 10 K/min only when both the live temperature and the target are above 9 K, otherwise 1 K/min (the log names the rate; the status line shows `auto`).
-- `TMP TEMP 300 10 0`: temperature K, rate K/min, approach (0/1). The existing temperature safety validation applies; a start below 10 K may require a lower rate.
+- `TMP TEMP 300 10 0`: temperature K, rate K/min, approach (0/1). The existing temperature safety validation applies (software-request limit up to 20 K/min wholly above 9 K; <= 1 K/min when entering or leaving 5–9 K); confirm hardware capability before lab use above 10 K/min.
 - `FIELD 0 100 0 0` / `FLD FIELD 0 100 0 0`: field Oe, rate Oe/s, approach (0/1/2), mode (0 Persistent, 1 Driven). With two parameters the defaults are approach=0, mode=1.
 - `WAIT 10`: delay 10 seconds.
 - `WAI WAITFOR 10 1 1 0 0 0`: wait for the previously set temperature and field to stabilise, then hold for 10 s; the temperature/field flags can be set to 0 to skip. With field mode=0, Persistent must also be confirmed. The stability wait times out after 4 hours.
