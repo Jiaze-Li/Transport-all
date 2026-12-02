@@ -53,8 +53,12 @@ class NestedTests(unittest.TestCase):
             (20, 10, [(10., .5)]),
         ):
             self.assertEqual(ppms_scan_temperature_segments(current, target, .5), expected)
+        self.assertEqual(
+            ppms_scan_temperature_segments(20, 5, 20),
+            [(9.1, 20.), (5., 1.)],
+        )
         with self.assertRaises(ValueError):
-            ppms_scan_temperature_segments(20, 5, 11)
+            ppms_scan_temperature_segments(20, 5, 21)
 
     def test_nested_scan_sends_boundary_before_low_temperature(self):
         obj, motor, settings, events = self.harness()
