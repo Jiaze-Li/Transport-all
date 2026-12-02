@@ -11,7 +11,8 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-PROGRAMS = ("transport/ppms/app.py", "Transport_PPMS.py")
+PROGRAMS = ("Transport_PPMS.py", *sorted(
+    path.relative_to(ROOT).as_posix() for path in (ROOT / "transport").rglob("*.py")))
 
 
 def undefined_constants(source):

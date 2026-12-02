@@ -211,6 +211,9 @@ class MacroTempKeepsItsRate(unittest.TestCase):
         panel.root = panel.shell.root
         panel.ppms_macro_status = Mock()
         panel.ppms_macro_editor = Mock()
+        panel.ppms_macro_edit_buttons = []
+        panel.ppms_macro_window = None
+        panel._update_ppms_control_ui = Mock()
         panel.thread_log = panel.shell.thread_log
         panel.ppms_temperature_rate_var = Var(box_rate)
         panel.ppms_temperature_target_var = TracedVar('300', panel._ppms_adjust_low_temperature_rate)
@@ -286,6 +289,9 @@ class MacroTempKeepsItsRate(unittest.TestCase):
         panel.shell = types.SimpleNamespace(closing=False, root=None, post_ui=lambda cb: cb(), thread_log=Mock())
         panel.ppms_macro_status = Mock()
         panel.ppms_macro_editor = Mock()
+        panel.ppms_macro_edit_buttons = []
+        panel.ppms_macro_window = None
+        panel._update_ppms_control_ui = Mock()
         panel.thread_log = panel.shell.thread_log
         panel._set_ppms_environment_ui = Mock()
         panel.state.ppms_executor = Mock()        # the wait itself is not run here

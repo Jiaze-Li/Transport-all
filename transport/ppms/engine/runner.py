@@ -145,6 +145,7 @@ class ScanEventSink(Protocol):
         remaining_s: float,
         sample: dict[str, object],
     ) -> None: ...
+    def on_motor_readback(self, data: dict[str, object]) -> None: ...
     def on_zero_persist_button_reset(self) -> None: ...
     def capture_plot_snapshots(self, recorder, points: int) -> None: ...
     def on_scan_finished(
@@ -183,7 +184,7 @@ def format_sr830_full_scale(index) -> str:
 
 
 def format_scan_duration(seconds: float) -> str:
-    total = max(0, int(round(seconds)))
+    total = max(0, int(math.ceil(float(seconds))))
     hours, remainder = divmod(total, 3600)
     minutes, secs = divmod(remainder, 60)
     if hours:
@@ -628,6 +629,9 @@ class PPMSScanRunner:
             with zurich.lock:
                 harmonic_mode = str(req.zurich_harmonic)
                 dual = harmonic_mode in ("1+2", "1+2+3")
+                problem = self.state.zurich_needs_md_text(harmonic_mode)
+                if problem:
+                    raise RuntimeError(problem)
                 zurich.configure_mfli(
                     "AC",
                     1 if dual else int(harmonic_mode),
@@ -1924,11 +1928,7 @@ class PPMSScanRunner:
                         motor = PPMSMotorDebug(remote.active)
                         if sink is not None:
                             motor.on_read = lambda d: self.post_ui(
-                                lambda data=dict(d): sink.on_environment_readback(
-                                    {
-                                        "motor_display": f"{data['angle_deg']:.4f}° / {data['status']}"
-                                    }
-                                )
+                                lambda data=dict(d): sink.on_motor_readback(data)
                             )
                         initial_motor = motor.read()
                         if initial_motor["status"] not in (
@@ -2210,6 +2210,8 @@ class PPMSScanRunner:
                         stop_reason = "the program closing"
                     else:
                         stop_reason = stop_reason or "the program closing"
+                    if field_mode and field_note:
+                        extras.append(field_note)
                 elif stopped:
                     outcome, prefix = "stopped", "Stopped; "
                     if field_mode:

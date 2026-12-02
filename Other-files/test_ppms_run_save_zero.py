@@ -68,7 +68,7 @@ class Page:
         self.dialogs, self.later = [], []
         panel.root = types.SimpleNamespace(after=lambda _ms, show: (self.later.append(show), show()))
         panel.shell.root = panel.root
-        panel.shell.post_ui = lambda callback: panel.root.after(0, callback)
+        panel.shell.post_ui = lambda callback: callback()
         panel.runner.post_ui = panel.shell.post_ui
         self.panel, self.folder = panel, tempfile.TemporaryDirectory()
         test.addCleanup(self.folder.cleanup)
@@ -109,7 +109,7 @@ class Page:
         return [entry for entry in self.rig.log if entry[0] in ("6221", "6221?")]
 
 
-ZERO = [("6221", "SOUR:WAVE:ABOR"), ("6221", "OUTP OFF"), ("6221?", "OUTP?")]
+ZERO = [("6221", "SOUR:WAVE:ABOR"), ("6221", "OUTP OFF"), ("6221?", "OUTP?")]  # the fake rack's safe-off
 
 
 class RunFolderAndZeroTests(unittest.TestCase):
@@ -223,7 +223,7 @@ class RunFolderAndZeroTests(unittest.TestCase):
         title, text = page.dialogs[0]
         self.assertEqual(title, "PPMS Current scan")
         self.assertTrue(text.endswith("\n\nAt the end: 6221 zeroed"), text)
-        self.assertGreaterEqual(len(page.later), 1, "opened from the Tk event loop")
+        self.assertEqual(len(page.later), 1, "opened from the Tk event loop")
         events = page.events()
         self.assertEqual([e["event"] for e in events if e["event"] != "note"][-3:], ["outputs_zeroed", "plot_snapshots", "run_finished"])
         self.assertEqual(events[-1]["outcome"], "error")
@@ -608,10 +608,12 @@ class SetIZurichTests(unittest.TestCase):
         commands = []
         panel._run_ppms_command = lambda label, operation, **options: commands.append(operation)
         panel._ppms_set_current_direct()
-        configure = mock.Mock()
-        with mock.patch.object(panel.runner, "configure_transport_scan", configure):
+        panel.runner._stop_transport_source = mock.Mock()
+        panel._ppms_direct_transport_settings.return_value["active_lockins"] = ()
+        # The real configure step: its Zurich part runs first, then it stops at
+        # the unconnected 6221.
+        with self.assertRaisesRegex(RuntimeError, "Please connect first"):
             commands[0]()
-        configure.assert_called_once()
         panel.state.zurich_controller.configure_mfli.assert_not_called()
 
 
@@ -659,6 +661,7 @@ class MacroScanTests(unittest.TestCase):
         )
         panel.root = panel.shell.root
         panel.thread_log = panel.shell.thread_log
+        panel._update_ppms_control_ui = mock.Mock()
         panel.ppms_macro_status, panel.ppms_macro_editor = mock.Mock(), mock.Mock()
         panel.ppms_macro_edit_buttons = []
         panel.ppms_macro_window = None

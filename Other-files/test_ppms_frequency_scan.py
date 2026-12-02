@@ -277,11 +277,11 @@ class Rig:
         page.state = PPMSAppState()
         page.shell = types.SimpleNamespace(
             closing=False,
-            root=None,
+            root=types.SimpleNamespace(after=lambda _ms, show: show()),
             post_ui=lambda callback: callback(),
             thread_log=lambda text: self.log.append(("log", text)),
         )
-        page.root = None
+        page.root = page.shell.root
         page.thread_log = page.shell.thread_log
         page.state.scan_stop_event = self.stop = ClockEvent(self.clock, self.log)
         page.state.scan_preserve_on_stop = preserve_on_stop
@@ -540,7 +540,7 @@ def launcher(test, mode, main_row, outer=("7", "97"), harmonics=("1", "2", "3"),
     page = PPMSPanelView.__new__(PPMSPanelView)
     page.state = PPMSAppState()
     page.shell = types.SimpleNamespace(closing=False, root=None, post_ui=lambda cb: cb(), thread_log=mock.Mock())
-    page.root = None
+    page.root = types.SimpleNamespace(after=lambda _ms, show: show())
     page.thread_log = page.shell.thread_log
     page.runner = PPMSScanRunner(page.state, post_ui=page.shell.post_ui)
     page._require_ppms_control_ready = mock.Mock()

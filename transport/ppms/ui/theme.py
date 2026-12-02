@@ -796,7 +796,7 @@ def draw_nonlocal_series(
             key: [(x, y / voltage_scale) for x, y in rows]
             for key, rows in finite_series.items()
         }
-        all_rows = [row for row in finite_series.values() for row in rows]
+        all_rows = [row for rows in finite_series.values() for row in rows]
         y_label = f"{y_label} ({voltage_unit})"
     canvas.create_text(16, top + plot_height / 2, text=y_label, angle=90)
     if not all_rows:

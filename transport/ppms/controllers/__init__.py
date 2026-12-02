@@ -6,7 +6,6 @@ from transport.ppms.controllers.qdinstrument import (
     PPMSQDInstrumentReadbackController,
     QDCommandUncertain,
 )
-from transport.ppms.controllers.sr830 import SR830Controller
 from transport.ppms.controllers.visa import (
     SafeVisaIdentityController,
     acquire_instrument_lease,
@@ -30,7 +29,6 @@ __all__ = [
     "PPMSQDInstrumentReadbackController",
     "PPMSRemoteReadbackController",
     "QDCommandUncertain",
-    "SR830Controller",
     "SafeVisaIdentityController",
     "ZurichMFLIController",
     "acquire_instrument_lease",

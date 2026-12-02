@@ -38,7 +38,9 @@ PAGES = ("PPMS", "Log")
 
 
 def build(module, screen_w, screen_h, window_w):
-    original = module.calculate_window_layout
+    import transport.ppms.app_shell as shell_module
+
+    original = shell_module.calculate_window_layout
 
     class FakeScreen:
         def __init__(self, _root):
@@ -50,14 +52,16 @@ def build(module, screen_w, screen_h, window_w):
         def winfo_screenheight(self):
             return screen_h
 
-    module.calculate_window_layout = lambda root: original(FakeScreen(root))
+    shell_module.calculate_window_layout = lambda root: original(FakeScreen(root))
     try:
         root = tk.Tk()
         root.tk.call("tk", "scaling", 1.333)  # 96 DPI, as on the lab PC
         root.maxsize(4000, 3000)
         app = module.AppShell(root)
     finally:
-        module.calculate_window_layout = original
+        shell_module.calculate_window_layout = original
+    if tuple(app.window_layout["screen"]) != (screen_w, screen_h):
+        raise RuntimeError(f"the emulated {screen_w}x{screen_h} screen did not reach the window layout")
     width = window_w or app.window_layout["control"][0]
     root.geometry(f"{width}x1300+0+0")
     root.update()

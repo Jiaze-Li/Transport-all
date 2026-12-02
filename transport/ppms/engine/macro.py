@@ -129,7 +129,7 @@ class MacroRunner:
                 return
 
             def poll_scan() -> None:
-                if self.is_closed() or self.macro_stop_event.is_set():
+                if self.is_closed():
                     self._finish("Macro stopped; settings already sent are kept.")
                     return
                 if self._is_scan_running_cb and self._is_scan_running_cb():

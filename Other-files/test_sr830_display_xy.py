@@ -3,7 +3,7 @@
 font panel instead of R and theta").  The program had set R and theta
 ("DDEF 1,1,0" / "DDEF 2,1,0").
 
-Here: the commands, and the PPMS SR830 controller's Connect.  The checked
+Here: the commands, and the PPMS SR830 slots' Connect.  The checked
 set-up that follows at once (display commands included) is in
 test_ppms_sr830_tc.
 """
@@ -11,8 +11,9 @@ import inspect
 import unittest
 from unittest import mock
 
-from transport.ppms.controllers.sr830 import SR830Controller, SR830_DISPLAY_XY_COMMANDS
+from transport.ppms.controllers.sr830 import SR830_DISPLAY_XY_COMMANDS
 from transport.ppms.controllers.visa import SafeVisaIdentityController
+from transport.ppms.state import PPMSAppState
 
 SR830 = "Stanford_Research_Systems,SR830,s/n12345,ver1.07"
 SHOW_XY = [("write", "DDEF 1,0,0"), ("write", "DDEF 2,0,0")]
@@ -74,46 +75,28 @@ class DisplayTests(unittest.TestCase):
         source = "\n".join(inspect.getsource(m) for m in (app, sr830_ctrl, zurich_ctrl, runner_mod, panel_mod))
         code = [line.split("#")[0] for line in source.splitlines()]
         self.assertEqual([line.strip() for line in code if "DDEF 1,1" in line or "DDEF 2,1" in line], [])
-        self.assertGreaterEqual(sum("SR830_DISPLAY_XY_COMMANDS" in line for line in code), 3)
+        # sr830: the definition and __all__; panel: the import and the set-up loop.
+        self.assertEqual(sum("SR830_DISPLAY_XY_COMMANDS" in line for line in code), 4)
 
-    def test_ppms_sr830_connect_shows_x_and_y(self):
-        session = Session()
-        self.visa(session)
-        controller = SR830Controller(self.logged.append)
-        self.assertEqual(controller.connect("GPIB0::8::INSTR"), SR830)
-        # Nothing before the identity is known, then the display alone: the
-        # rest of the set-up (harmonic, range, time constant ...) follows at
-        # once in the PPMS panel's initialization.
-        self.assertEqual(session.log, [("query", "*IDN?"), *SHOW_XY])
-        self.assertTrue(controller.connected)
+    def test_ppms_sr830_connect_only_asks_the_identity(self):
+        """Connect writes nothing; the panel's checked set-up follows at once."""
+        for key in ("830_a", "830_b", "830_c"):
+            with self.subTest(key=key):
+                session = Session()
+                self.visa(session)
+                controller = PPMSAppState(self.logged.append).ppms_instrument_controllers[key]
+                self.assertIs(type(controller), SafeVisaIdentityController)
+                self.assertEqual(controller.connect("GPIB0::8::INSTR"), SR830)
+                self.assertEqual(session.log, [("query", "*IDN?")])
 
     def test_a_device_that_is_not_an_sr830_is_sent_nothing(self):
         session = Session("KEITHLEY INSTRUMENTS INC.,MODEL 2400")
         self.visa(session)
-        controller = SR830Controller(self.logged.append)
-        with self.assertRaisesRegex(RuntimeError, "is not Stanford SR830"):
+        controller = PPMSAppState(self.logged.append).ppms_instrument_controllers["830_a"]
+        with self.assertRaisesRegex(RuntimeError, "is not SR830-1"):
             controller.connect("GPIB0::8::INSTR")
         self.assertEqual(session.log, [("query", "*IDN?")])
         self.assertTrue(session.closed)
-
-    def test_a_display_write_that_fails_does_not_undo_the_connection(self):
-        session = Session(refuse="DDEF")
-        self.visa(session)
-        controller = SR830Controller(self.logged.append)
-        controller.label = "SR830-1"
-        self.assertEqual(controller.connect("GPIB0::8::INSTR"), SR830)
-        self.assertTrue(controller.connected)
-        self.assertFalse(session.closed)
-        self.assertEqual(self.logged[-1],
-                         "SR830-1: the display was not set to X and Y: VI_ERROR_TMO")
-
-    def test_a_generic_visa_controller_writes_nothing_itself(self):
-        """Only the SR830 controller adds the display commands to Connect."""
-        session = Session()
-        self.visa(session)
-        controller = SafeVisaIdentityController(self.logged.append, "SR830-1", "SR830")
-        controller.connect("GPIB0::8::INSTR")
-        self.assertEqual(session.log, [("query", "*IDN?")])
 
 
 if __name__ == "__main__":

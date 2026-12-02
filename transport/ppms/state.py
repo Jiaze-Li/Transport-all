@@ -8,7 +8,6 @@ from typing import Callable
 
 from transport.core.scan_lifecycle import ScanCloseHandoff
 from transport.ppms.controllers.environment import PPMSRemoteReadbackController
-from transport.ppms.controllers.sr830 import SR830Controller
 from transport.ppms.controllers.visa import SafeVisaIdentityController
 from transport.ppms.controllers.zurich import ZurichMFLIController
 from transport.ppms.engine.planning import (
@@ -29,6 +28,7 @@ PPMS_DEFAULT_RESOURCES = {
 
 # How long safe_close waits between pending-shutdown warnings.
 PPMS_CLOSE_DRAIN_TIMEOUT_S = 30.0
+PPMS_CLOSE_GIVE_UP_S = 120.0
 
 
 class PPMSAppState:
@@ -45,6 +45,7 @@ class PPMSAppState:
         self.logger = logger
         self._lifecycle_lock = threading.RLock()
         self._close_done = threading.Event()
+        self._window_may_close = threading.Event()
         self._ppms_futures: set = set()
         self._zurich_futures: set = set()
         self._protected_futures: set = set()
@@ -72,17 +73,23 @@ class PPMSAppState:
                 logger,
                 "Keithley 6221",
                 "6221",
-                safe_off_commands=("SOUR:WAVE:ABOR", "OUTP OFF"),
+                safe_off_commands=("SOUR:WAVE:ABOR", "CURR 0", "OUTP OFF"),
                 owner_scope="PPMS",
             ),
-            "830_a": SR830Controller(logger),
-            "830_b": SR830Controller(logger),
-            "830_c": SR830Controller(logger),
+            "830_a": SafeVisaIdentityController(
+                logger, "Stanford SR830", "SR830", owner_scope="PPMS"
+            ),
+            "830_b": SafeVisaIdentityController(
+                logger, "Stanford SR830", "SR830", owner_scope="PPMS"
+            ),
+            "830_c": SafeVisaIdentityController(
+                logger, "Stanford SR830", "SR830", owner_scope="PPMS"
+            ),
             "2400": SafeVisaIdentityController(
                 logger,
                 "Keithley 2400",
                 "2400",
-                safe_off_commands=(":OUTP OFF",),
+                safe_off_commands=("OUTP OFF",),
                 owner_scope="PPMS",
             ),
         }
@@ -185,9 +192,31 @@ class PPMSAppState:
                 )
             return future
 
+    def record_note(self, message: str) -> None:
+        recorder = self.run_recorder
+        if recorder is not None:
+            try:
+                recorder.event("note", text=str(message))
+            except Exception:
+                pass
+
+    def zurich_needs_md_text(self, harmonic: str) -> str | None:
+        """Why this Zurich cannot measure `harmonic`, or None when it can."""
+        controller = self.zurich_controller
+        if "+" not in str(harmonic) or self.zurich_has_md or not controller.mfli_connected:
+            return None
+        device = str(controller.mfli_device or "This Zurich").upper()
+        return f"{device} has no MF-MD option: it reads one harmonic at a time. Choose Zurich harmonic 1, 2 or 3 (1+2 and 1+2+3 need MF-MD, as on DEV4414)"
+
     def wait_closed(self, timeout: float | None = None) -> bool:
         """Wait until hardware shutdown and lease release have completed."""
         return self._close_done.wait(timeout=timeout)
+
+    def wait_window_may_close(self, timeout: float | None = None) -> bool:
+        """Wait until the window need not stay: shutdown has completed, or,
+        with no scan, it has not within PPMS_CLOSE_GIVE_UP_S.  Only
+        wait_closed says that the hardware shutdown has completed."""
+        return self._window_may_close.wait(timeout=timeout)
 
     def safe_close(
         self,
@@ -308,10 +337,31 @@ class PPMSAppState:
                     if lock is not None:
                         lock.release()
 
+        scan_involved = scan_active or scan_was_running
+        give_up: threading.Timer | None = None
+
+        def stop_waiting_for_window() -> None:
+            if not self._close_done.is_set():
+                report_warning(
+                    "PPMS safe-close warning: hardware shutdown has not finished; "
+                    "the window may close. Check every instrument output and power supply"
+                )
+                self._window_may_close.set()
+
+        def finished() -> None:
+            self._close_done.set()
+            self._window_may_close.set()
+            if give_up is not None:
+                give_up.cancel()
+
         def wait_and_cleanup() -> None:
             try:
                 remaining = list(pending)
                 outputs_forced_off = False
+                if remaining and not scan_involved:
+                    # No scan owns the sources: do not keep their outputs on
+                    # while an unrelated task finishes.
+                    emergency_outputs_off()
                 while remaining:
                     _done, not_done = wait_futures(
                         remaining, timeout=PPMS_CLOSE_DRAIN_TIMEOUT_S
@@ -335,17 +385,28 @@ class PPMSAppState:
                     pass
                 cleanup(after_worker=bool(scan_active or pending))
             finally:
-                self._close_done.set()
+                finished()
 
-        if not pending and not scan_active:
+        if scan_involved and not pending and not scan_active:
+            # A scan's field must be seen to: no time limit, on this thread
+            # (the field rate and approach are read from the page).
             try:
                 cleanup(after_worker=False)
             finally:
-                self._close_done.set()
-        else:
-            threading.Thread(
-                target=wait_and_cleanup, name="ppms-close-owner", daemon=True
-            ).start()
+                finished()
+            return
+
+        if not scan_involved:
+            give_up = threading.Timer(PPMS_CLOSE_GIVE_UP_S, stop_waiting_for_window)
+            give_up.daemon = True
+            give_up.start()
+        # Not a daemon: after the window has gone, the process stays until the
+        # outputs are off and the instruments are released.
+        threading.Thread(
+            target=wait_and_cleanup, name="ppms-close-owner", daemon=False
+        ).start()
+        if not pending and not scan_active:
+            self._window_may_close.wait()
 
 
 __all__ = [
