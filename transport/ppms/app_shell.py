@@ -624,6 +624,14 @@ class AppShell:
         self.state.macro_stop_event.set()
 
         def finish_window_close() -> None:
+            if self.state.closed and not self.state.wait_closed(timeout=0):
+                messagebox.showwarning(
+                    "PPMS hardware shutdown not finished",
+                    "A hardware task has not returned, so the outputs are not confirmed off and the "
+                    "instruments are not released.\n\nCheck every instrument output and power supply now. "
+                    "The program keeps trying in the background after this window closes.",
+                    parent=self.root,
+                )
             try:
                 self.root.destroy()
             except tk.TclError:
@@ -633,7 +641,7 @@ class AppShell:
             try:
                 self.safe_close_hardware()
                 if self.state.closed:
-                    self.state.wait_closed()
+                    self.state.wait_window_may_close()
             finally:
                 self.post_ui(finish_window_close)
 
@@ -661,7 +669,7 @@ def main() -> None:
     finally:
         app.safe_close_hardware()
         if app.state.closed:
-            app.state.wait_closed()
+            app.state.wait_window_may_close()
 
 
 def run() -> None:

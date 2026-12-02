@@ -10,6 +10,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+import transport.ppms.app_shell as app_shell_mod
 import transport.ppms.controllers.zurich as zurich_mod
 import transport.ppms.engine.runner as runner_mod
 import transport.ppms.state as state_mod
@@ -267,22 +268,87 @@ class CloseTests(unittest.TestCase):
             controller.disconnect = lambda key=key: events.append(f"disconnect {key}")
         return state
 
-    def test_with_no_scan_the_outputs_go_off_at_once_and_a_hung_task_does_not_keep_the_window(self):
-        events, release = [], threading.Event()
-        state = self.state(events)
-        started = threading.Event()
+    def hung_task(self, state):
+        release, started = threading.Event(), threading.Event()
         future = state.ppms_executor.submit(lambda: (started.set(), release.wait(10)))
         self.assertTrue(started.wait(5))
-        try:
-            with mock.patch.object(state_mod, "PPMS_CLOSE_GIVE_UP_S", 0.2):
-                state.safe_close()
-                self.assertTrue(state.wait_closed(5.0), "the window may close")
-            self.assertIn("off 6221", events)
-            self.assertIn("off 2400", events)
-            self.assertFalse(any(e.startswith("disconnect") for e in events), "task still in flight")
-        finally:
-            release.set()
+        self.addCleanup(release.set)
+        return release, future
+
+    def test_a_hung_task_frees_the_window_but_is_not_a_completed_shutdown(self):
+        events = []
+        state = self.state(events)
+        release, future = self.hung_task(state)
+        with mock.patch.object(state_mod, "PPMS_CLOSE_GIVE_UP_S", 0.2):
+            state.safe_close()
+            self.assertTrue(state.wait_window_may_close(5.0))
+        self.assertFalse(state.wait_closed(0), "the hardware shutdown has not completed")
+        self.assertIn("off 6221", events)
+        self.assertIn("off 2400", events)
+        self.assertFalse(any(e.startswith("disconnect") for e in events), "task still in flight")
+        owners = [t for t in threading.enumerate() if t.name == "ppms-close-owner" and t.is_alive()]
+        self.assertTrue(owners and not any(t.daemon for t in owners), "the process waits for the cleanup")
+        release.set()
         future.result(5)
+        self.assertTrue(state.wait_closed(5.0))
+        self.assertIn("disconnect 6221", events)
+
+    def test_the_time_limit_covers_a_hung_output_off(self):
+        events, unstick = [], threading.Event()
+        state = self.state(events)
+        state.ppms_instrument_controllers["6221"].safe_output_off = lambda: unstick.wait(10)
+        release, _future = self.hung_task(state)
+        self.addCleanup(unstick.set)
+        with mock.patch.object(state_mod, "PPMS_CLOSE_GIVE_UP_S", 0.2):
+            state.safe_close()
+            self.assertTrue(state.wait_window_may_close(5.0))
+        self.assertFalse(state.wait_closed(0))
+        unstick.set()
+        release.set()
+        self.assertTrue(state.wait_closed(5.0))
+
+    def test_the_time_limit_covers_a_hung_disconnect_with_nothing_in_flight(self):
+        unstick = threading.Event()
+        state = self.state([])
+        state.ppms_instrument_controllers["6221"].disconnect = lambda: unstick.wait(10)
+        self.addCleanup(unstick.set)
+        with mock.patch.object(state_mod, "PPMS_CLOSE_GIVE_UP_S", 0.2):
+            state.safe_close()
+        self.assertTrue(state.wait_window_may_close(0))
+        self.assertFalse(state.wait_closed(0))
+        unstick.set()
+        self.assertTrue(state.wait_closed(5.0))
+
+    def test_a_scan_has_no_time_limit(self):
+        state = self.state([])
+        state.scan_running = True
+        release, _future = self.hung_task(state)
+        with mock.patch.object(state_mod, "PPMS_CLOSE_GIVE_UP_S", 0.05):
+            state.safe_close()
+            self.assertFalse(state.wait_window_may_close(0.5))
+        release.set()
+        self.assertTrue(state.wait_closed(5.0))
+        self.assertTrue(state.wait_window_may_close(0))
+
+    def test_the_window_warns_before_closing_on_an_unfinished_shutdown(self):
+        state = self.state([])
+        release, _future = self.hung_task(state)
+        destroyed = threading.Event()
+        shell = AppShell.__new__(AppShell)
+        shell.closing, shell.state = False, state
+        shell.root = mock.Mock()
+        shell.root.destroy.side_effect = destroyed.set
+        shell.post_ui = lambda callback: callback()
+        shell.safe_close_hardware = state.safe_close
+        with mock.patch.object(state_mod, "PPMS_CLOSE_GIVE_UP_S", 0.2), \
+                mock.patch.object(app_shell_mod.messagebox, "askyesno", return_value=True), \
+                mock.patch.object(app_shell_mod.messagebox, "showwarning") as warning:
+            shell.request_close()
+            self.assertTrue(destroyed.wait(5.0))
+        warning.assert_called_once()
+        self.assertFalse(state.wait_closed(0))
+        release.set()
+        self.assertTrue(state.wait_closed(5.0))
 
 
 class LegacyBridgeTests(unittest.TestCase):

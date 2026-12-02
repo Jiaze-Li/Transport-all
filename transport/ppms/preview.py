@@ -557,7 +557,7 @@ def main(argv: list[str] | None = None) -> int:
     finally:
         app.safe_close_hardware()
         if app.state.closed:
-            app.state.wait_closed()
+            app.state.wait_window_may_close()
     return 0
 
 

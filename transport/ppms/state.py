@@ -46,6 +46,7 @@ class PPMSAppState:
         self.logger = logger
         self._lifecycle_lock = threading.RLock()
         self._close_done = threading.Event()
+        self._window_may_close = threading.Event()
         self._ppms_futures: set = set()
         self._zurich_futures: set = set()
         self._protected_futures: set = set()
@@ -212,6 +213,12 @@ class PPMSAppState:
         """Wait until hardware shutdown and lease release have completed."""
         return self._close_done.wait(timeout=timeout)
 
+    def wait_window_may_close(self, timeout: float | None = None) -> bool:
+        """Wait until the window need not stay: shutdown has completed, or,
+        with no scan, it has not within PPMS_CLOSE_GIVE_UP_S.  Only
+        wait_closed says that the hardware shutdown has completed."""
+        return self._window_may_close.wait(timeout=timeout)
+
     def safe_close(
         self,
         *,
@@ -331,30 +338,35 @@ class PPMSAppState:
                     if lock is not None:
                         lock.release()
 
+        scan_involved = scan_active or scan_was_running
+        give_up: threading.Timer | None = None
+
+        def stop_waiting_for_window() -> None:
+            if not self._close_done.is_set():
+                report_warning(
+                    "PPMS safe-close warning: hardware shutdown has not finished; "
+                    "the window may close. Check every instrument output and power supply"
+                )
+                self._window_may_close.set()
+
+        def finished() -> None:
+            self._close_done.set()
+            self._window_may_close.set()
+            if give_up is not None:
+                give_up.cancel()
+
         def wait_and_cleanup() -> None:
             try:
                 remaining = list(pending)
                 outputs_forced_off = False
-                scan_involved = scan_active or scan_was_running
                 if remaining and not scan_involved:
                     # No scan owns the sources: do not keep their outputs on
                     # while an unrelated task finishes.
                     emergency_outputs_off()
-                started = time.monotonic()
                 while remaining:
-                    timeout = PPMS_CLOSE_DRAIN_TIMEOUT_S
-                    if not scan_involved and not self._close_done.is_set():
-                        left = PPMS_CLOSE_GIVE_UP_S - (time.monotonic() - started)
-                        if left <= 0:
-                            report_warning(
-                                "PPMS safe-close warning: a hardware task has not "
-                                "returned; closing the window. Check every instrument "
-                                "output and power supply"
-                            )
-                            self._close_done.set()
-                        else:
-                            timeout = min(timeout, left)
-                    _done, not_done = wait_futures(remaining, timeout=timeout)
+                    _done, not_done = wait_futures(
+                        remaining, timeout=PPMS_CLOSE_DRAIN_TIMEOUT_S
+                    )
                     remaining = list(not_done)
                     if remaining:
                         report_warning(
@@ -374,17 +386,28 @@ class PPMSAppState:
                     pass
                 cleanup(after_worker=bool(scan_active or pending))
             finally:
-                self._close_done.set()
+                finished()
 
-        if not pending and not scan_active:
+        if scan_involved and not pending and not scan_active:
+            # A scan's field must be seen to: no time limit, on this thread
+            # (the field rate and approach are read from the page).
             try:
                 cleanup(after_worker=False)
             finally:
-                self._close_done.set()
-        else:
-            threading.Thread(
-                target=wait_and_cleanup, name="ppms-close-owner", daemon=True
-            ).start()
+                finished()
+            return
+
+        if not scan_involved:
+            give_up = threading.Timer(PPMS_CLOSE_GIVE_UP_S, stop_waiting_for_window)
+            give_up.daemon = True
+            give_up.start()
+        # Not a daemon: after the window has gone, the process stays until the
+        # outputs are off and the instruments are released.
+        threading.Thread(
+            target=wait_and_cleanup, name="ppms-close-owner", daemon=False
+        ).start()
+        if not pending and not scan_active:
+            self._window_may_close.wait()
 
 
 __all__ = [
