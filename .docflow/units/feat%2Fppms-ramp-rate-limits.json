@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-02T15:58:01.847Z",
+  "updatedAt": "2026-12-02T16:04:20.406Z",
   "task": {
     "id": "feat/ppms-ramp-rate-limits",
     "branch": "feat/ppms-ramp-rate-limits",
@@ -8,15 +8,26 @@
     "task": "Development branch: feat/ppms-ramp-rate-limits",
     "started": "2026-12-02T23:57:43+08:00",
     "status": "In progress",
-    "current": "docs(ppms): define ramp-rate limit and consolidation task",
+    "current": "feat(ppms): raise temperature ramp limit to 20 K/min and centralize rate constants",
     "next": "",
-    "history": [],
+    "history": [
+      {
+        "at": "2026-12-03T00:03:53+08:00",
+        "text": "docs(ppms): define ramp-rate limit and consolidation task"
+      }
+    ],
     "commits": [
       {
         "sha": "644982accb8f0e7c9d41de19eaaa599ea29e6c7e",
         "branch": "feat/ppms-ramp-rate-limits",
         "timestamp": "2026-12-02T23:57:43+08:00",
         "message": "docs(ppms): define ramp-rate limit and consolidation task"
+      },
+      {
+        "sha": "36d207d116b2a55052dadc4bfc6c4058ce4c988e",
+        "branch": "feat/ppms-ramp-rate-limits",
+        "timestamp": "2026-12-03T00:03:53+08:00",
+        "message": "feat(ppms): raise temperature ramp limit to 20 K/min and centralize rate constants"
       }
     ],
     "pr": {
