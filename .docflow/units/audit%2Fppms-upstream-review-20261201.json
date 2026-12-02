@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-02T12:27:25.551Z",
+  "updatedAt": "2026-12-02T12:33:14.255Z",
   "task": {
     "id": "audit/ppms-upstream-review-20261201",
     "branch": "audit/ppms-upstream-review-20261201",
@@ -8,7 +8,7 @@
     "task": "Development branch: audit/ppms-upstream-review-20261201",
     "started": "2026-12-02T19:43:55+08:00",
     "status": "In progress",
-    "current": "chore(ppms): drop the import the close fix no longer uses",
+    "current": "test(ppms): require the exact number of X/Y display command uses again",
     "next": "决定是否让 PR 16 进入机器人评审；发布前在实验室完成五项硬件核对",
     "history": [
       {
@@ -42,6 +42,10 @@
       {
         "at": "2026-12-02T20:22:50+08:00",
         "text": "fix(ppms): letting the window close no longer reports the hardware shutdown as complete"
+      },
+      {
+        "at": "2026-12-02T20:32:58+08:00",
+        "text": "chore(ppms): drop the import the close fix no longer uses"
       }
     ],
     "commits": [
@@ -98,6 +102,12 @@
         "branch": "audit/ppms-upstream-review-20261201",
         "timestamp": "2026-12-02T20:22:50+08:00",
         "message": "chore(ppms): drop the import the close fix no longer uses"
+      },
+      {
+        "sha": "69aa119eb042f65cdd30de44ecd6d29ee148b8cf",
+        "branch": "audit/ppms-upstream-review-20261201",
+        "timestamp": "2026-12-02T20:32:58+08:00",
+        "message": "test(ppms): require the exact number of X/Y display command uses again"
       }
     ],
     "pr": {
