@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-02T12:10:03.523Z",
+  "updatedAt": "2026-12-02T12:14:10.990Z",
   "task": {
     "id": "audit/ppms-upstream-review-20261201",
     "branch": "audit/ppms-upstream-review-20261201",
@@ -8,7 +8,7 @@
     "task": "Development branch: audit/ppms-upstream-review-20261201",
     "started": "2026-12-02T19:43:55+08:00",
     "status": "In progress",
-    "current": "test(ppms): complete the panel stand-ins and expected SR830 label",
+    "current": "test(ppms): give the fake rack an event loop for end-of-scan windows",
     "next": "",
     "history": [
       {
@@ -30,6 +30,10 @@
       {
         "at": "2026-12-02T20:09:47+08:00",
         "text": "test(ppms): give partial panel stand-ins what scan and macro endings now use"
+      },
+      {
+        "at": "2026-12-02T20:13:56+08:00",
+        "text": "test(ppms): complete the panel stand-ins and expected SR830 label"
       }
     ],
     "commits": [
@@ -68,6 +72,12 @@
         "branch": "audit/ppms-upstream-review-20261201",
         "timestamp": "2026-12-02T20:09:47+08:00",
         "message": "test(ppms): complete the panel stand-ins and expected SR830 label"
+      },
+      {
+        "sha": "08dc821e26c7f176abd4cfd9efc3d04ced497f1c",
+        "branch": "audit/ppms-upstream-review-20261201",
+        "timestamp": "2026-12-02T20:13:56+08:00",
+        "message": "test(ppms): give the fake rack an event loop for end-of-scan windows"
       }
     ],
     "pr": {
