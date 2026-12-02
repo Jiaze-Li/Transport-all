@@ -52,16 +52,14 @@ class SingleOwnershipContractTests(unittest.TestCase):
         for symbol in ("STFMRSR830Controller", "NonLocalACController"):
             self.assertFalse(hasattr(controllers_pkg, symbol), symbol)
             self.assertFalse(hasattr(app_facade, symbol), symbol)
-        from transport.ppms.controllers.sr830 import SR830Controller
         from transport.ppms.controllers.zurich import ZurichMFLIController
         import inspect
+        import transport.ppms.controllers.sr830 as sr830_mod
         import transport.ppms.engine.runner as runner_mod
 
         # One SR830 path: the PPMS panel initialization and the scan runner.
-        for legacy in ("configure", "read_sample", "wait_for_reference", "auto_phase",
-                       "new_pass", "_auto_range_locked"):
-            self.assertNotIn(legacy, SR830Controller.__dict__, legacy)
-        self.assertNotIn("__new__(SR830Controller)", inspect.getsource(runner_mod))
+        self.assertFalse(hasattr(sr830_mod, "SR830Controller"))
+        self.assertNotIn("SR830Controller", inspect.getsource(runner_mod))
         self.assertFalse(hasattr(ZurichMFLIController, "_close_manager_if_unused"))
         for tool in (
             "tools/extract_app.py",

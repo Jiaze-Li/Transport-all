@@ -156,20 +156,27 @@ class TwoPanelTests(unittest.TestCase):
             _, panel, _ = self.make_panel()
             for key, selected in zip(('830_a', '830_b', 'zurich'), (select_a, select_b, select_z)):
                 panel.ppms_lockin_selection[key].set(selected)
-            panel.ppms_transport_canvas = Mock()
-            panel.ppms_transport_canvases = {(k, c): Mock() for k in ('830_a', '830_b') for c in ('x', 'y', 'theta')}
-            panel.ppms_transport_plot_frames = {k: Mock() for k in panel.ppms_transport_canvases}
+            panel.ppms_lockin_selection['830_c'].set(False)
+            panel.ppms_transport_harmonic_a_var.set(2)
+            panel.ppms_transport_harmonic_b_var.set(3)
+            panel.zurich_harmonic.set('1')
             panel.ppms_plot_addresses = {'830_a': 8, '830_b': 9}
-            panel.ppms_transport_harmonic_a_var.set(1)
-            panel.ppms_transport_harmonic_b_var.set(1)
             panel.state.scan_rows = [dict(measured_field_oe=10, sr830_8_harmonic=2, sr830_9_harmonic=3,
-                sr830_8_x_v=1, sr830_8_y_v=2, sr830_8_r_v=3, sr830_8_theta_deg=4,
-                sr830_9_x_v=1, sr830_9_y_v=2, sr830_9_r_v=3, sr830_9_theta_deg=4)]
-            panel._redraw_ppms_transport_plot = Mock()
-            # In PPMSPanelView, harmonic plots are updated directly; verify recorded order titles.
-            panel._refresh_ppms2_plot_layout()
-            for frame in panel.ppms_transport_plot_frames.values():
-                frame.configure.assert_not_called()
+                sr830_8_x_v=1, sr830_8_y_v=2, sr830_8_theta_deg=4,
+                sr830_9_x_v=5, sr830_9_y_v=6, sr830_9_theta_deg=7)]
+            frames = {key: Mock() for key in panel.ppms_harmonic_plot_frames}
+            panel.ppms_harmonic_plot_frames = frames
+            panel.ppms_harmonic_canvases = {key: Mock(name=str(key)) for key in frames}
+            with patch.object(panel_mod, 'draw_nonlocal_series') as draw:
+                panel._refresh_ppms2_plot_layout()
+            drawn = {call.args[0]: call.args[1] for call in draw.call_args_list}
+            for order, selected, meter, value in ((2, select_a, 'SR830-1', 1), (3, select_b, 'SR830-2', 5)):
+                canvas = panel.ppms_harmonic_canvases[(order, 'x')]
+                if selected:
+                    self.assertIn(meter, frames[(order, 'x')].configure.call_args.kwargs['text'])
+                    self.assertEqual([rows[0][1] for rows in drawn[canvas].values()], [value])
+                else:
+                    frames[(order, 'x')].configure.assert_not_called()
 
     def test_participation_click_order_and_reselection(self):
         from itertools import permutations
@@ -457,6 +464,7 @@ class TwoPanelTests(unittest.TestCase):
              patch.object(panel_mod.tk, 'BooleanVar', Var), patch.object(state_mod, 'ThreadPoolExecutor', ImmediateExecutor), \
              patch.object(state_mod, 'ZurichMFLIController', return_value=controller), \
              patch.object(PPMSPanelView, '_build_ui', build), \
+             patch.object(PPMSPanelView, '_update_ppms_control_ui'), \
              patch.object(PPMSPanelView, '_redraw_ppms_transport_plot'), \
              patch.object(panel_mod.tk, 'Canvas'), patch.object(panel_mod.ttk, 'Frame'), patch.object(panel_mod.ttk, 'Checkbutton'), \
              patch.object(panel_mod.ttk, 'LabelFrame'), patch.object(panel_mod.ttk, 'Label'), \

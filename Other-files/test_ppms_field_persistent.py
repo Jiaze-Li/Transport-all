@@ -315,6 +315,8 @@ class PersistentSetpointTests(unittest.TestCase):
         panel.state.ppms_environment_controller.connected = True
         panel.state.ppms_environment_controller.read_environment.side_effect = [
             reading(0, "StableDriven"), reading(0, "StablePersistent")]
+        panel.on_scan_finished = Mock(wraps=panel.on_scan_finished)
+        panel.runner._zero_outputs_after_scan = lambda sink=None: {"6221": "zeroed"}
         panel.runner.run(
             ScanRequest(
                 mode="Field",
@@ -328,6 +330,8 @@ class PersistentSetpointTests(unittest.TestCase):
             ),
             sink=panel,
         )
+        finished = panel.on_scan_finished.call_args.kwargs
+        self.assertEqual((finished["outcome"], finished["error"]), ("completed", None))
         self.assertEqual(panel.ppms_connection_var.get(),
                          "Zero + persist now sets the field; Persistent no longer followed")
         self.assertIsNone(panel.state.persistent_watch)

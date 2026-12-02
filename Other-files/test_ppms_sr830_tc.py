@@ -172,6 +172,8 @@ def _build(cls):
     with ExitStack() as stack:
         _patches(stack, ttk)
         state = PPMSAppState(shell.thread_log)
+        shell.state = state
+        shell.thread_log.side_effect = lambda message: AppShell.thread_log(shell, message)
         panel = cls(shell, StandIn(), state)
     panel._redraw_ppms_transport_plot = lambda: None
     for key in PPMS_SR830_KEYS:
