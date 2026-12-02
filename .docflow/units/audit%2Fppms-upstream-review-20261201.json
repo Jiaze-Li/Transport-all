@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-02T11:44:14.396Z",
+  "task": {
+    "id": "audit/ppms-upstream-review-20261201",
+    "branch": "audit/ppms-upstream-review-20261201",
+    "title": "audit/ppms-upstream-review-20261201",
+    "task": "Development branch: audit/ppms-upstream-review-20261201",
+    "started": "2026-12-02T19:43:55+08:00",
+    "status": "In progress",
+    "current": "docs(ppms): preserve upstream refactor review for triage",
+    "next": "",
+    "history": [],
+    "commits": [
+      {
+        "sha": "bc48a4fec8153e5e6dbb72c6437ade97cfd63092",
+        "branch": "audit/ppms-upstream-review-20261201",
+        "timestamp": "2026-12-02T19:43:55+08:00",
+        "message": "docs(ppms): preserve upstream refactor review for triage"
+      }
+    ],
+    "pr": null,
+    "completed": null,
+    "outcome": null
+  }
+}
