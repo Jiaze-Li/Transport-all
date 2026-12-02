@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-02T15:57:58.217Z",
+  "task": {
+    "id": "feat/ppms-ramp-rate-limits",
+    "branch": "feat/ppms-ramp-rate-limits",
+    "title": "feat/ppms-ramp-rate-limits",
+    "task": "Development branch: feat/ppms-ramp-rate-limits",
+    "started": "2026-12-02T23:57:43+08:00",
+    "status": "In progress",
+    "current": "docs(ppms): define ramp-rate limit and consolidation task",
+    "next": "",
+    "history": [],
+    "commits": [
+      {
+        "sha": "644982accb8f0e7c9d41de19eaaa599ea29e6c7e",
+        "branch": "feat/ppms-ramp-rate-limits",
+        "timestamp": "2026-12-02T23:57:43+08:00",
+        "message": "docs(ppms): define ramp-rate limit and consolidation task"
+      }
+    ],
+    "pr": null,
+    "completed": null,
+    "outcome": null
+  }
+}
