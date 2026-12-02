@@ -92,7 +92,7 @@ class DisplayTests(unittest.TestCase):
         session = Session("KEITHLEY INSTRUMENTS INC.,MODEL 2400")
         self.visa(session)
         controller = PPMSAppState(self.logged.append).ppms_instrument_controllers["830_a"]
-        with self.assertRaisesRegex(RuntimeError, "is not Stanford SR830"):
+        with self.assertRaisesRegex(RuntimeError, "is not SR830-1"):
             controller.connect("GPIB0::8::INSTR")
         self.assertEqual(session.log, [("query", "*IDN?")])
         self.assertTrue(session.closed)

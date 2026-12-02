@@ -661,6 +661,7 @@ class MacroScanTests(unittest.TestCase):
         )
         panel.root = panel.shell.root
         panel.thread_log = panel.shell.thread_log
+        panel._update_ppms_control_ui = mock.Mock()
         panel.ppms_macro_status, panel.ppms_macro_editor = mock.Mock(), mock.Mock()
         panel.ppms_macro_edit_buttons = []
         panel.ppms_macro_window = None
