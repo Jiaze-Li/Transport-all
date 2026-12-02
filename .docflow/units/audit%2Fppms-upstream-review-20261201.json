@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-02T12:07:07.999Z",
+  "updatedAt": "2026-12-02T12:09:48.119Z",
   "task": {
     "id": "audit/ppms-upstream-review-20261201",
     "branch": "audit/ppms-upstream-review-20261201",
@@ -8,7 +8,7 @@
     "task": "Development branch: audit/ppms-upstream-review-20261201",
     "started": "2026-12-02T19:43:55+08:00",
     "status": "In progress",
-    "current": "docs(ppms): drop the trailing blank line in the preserved review",
+    "current": "test(ppms): give partial panel stand-ins what scan and macro endings now use",
     "next": "",
     "history": [
       {
@@ -22,6 +22,10 @@
       {
         "at": "2026-12-02T20:06:46+08:00",
         "text": "test(ppms): add regressions for the review findings and tighten loosened checks"
+      },
+      {
+        "at": "2026-12-02T20:09:34+08:00",
+        "text": "docs(ppms): drop the trailing blank line in the preserved review"
       }
     ],
     "commits": [
@@ -48,6 +52,12 @@
         "branch": "audit/ppms-upstream-review-20261201",
         "timestamp": "2026-12-02T20:06:46+08:00",
         "message": "docs(ppms): drop the trailing blank line in the preserved review"
+      },
+      {
+        "sha": "3d52cf37c42d0ddbc4c36dd58757f307f9a4994f",
+        "branch": "audit/ppms-upstream-review-20261201",
+        "timestamp": "2026-12-02T20:09:34+08:00",
+        "message": "test(ppms): give partial panel stand-ins what scan and macro endings now use"
       }
     ],
     "pr": {
