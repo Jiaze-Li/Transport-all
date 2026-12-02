@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-02T12:23:01.527Z",
+  "updatedAt": "2026-12-02T12:23:05.765Z",
   "task": {
     "id": "audit/ppms-upstream-review-20261201",
     "branch": "audit/ppms-upstream-review-20261201",
@@ -8,7 +8,7 @@
     "task": "Development branch: audit/ppms-upstream-review-20261201",
     "started": "2026-12-02T19:43:55+08:00",
     "status": "In progress",
-    "current": "fix(ppms): letting the window close no longer reports the hardware shutdown as complete",
+    "current": "chore(ppms): drop the import the close fix no longer uses",
     "next": "验收 PPMS 审查修复，在实验室电脑上核对仪器关断和连接，然后决定是否进入评审",
     "history": [
       {
@@ -38,6 +38,10 @@
       {
         "at": "2026-12-02T20:22:43+08:00",
         "text": "test(ppms): give the fake rack an event loop for end-of-scan windows"
+      },
+      {
+        "at": "2026-12-02T20:22:50+08:00",
+        "text": "fix(ppms): letting the window close no longer reports the hardware shutdown as complete"
       }
     ],
     "commits": [
@@ -88,6 +92,12 @@
         "branch": "audit/ppms-upstream-review-20261201",
         "timestamp": "2026-12-02T20:22:43+08:00",
         "message": "fix(ppms): letting the window close no longer reports the hardware shutdown as complete"
+      },
+      {
+        "sha": "ac9636186866e24e98f90ca0096640ab0457a997",
+        "branch": "audit/ppms-upstream-review-20261201",
+        "timestamp": "2026-12-02T20:22:50+08:00",
+        "message": "chore(ppms): drop the import the close fix no longer uses"
       }
     ],
     "pr": {
