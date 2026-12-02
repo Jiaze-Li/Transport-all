@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-02T12:14:16.439Z",
+  "updatedAt": "2026-12-02T12:16:26.935Z",
   "task": {
     "id": "audit/ppms-upstream-review-20261201",
     "branch": "audit/ppms-upstream-review-20261201",
@@ -9,7 +9,7 @@
     "started": "2026-12-02T19:43:55+08:00",
     "status": "In progress",
     "current": "test(ppms): give the fake rack an event loop for end-of-scan windows",
-    "next": "",
+    "next": "验收 PPMS 审查修复，在实验室电脑上核对仪器关断和连接，然后决定是否进入评审",
     "history": [
       {
         "at": "2026-12-02T20:06:40+08:00",
