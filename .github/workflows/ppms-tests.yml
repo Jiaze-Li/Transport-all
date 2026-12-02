@@ -19,6 +19,22 @@ env:
   PYTHONUTF8: "1"
 
 jobs:
+  correctness:
+    name: Python correctness (Ruff)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Undefined and unbound variables
+        run: |
+          python -m pip install ruff==0.11.13
+          python -m ruff check --isolated --target-version py311 --select F821,F823 transport Transport_PPMS.py Other-files
+
   linux:
     runs-on: ubuntu-latest
     timeout-minutes: 20

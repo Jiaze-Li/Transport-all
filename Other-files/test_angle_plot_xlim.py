@@ -92,6 +92,24 @@ class AnglePlotTests(unittest.TestCase):
         self.assertAlmostEqual(min(xs), LEFT)
         self.assertAlmostEqual(max(xs), LEFT + PLOT_WIDTH)
 
+    def test_auto_voltage_unit_draws_nonempty_series(self):
+        canvas = Mock(ppms_compact_plot=False, ppms_hide_x_labels=False, compact_legend_strip=False)
+        canvas.winfo_width.return_value = WIDTH
+        canvas.winfo_height.return_value = HEIGHT
+        draw_nonlocal_series(
+            canvas, {"SR830-1 P1 L1": [(0.0, 1e-3), (5.0, 2e-3)]},
+            "Sample angle (°)", "X voltage", "waiting",
+            auto_voltage_unit=True, show_legend=False,
+        )
+        self.assertTrue(any(
+            call.kwargs.get("text") == "X voltage (mV)"
+            for call in canvas.create_text.call_args_list
+        ))
+        self.assertTrue(any(
+            call.kwargs.get("width") == 2
+            for call in canvas.create_line.call_args_list
+        ))
+
     def test_a_single_angle_is_drawn_as_before(self):
         with_range = self.draw([(30.0, 1.0), (30.0, 2.0)], angle_x_range=(30.0, 30.0))
         self.assertEqual(with_range, self.draw([(30.0, 1.0), (30.0, 2.0)]))
