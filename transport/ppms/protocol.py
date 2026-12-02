@@ -7,11 +7,15 @@ import math
 PPMS_TEMPERATURE_MIN_K = 5.0
 PPMS_TEMPERATURE_MAX_K = 380.0
 PPMS_TEMPERATURE_LOW_BOUNDARY_K = 9.0
-PPMS_TEMPERATURE_MAX_RATE_K_MIN = 10.0
+PPMS_TEMPERATURE_DEFAULT_RATE_K_MIN = 10.0
+PPMS_TEMPERATURE_MAX_RATE_K_MIN = 20.0  # software-request limit above 9 K
 PPMS_TEMPERATURE_LOW_MAX_RATE_K_MIN = 1.0
 
 PPMS_FIELD_LIMIT_OE = 89_900.0
+PPMS_FIELD_RATE_DEFAULT_OE_S = 100.0
 PPMS_FIELD_RATE_LIMIT_OE_S = 150.0  # strictly below 150 Oe/s
+PPMS_FIELD_STOP_ZERO_RATE_OE_S = 100.0
+PPMS_FIELD_SHUTDOWN_FALLBACK_RATE_OE_S = 100.0
 
 
 def validate_ppms_temperature_command(
@@ -22,7 +26,8 @@ def validate_ppms_temperature_command(
     """Validate PPMS temperature and return (target K, rate K/min).
 
     Any command whose path enters the 5–9 K interval (inclusive) is limited to
-    1 K/min. Commands wholly above 9 K may use up to 10 K/min.
+    1 K/min. Commands wholly above 9 K may use up to 20 K/min (software-request
+    limit; confirm hardware capability before lab use).
     This conservative whole-ramp limit avoids changing rate mid-ramp.
     """
     target_k = float(target_k)

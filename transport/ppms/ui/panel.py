@@ -69,7 +69,6 @@ from transport.ppms.engine.runner import (
     NONLOCAL_FSCAN_START_HZ,
     NONLOCAL_FSCAN_STOP_HZ,
     PPMS_ACQUISITION_S,
-    PPMS_FIELD_RATE_DEFAULT_OE_S,
     PPMS_PERSISTENT_CONFIRM_S,
     PPMS_PERSISTENT_MARGIN_S,
     PPMS_ROTATOR_MOVE_ALLOWANCE_S,
@@ -89,6 +88,8 @@ from transport.ppms.engine.runner import (
     ppms_sr830_address,
 )
 from transport.ppms.protocol import (
+    PPMS_FIELD_RATE_DEFAULT_OE_S,
+    PPMS_TEMPERATURE_DEFAULT_RATE_K_MIN,
     PPMS_TEMPERATURE_LOW_BOUNDARY_K,
     PPMS_TEMPERATURE_LOW_MAX_RATE_K_MIN,
     ppms_scan_temperature_segments,
@@ -242,7 +243,9 @@ class PPMSPanelView:
             ],
         }
         self.ppms_temperature_target_var = tk.StringVar(value="300")
-        self.ppms_temperature_rate_var = tk.StringVar(value="10")
+        self.ppms_temperature_rate_var = tk.StringVar(
+            value=f"{PPMS_TEMPERATURE_DEFAULT_RATE_K_MIN:g}"
+        )
         self.ppms_temperature_target_var.trace_add(
             "write", self._ppms_adjust_low_temperature_rate
         )
@@ -1575,7 +1578,11 @@ class PPMSPanelView:
         try:
             target = float(self.ppms_temperature_target_var.get())
             if math.isfinite(target) and target > 0:
-                rate = "1" if target < 10 else "10"
+                rate = (
+                    f"{PPMS_TEMPERATURE_LOW_MAX_RATE_K_MIN:g}"
+                    if target < 10
+                    else f"{PPMS_TEMPERATURE_DEFAULT_RATE_K_MIN:g}"
+                )
                 if self.ppms_temperature_rate_var.get() != rate:
                     self.ppms_temperature_rate_var.set(rate)
         except (ValueError, TypeError, tk.TclError):
@@ -1643,9 +1650,12 @@ class PPMSPanelView:
         try:
             if (
                 float(self.ppms_temperature_target_var.get()) < 10
-                and float(self.ppms_temperature_rate_var.get()) > 1
+                and float(self.ppms_temperature_rate_var.get())
+                > PPMS_TEMPERATURE_LOW_MAX_RATE_K_MIN
             ):
-                self.ppms_temperature_rate_var.set("1")
+                self.ppms_temperature_rate_var.set(
+                    f"{PPMS_TEMPERATURE_LOW_MAX_RATE_K_MIN:g}"
+                )
         except (ValueError, TypeError, tk.TclError):
             pass
         try:
@@ -1659,7 +1669,9 @@ class PPMSPanelView:
                     and rate > PPMS_TEMPERATURE_LOW_MAX_RATE_K_MIN
                 ):
                     rate = PPMS_TEMPERATURE_LOW_MAX_RATE_K_MIN
-                    self.ppms_temperature_rate_var.set("1")
+                    self.ppms_temperature_rate_var.set(
+                        f"{PPMS_TEMPERATURE_LOW_MAX_RATE_K_MIN:g}"
+                    )
             validate_ppms_temperature_command(target, rate, current)
             approach = self._ppms_temperature_approach_code(
                 self.ppms_temperature_approach_var.get()

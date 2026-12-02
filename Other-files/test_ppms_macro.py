@@ -63,6 +63,40 @@ class MacroTests(unittest.TestCase):
         runner.execute_operation('WAITFOR', (0, None, 0, 0))
         self.assertEqual(env.read_environment.call_count, 2)
 
+    def test_temp_omitted_rate_uses_default_not_ceiling_and_explicit_20_allowed(self):
+        env = Mock()
+        env.read_environment.return_value = dict(temperature_k=300.0)
+        runner = MacroRunner(
+            environment_controller=env,
+            executor=Mock(),
+            macro_stop_event=Mock(is_set=lambda: False),
+            is_closed=lambda: False,
+            field_ready_fn=lambda *_a, **_kw: True,
+            stop_scan_fn=lambda: None,
+            post_ui=lambda cb: cb(),
+        )
+        # Omitted rate above 9 K must use 10 K/min default, not 20 K/min ceiling
+        runner.execute_operation('TEMP', (250.0, None, 0))
+        env.set_temperature.assert_called_with(250.0, 10.0, 0)
+
+        # Omitted rate entering <= 9 K must still use 1 K/min
+        runner.execute_operation('TEMP', (5.0, None, 0))
+        env.set_temperature.assert_called_with(5.0, 1.0, 0)
+
+        # Explicit 20 K/min is permitted wholly above 9 K
+        runner.execute_operation('TEMP', (250.0, 20.0, 0))
+        env.set_temperature.assert_called_with(250.0, 20.0, 0)
+
+        # Explicit 20 K/min is rejected when entering <= 9 K
+        with self.assertRaisesRegex(ValueError, '5–9 K'):
+            runner.execute_operation('TEMP', (5.0, 20.0, 0))
+
+    def test_parse_macro_accepts_20_and_rejects_above_20(self):
+        commands = parse_ppms_macro('TEMP 300 20')
+        self.assertEqual(commands, [(1, 'TEMP', (300.0, 20.0, 0))])
+        with self.assertRaisesRegex(ValueError, 'Line 1'):
+            parse_ppms_macro('TEMP 300 20.1')
+
     def test_he_ten_second_gate(self):
         panel = PPMSPanelView.__new__(PPMSPanelView)
         panel.ppms_helium_history = []

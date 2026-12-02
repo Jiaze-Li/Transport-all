@@ -53,6 +53,8 @@ from transport.ppms.engine.planning import (
     validate_ppms_transport_scan_settings,
 )
 from transport.ppms.protocol import (
+    PPMS_FIELD_RATE_DEFAULT_OE_S,
+    PPMS_FIELD_STOP_ZERO_RATE_OE_S,
     PPMS_TEMPERATURE_LOW_BOUNDARY_K,
     PPMS_TEMPERATURE_LOW_MAX_RATE_K_MIN,
     ppms_scan_temperature_segments,
@@ -80,7 +82,6 @@ NONLOCAL_FSCAN_STOP_HZ = 97
 NONLOCAL_FSCAN_SETTLE_PERIODS = 5.0
 NONLOCAL_IV6221_REFERENCE_WAIT_S = 20.0
 PPMS_TEMPERATURE_DELAY_S = 0.0
-PPMS_FIELD_RATE_DEFAULT_OE_S = 100.0
 PPMS_SCAN_POLL_S = 0.5
 PPMS_PERSISTENT_CONFIRM_S = 10.0
 PPMS_PERSISTENT_MARGIN_S = 1800.0
@@ -2129,7 +2130,7 @@ class PPMSScanRunner:
                 for mode in (1, 0):
                     if self.state.scan_stop_event.is_set() or self.state.closed:
                         raise PPMSScanCancelled("Zero/Persistent wrap-up cancelled")
-                    remote.set_field(0.0, 100.0, 0, mode)
+                    remote.set_field(0.0, PPMS_FIELD_STOP_ZERO_RATE_OE_S, 0, mode)
                     deadline = time.monotonic() + 1800
                     while True:
                         if self.state.scan_stop_event.is_set() or self.state.closed:

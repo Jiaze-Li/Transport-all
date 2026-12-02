@@ -10,9 +10,9 @@ from typing import Callable, Protocol
 from transport.ppms.engine.errors import PPMSScanCancelled
 from transport.ppms.engine.planning import parse_ppms_macro
 from transport.ppms.protocol import (
+    PPMS_TEMPERATURE_DEFAULT_RATE_K_MIN,
     PPMS_TEMPERATURE_LOW_BOUNDARY_K,
     PPMS_TEMPERATURE_LOW_MAX_RATE_K_MIN,
-    PPMS_TEMPERATURE_MAX_RATE_K_MIN,
     validate_ppms_temperature_command,
 )
 
@@ -183,7 +183,7 @@ class MacroRunner:
             target, rate, approach = args
             if rate is None:
                 rate = (
-                    PPMS_TEMPERATURE_MAX_RATE_K_MIN
+                    PPMS_TEMPERATURE_DEFAULT_RATE_K_MIN
                     if math.isfinite(current)
                     and min(current, target) > PPMS_TEMPERATURE_LOW_BOUNDARY_K
                     else PPMS_TEMPERATURE_LOW_MAX_RATE_K_MIN
