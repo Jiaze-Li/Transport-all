@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-02T15:57:58.217Z",
+  "updatedAt": "2026-12-02T15:58:01.847Z",
   "task": {
     "id": "feat/ppms-ramp-rate-limits",
     "branch": "feat/ppms-ramp-rate-limits",
@@ -19,7 +19,14 @@
         "message": "docs(ppms): define ramp-rate limit and consolidation task"
       }
     ],
-    "pr": null,
+    "pr": {
+      "number": 17,
+      "state": "open",
+      "title": "feat(ppms): expand temperature ramp limit and centralize rate policies",
+      "url": "https://github.com/Jiaze-Li/Transport-all/pull/17",
+      "merged": false,
+      "updatedAt": "2026-12-02T15:57:46Z"
+    },
     "completed": null,
     "outcome": null
   }
