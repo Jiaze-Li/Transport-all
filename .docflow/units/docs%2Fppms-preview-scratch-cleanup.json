@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-03T13:21:32.755Z",
+  "task": {
+    "id": "docs/ppms-preview-scratch-cleanup",
+    "branch": "docs/ppms-preview-scratch-cleanup",
+    "title": "docs/ppms-preview-scratch-cleanup",
+    "task": "Development branch: docs/ppms-preview-scratch-cleanup",
+    "started": "2026-12-03T21:21:20+08:00",
+    "status": "In progress",
+    "current": "docs(ppms): authorize narrowly scoped post-merge preview scratch cleanup",
+    "next": "",
+    "history": [],
+    "commits": [
+      {
+        "sha": "c9f91c7e3462afcf3841b9dcac72abdb488514ed",
+        "branch": "docs/ppms-preview-scratch-cleanup",
+        "timestamp": "2026-12-03T21:21:20+08:00",
+        "message": "docs(ppms): authorize narrowly scoped post-merge preview scratch cleanup"
+      }
+    ],
+    "pr": null,
+    "completed": null,
+    "outcome": null
+  }
+}
