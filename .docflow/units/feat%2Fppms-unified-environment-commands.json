@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-03T13:13:37.671Z",
+  "updatedAt": "2026-12-03T13:17:26.536Z",
   "task": {
     "id": "feat/ppms-unified-environment-commands",
     "branch": "feat/ppms-unified-environment-commands",
     "title": "feat/ppms-unified-environment-commands",
     "task": "Development branch: feat/ppms-unified-environment-commands",
     "started": "2026-12-03T20:36:17+08:00",
-    "status": "In progress",
+    "status": "Completed",
     "current": "test(ppms): return target temperature on subsequent readbacks in nested scan test",
     "next": "PR #19 已通过 CI 与 pr-bot 审查（READY），等待授权合并。",
     "history": [
@@ -62,13 +62,15 @@
     ],
     "pr": {
       "number": 19,
-      "state": "open",
+      "state": "closed",
       "title": "feat(ppms): unify temperature and field commands with Fast settle and Linear defaults",
       "url": "https://github.com/Jiaze-Li/Transport-all/pull/19",
-      "merged": false,
-      "updatedAt": "2026-12-03T13:01:41Z"
+      "merged": true,
+      "mergedAt": "2026-12-03T13:17:11Z",
+      "closedAt": "2026-12-03T13:17:11Z",
+      "updatedAt": "2026-12-03T13:17:11Z"
     },
-    "completed": null,
-    "outcome": null
+    "completed": "2026-12-03T13:17:11Z",
+    "outcome": "Merged"
   }
 }
