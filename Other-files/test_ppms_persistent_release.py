@@ -13,6 +13,7 @@ import transport.ppms.ui.panel as panel_mod
 from transport.ppms.engine.errors import PPMSFieldScanError
 from transport.ppms.engine.field_lifecycle import (
     finalize_ppms_field_persistent,
+    is_ppms_field_driven_stable,
     run_zero_field_and_300k_workflow,
 )
 from transport.ppms.engine.macro import MacroRunner
@@ -203,7 +204,7 @@ class ScanRunnerPersistentLifecycleTests(unittest.TestCase):
         state, runner = self._make_runner(remote)
 
         def fake_worker(seq, rate, stable, approach, pass_settings, sink=None):
-            runner._last_field_target_oe = 5000.0
+            state.field_ownership.record_target(5000.0)
             state.scan_rows.append({"measured_field_oe": 5000.0})
 
         runner.nested_scan_worker = fake_worker
@@ -246,7 +247,7 @@ class ScanRunnerPersistentLifecycleTests(unittest.TestCase):
         state, runner = self._make_runner(remote)
 
         def fake_stop(*args, **kwargs):
-            runner._last_field_target_oe = 3000.0
+            state.field_ownership.record_target(3000.0)
             state.scan_preserve_on_stop = True
             state.scan_stop_event.set()
 
@@ -401,3 +402,152 @@ class CloseAndDisconnectPersistentTests(unittest.TestCase):
         with mock.patch.object(panel_mod.messagebox, "askyesno", return_value=True):
             panel.disconnect_ppms_environment()
             self.assertEqual(remote.disconnect_calls, 1)
+
+
+class P1ReviewRegressionTests(unittest.TestCase):
+    def _request(self, mode="Field"):
+        return ScanRequest(
+            mode=mode,
+            sequence=((1, 1, 1, 5000.0),),
+            rate_oe_s=100.0,
+            stable_s=0.0,
+            approach_code=0,
+            transport_settings={"harmonic_passes": ({"active_lockins": ()},)},
+            total_points=1,
+            sr830_tc_code=10,
+        )
+
+    def test_p1_macro_uses_scan_updated_field_target_not_stale_macro_target(self):
+        state = PPMSAppState()
+        remote = FakeRemote(
+            [
+                env_reading(5000.0, "StableDriven"),
+                env_reading(-5000.0, "StableDriven"),
+                env_reading(-5000.0, "StablePersistent"),
+            ]
+        )
+        state.ppms_environment_controller = remote
+        finished = []
+        sink = mock.Mock()
+        sink.on_macro_finished.side_effect = finished.append
+
+        macro = MacroRunner(
+            environment_controller=remote,
+            executor=ImmediateExecutor(),
+            macro_stop_event=state.macro_stop_event,
+            is_closed=lambda: False,
+            field_ready_fn=ppms_field_is_ready,
+            stop_scan_fn=lambda: None,
+            post_ui=lambda cb: cb(),
+            field_ownership=state.field_ownership,
+        )
+
+        def start_scan():
+            state.field_ownership.record_target(-5000.0)
+            macro.scan_result = True
+            return True
+
+        commands = [
+            (1, "FIELD", (5000.0, 100.0, 0, 1)),
+            (2, "SCAN", ()),
+        ]
+        with mock.patch.object(lifecycle_mod.time, "sleep"):
+            macro.start(
+                commands,
+                sink,
+                start_scan=start_scan,
+                is_scan_running=lambda: False,
+                schedule_poll=lambda _ms, cb: cb(),
+            )
+        self.assertEqual(len(finished), 1)
+        self.assertEqual(remote.field_calls[-1][0], -5000.0)
+        self.assertEqual(remote.field_calls[-1][3], PPMS_FIELD_END_MODE_PERSISTENT)
+
+    def test_p1_300k_failure_after_zero_does_not_recommand_old_scan_field(self):
+        state = PPMSAppState()
+        state.zero_persist_pending = True
+        remote = FakeRemote(
+            [
+                env_reading(5000.0, "StableDriven", 10.0, "Stable"),
+                env_reading(0.0, "StablePersistent", 10.0, "Stable"),
+                env_reading(0.0, "StablePersistent", 10.0, "Stable"),
+            ]
+        )
+        remote.set_temp_error = RuntimeError("heater fault")
+        state.ppms_environment_controller = remote
+        runner = PPMSScanRunner(state, post_ui=lambda cb: cb())
+        runner._zero_outputs_after_scan = lambda sink=None: {"6221": "zeroed"}
+
+        def fake_worker(*args, **kwargs):
+            state.field_ownership.record_target(5000.0)
+
+        runner.nested_scan_worker = fake_worker
+        sink = mock.Mock()
+        with mock.patch.object(lifecycle_mod.time, "sleep"):
+            runner.run(self._request("Field"), sink=sink)
+
+        self.assertEqual(len(remote.field_calls), 1)
+        self.assertEqual(remote.field_calls[0][0], 0.0)
+        self.assertEqual(remote.field_calls[0][3], PPMS_FIELD_END_MODE_PERSISTENT)
+        self.assertEqual(sink.on_scan_finished.call_args.kwargs["outcome"], "error")
+
+    def test_p1_persistent_failure_does_not_report_completed(self):
+        state = PPMSAppState()
+        remote = FakeRemote([env_reading(5000.0, "MagnetFault")])
+        state.ppms_environment_controller = remote
+        runner = PPMSScanRunner(state, post_ui=lambda cb: cb())
+        runner._zero_outputs_after_scan = lambda sink=None: {"6221": "zeroed"}
+
+        def fake_worker(*args, **kwargs):
+            state.field_ownership.record_target(5000.0)
+            state.scan_rows.append({"measured_field_oe": 5000.0})
+
+        runner.nested_scan_worker = fake_worker
+        sink = mock.Mock()
+        runner.run(self._request("Field"), sink=sink)
+        finished = sink.on_scan_finished.call_args.kwargs
+        self.assertEqual(finished["outcome"], "error")
+        self.assertEqual(len(state.scan_rows), 1)
+        self.assertIn("Persistent", finished["status"])
+
+    def test_p1_strict_stability_allowlist_rejects_unstable_and_waits(self):
+        self.assertFalse(is_ppms_field_driven_stable("Unstable"))
+        self.assertFalse(is_ppms_field_driven_stable("unstable"))
+        self.assertTrue(is_ppms_field_driven_stable("StableDriven"))
+        remote = FakeRemote(
+            [
+                env_reading(1500.0, "Unstable"),
+                env_reading(2000.0, "StableDriven"),
+                env_reading(2000.0, "StablePersistent"),
+            ]
+        )
+        res = finalize_ppms_field_persistent(
+            remote, intended_target_oe=2000.0, poll_interval_s=0.0
+        )
+        self.assertTrue(res.confirmed)
+        self.assertEqual(len(remote.field_calls), 1)
+        self.assertEqual(remote.field_calls[0][0], 2000.0)
+
+    def test_p1_outputs_not_off_blocks_zero_and_300k_warmup(self):
+        state = PPMSAppState()
+        state.zero_persist_pending = True
+        remote = FakeRemote(
+            [
+                env_reading(5000.0, "StableDriven", 10.0, "Stable"),
+                env_reading(5000.0, "StablePersistent", 10.0, "Stable"),
+            ]
+        )
+        state.ppms_environment_controller = remote
+        runner = PPMSScanRunner(state, post_ui=lambda cb: cb())
+        runner._zero_outputs_after_scan = lambda sink=None: {"6221": "FAILED: busy"}
+
+        def fake_worker(*args, **kwargs):
+            state.field_ownership.record_target(5000.0)
+
+        runner.nested_scan_worker = fake_worker
+        sink = mock.Mock()
+        with mock.patch.object(lifecycle_mod.time, "sleep"):
+            runner.run(self._request("Field"), sink=sink)
+        self.assertEqual(remote.temp_calls, [])
+        self.assertFalse(state.zero_persist_completed)
+        self.assertEqual(sink.on_scan_finished.call_args.kwargs["outcome"], "error")

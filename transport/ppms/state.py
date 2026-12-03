@@ -12,6 +12,7 @@ from transport.ppms.controllers.visa import SafeVisaIdentityController
 from transport.ppms.controllers.zurich import ZurichMFLIController
 from transport.ppms.engine.field_lifecycle import (
     PPMS_PERSIST_CLOSE_TIMEOUT_S,
+    PPMSFieldOwnershipState,
     finalize_ppms_field_persistent,
 )
 from transport.ppms.engine.planning import (
@@ -112,8 +113,7 @@ class PPMSAppState:
         self.last_readback: dict[str, object] | None = None
         self.environment_busy = False
         self.scan_running = False
-        self.macro_running = False
-        self.field_release_attempted = False
+        self.field_ownership = PPMSFieldOwnershipState()
         self.active_scan_mode = ""
         self.zurich_busy = False
         self.zurich_reading = False
@@ -301,10 +301,10 @@ class PPMSAppState:
                         if field_approach_fn is not None
                         else PPMS_FIELD_APPROACH_DEFAULT
                     )
-                    self.field_release_attempted = True
                     self.ppms_environment_controller.set_field(
                         0.0, rate, approach, PPMS_FIELD_END_MODE_PERSISTENT
                     )
+                    self.field_ownership.mark_zeroing_requested()
                     self.scan_field_zero_accepted = True
                     if hasattr(self.ppms_environment_controller, "read_environment"):
                         result = finalize_ppms_field_persistent(
@@ -321,22 +321,26 @@ class PPMSAppState:
                             and result.outcome != "skipped_disconnected"
                             and "float() argument" not in result.error
                         ):
+                            self.field_ownership.record_release(result)
                             errors.append(result.message)
+                        elif result.confirmed:
+                            self.field_ownership.record_release(result)
                 except BaseException as error:
+                    self.field_ownership.mark_zero_failed()
                     errors.append(
                         f"PPMS: zeroing/persisting the field before close failed: {error}"
                     )
             elif getattr(self.ppms_environment_controller, "connected", False) and (
-                not after_worker or not self.field_release_attempted
+                not after_worker or self.field_ownership.last_release_result is None
             ):
                 try:
-                    self.field_release_attempted = True
                     result = finalize_ppms_field_persistent(
                         self.ppms_environment_controller,
                         intended_target_oe=None,
                         timeout_s=close_persist_timeout_s,
                         logger=report_warning,
                     )
+                    self.field_ownership.record_release(result)
                     if not result.confirmed and result.outcome != "skipped_disconnected":
                         errors.append(result.message)
                 except BaseException as error:

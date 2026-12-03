@@ -250,7 +250,6 @@ class PPMSScanRunner:
         self._read_live_override = read_live_fn
         self._active_request: ScanRequest | None = None
         self._zurich_configured: bool = False
-        self._last_field_target_oe: float | None = None
 
     def _log(self, sink: ScanEventSink | None, message: str) -> None:
         if sink is not None:
@@ -1294,8 +1293,10 @@ class PPMSScanRunner:
             self._log(
                 sink, f"PPMS: zeroing after the interrupted field scan failed: {error}"
             )
+            self.state.field_ownership.mark_zero_failed()
             self.state.scan_field_note = PPMS_FIELD_NOT_ZEROED_TEXT
             return False
+        self.state.field_ownership.mark_zeroing_requested()
         self.state.scan_field_zero_accepted = True
         self.state.scan_field_note = "field ramping to 0 Oe"
         return True
@@ -1434,7 +1435,7 @@ class PPMSScanRunner:
                     break
                 if command_field:
                     try:
-                        self._last_field_target_oe = float(target)
+                        self.state.field_ownership.record_target(float(target))
                         result = self.state.ppms_environment_controller.set_field(
                             target, rate_oe_s, approach_code, 1
                         )
@@ -1894,7 +1895,7 @@ class PPMSScanRunner:
                     lambda: sink.on_persistent_follow_up_ended("The field scan")
                 )
             try:
-                self._last_field_target_oe = float(field)
+                self.state.field_ownership.record_target(float(field))
                 remote.set_field(field, rate, approach, 1)
             except Exception as error:
                 raise PPMSFieldScanError(f"Field set failed: {error}") from error
@@ -1986,7 +1987,7 @@ class PPMSScanRunner:
                             lambda: sink.on_persistent_follow_up_ended("The field scan")
                         )
                     try:
-                        self._last_field_target_oe = float(field_target)
+                        self.state.field_ownership.record_target(float(field_target))
                         remote.set_field(field_target, rate, approach, 1)
                     except Exception as error:
                         raise PPMSFieldScanError(f"Field set failed: {error}") from error
@@ -2091,9 +2092,9 @@ class PPMSScanRunner:
         """Execute a full scan under ScanCloseHandoff, with Tk-independent finalization."""
         self._active_request = request
         self._zurich_configured = False
-        self._last_field_target_oe = None
+        if self.state.field_ownership.owner != "macro":
+            self.state.field_ownership.reset_for_run("scan")
         self.state.zero_persist_completed = False
-        self.state.field_release_attempted = False
         self.state.scan_outputs = None
         self.state.close_handoff.begin()
         self.state.scan_field_zero_accepted = False
@@ -2139,6 +2140,15 @@ class PPMSScanRunner:
                 and not self.state.closed
                 and self.state.zero_persist_pending
             ):
+                outputs_ok = bool(self.state.scan_outputs) and all(
+                    str(v) in ("zeroed", "not connected")
+                    for v in self.state.scan_outputs.values()
+                )
+                if not outputs_ok:
+                    raise RuntimeError(
+                        "Scan data saved, but outputs were not confirmed off; "
+                        "Zero field + 300 K not started (check 6221/2400)"
+                    )
                 if sink is not None:
                     self.post_ui(
                         lambda: sink.on_persistent_follow_up_ended("Zero + 300 K")
@@ -2154,19 +2164,15 @@ class PPMSScanRunner:
                         snap = dict(data)
                         self.post_ui(lambda d=snap: sink.on_environment_readback(d))
 
-                try:
-                    run_zero_field_and_300k_workflow(
-                        remote,
-                        stop_event=self.state.scan_stop_event,
-                        is_closed=lambda: self.state.closed,
-                        on_status=publish_status,
-                        on_readback=publish_readback,
-                        logger=lambda msg: self._log(sink, msg),
-                    )
-                except PPMSScanCancelled:
-                    self.state.field_release_attempted = True
-                    raise
-                self.state.field_release_attempted = True
+                run_zero_field_and_300k_workflow(
+                    remote,
+                    stop_event=self.state.scan_stop_event,
+                    is_closed=lambda: self.state.closed,
+                    ownership=self.state.field_ownership,
+                    on_status=publish_status,
+                    on_readback=publish_readback,
+                    logger=lambda msg: self._log(sink, msg),
+                )
                 self.state.zero_persist_completed = True
         except BaseException as caught:
             error = caught
@@ -2192,24 +2198,29 @@ class PPMSScanRunner:
                             f"PPMS: zeroing the field before close failed: {zero_error}",
                         )
 
+            ownership = self.state.field_ownership
             macro_keeps_ownership = bool(
-                self.state.macro_running
+                ownership.owner == "macro"
                 and error is None
                 and not stopped
                 and not self.state.closed
                 and not self.state.zero_persist_completed
             )
+            already_finalized = (
+                ownership.last_release_result is not None
+                and ownership.last_release_result.confirmed
+            ) or ownership.release_state == "zero_failed"
             if (
                 not macro_keeps_ownership
                 and not self.state.zero_persist_completed
-                and not self.state.field_release_attempted
+                and not already_finalized
                 and self.state.scan_field_note != PPMS_FIELD_NOT_ZEROED_TEXT
                 and getattr(self.state.ppms_environment_controller, "connected", False)
             ):
                 if self.state.scan_field_zero_accepted:
                     release_target = 0.0
                 elif request.mode in PPMS_FIELD_COMMANDING_MODES:
-                    release_target = self._last_field_target_oe
+                    release_target = ownership.last_target_oe
                 else:
                     release_target = None
 
@@ -2231,8 +2242,9 @@ class PPMSScanRunner:
                     on_readback=publish_release_readback,
                     logger=lambda msg: self._log(sink, msg),
                     already_commanded=self.state.scan_field_zero_accepted,
+                    wait_for_stable=not self.state.scan_field_zero_accepted,
                 )
-                self.state.field_release_attempted = True
+                ownership.record_release(release_result)
                 if release_result.outcome == "confirmed_persistent":
                     if self.state.scan_field_zero_accepted:
                         self.state.scan_field_note = (
@@ -2254,6 +2266,12 @@ class PPMSScanRunner:
                         )
                     else:
                         self.state.scan_field_note = release_result.message
+                    if error is None and not stopped and not self.state.closed:
+                        error = RuntimeError(
+                            f"Scan data saved, but Persistent release failed: {release_result.message}"
+                        )
+            if ownership.owner == "scan":
+                ownership.release_owner()
 
             results = self.state.scan_outputs
             field_note = str(self.state.scan_field_note or "")

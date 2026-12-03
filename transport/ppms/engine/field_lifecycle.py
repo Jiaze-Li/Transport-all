@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Callable
 
 from transport.ppms.controllers.qdinstrument import (
@@ -33,8 +33,10 @@ PPMS_PERSIST_CLOSE_TIMEOUT_S = 60.0
 PPMS_RETURN_300K_TIMEOUT_S = 7200.0
 PPMS_TEMPERATURE_STABILITY_TOLERANCE_K = 0.1
 
-_PERSISTENT_STATUSES = ("persistent", "stablepersistent")
-_DRIVEN_STABLE_STATUSES = ("stabledriven", "driven", "holding", "stable", "standby")
+_PERSISTENT_STATUSES = frozenset({"persistent", "stablepersistent"})
+_DRIVEN_STABLE_STATUSES = frozenset(
+    {"stabledriven", "driven", "holding", "stable", "standby"}
+)
 _FAULT_STATUS_TOKENS = (
     "fault",
     "error",
@@ -64,13 +66,9 @@ def is_ppms_field_fault(status: object) -> bool:
 
 
 def is_ppms_field_driven_stable(status: object) -> bool:
-    """Return True when the PPMS field is stable in Driven mode (not Persistent/fault)."""
+    """Return True when the PPMS field is in an explicit Driven-stable allowlist state."""
     norm = normalize_ppms_status(status)
-    if not norm or norm in _PERSISTENT_STATUSES or is_ppms_field_fault(norm):
-        return False
-    return norm in _DRIVEN_STABLE_STATUSES or any(
-        token in norm for token in ("holding", "stable", "standby")
-    )
+    return norm in _DRIVEN_STABLE_STATUSES
 
 
 def is_ppms_temperature_stable(status: object) -> bool:
@@ -100,6 +98,61 @@ class PPMSFieldReleaseResult:
     error: str = ""
 
 
+@dataclass
+class PPMSFieldOwnershipState:
+    """Single source of truth for PPMS field ownership, target, and release state."""
+
+    owner: str = "idle"
+    last_target_oe: float | None = None
+    release_state: str = "idle"
+    last_release_result: PPMSFieldReleaseResult | None = None
+    _lock: threading.RLock = field(
+        default_factory=threading.RLock, repr=False, compare=False
+    )
+
+    def reset_for_run(self, owner: str) -> None:
+        with self._lock:
+            self.owner = owner
+            if owner == "macro":
+                self.last_target_oe = None
+            elif owner == "scan":
+                self.last_target_oe = None
+            self.release_state = "idle"
+            self.last_release_result = None
+
+    def release_owner(self) -> None:
+        with self._lock:
+            self.owner = "idle"
+
+    def record_target(self, target_oe: float | None) -> None:
+        with self._lock:
+            self.last_target_oe = float(target_oe) if target_oe is not None else None
+
+    def mark_zeroing_requested(self) -> None:
+        with self._lock:
+            self.last_target_oe = 0.0
+            self.release_state = "zeroing_requested"
+
+    def mark_zero_failed(self) -> None:
+        with self._lock:
+            self.release_state = "zero_failed"
+
+    def record_release(self, result: PPMSFieldReleaseResult) -> None:
+        with self._lock:
+            self.last_release_result = result
+            if result.confirmed:
+                if result.target_oe is not None:
+                    self.last_target_oe = float(result.target_oe)
+                self.release_state = (
+                    "zeroed_persistent"
+                    if self.last_target_oe == 0.0
+                    and self.release_state == "zeroing_requested"
+                    else "persistent_confirmed"
+                )
+            elif result.outcome != "skipped_disconnected":
+                self.release_state = "release_failed"
+
+
 def _wait_step(abort_event: threading.Event | None, interval_s: float) -> bool:
     if abort_event is not None:
         return abort_event.wait(interval_s)
@@ -127,6 +180,7 @@ def finalize_ppms_field_persistent(
     on_readback: Callable[[dict[str, object]], None] | None = None,
     logger: Callable[[str], None] | None = None,
     already_commanded: bool = False,
+    wait_for_stable: bool = True,
 ) -> PPMSFieldReleaseResult:
     """Safely transition a connected PPMS magnet to confirmed Persistent mode.
 
@@ -227,9 +281,13 @@ def finalize_ppms_field_persistent(
             message=f"Field already Persistent at {measured:+.7g} Oe",
         )
 
-    # When intended_target_oe is unknown and the magnet is mid-ramp, wait for a
-    # stable readback rather than locking in a stale transient value.
-    while intended_target_oe is None and not is_ppms_field_driven_stable(status):
+    # Wait for safe stable readback before commanding Persistent when not
+    # already commanded and not an immediate emergency zeroing path.
+    while (
+        not already_commanded
+        and (wait_for_stable or intended_target_oe is None)
+        and not is_ppms_field_driven_stable(status)
+    ):
         if abort_event is not None and abort_event.is_set():
             return PPMSFieldReleaseResult(
                 outcome="blocked",
@@ -289,12 +347,17 @@ def finalize_ppms_field_persistent(
                 message=f"PPMS field status became {status!r} at {measured:+.7g} Oe; check MultiVu",
                 error=f"Unsafe PPMS field status: {status}",
             )
-        if is_ppms_field_persistent(status):
+        if is_ppms_field_persistent(status) and (
+            intended_target_oe is None
+            or ppms_field_within_tolerance(measured, intended_target_oe)
+        ):
             return PPMSFieldReleaseResult(
                 outcome="already_persistent",
                 confirmed=True,
                 command_sent=False,
-                target_oe=measured,
+                target_oe=(
+                    intended_target_oe if intended_target_oe is not None else measured
+                ),
                 measured_oe=measured,
                 field_status=status,
                 message=f"Field already Persistent at {measured:+.7g} Oe",
@@ -433,6 +496,7 @@ def run_zero_field_and_300k_workflow(
     *,
     stop_event: threading.Event,
     is_closed: Callable[[], bool],
+    ownership: PPMSFieldOwnershipState | None = None,
     on_status: Callable[[str], None] | None = None,
     on_readback: Callable[[dict[str, object]], None] | None = None,
     logger: Callable[[str], None] | None = None,
@@ -460,6 +524,8 @@ def run_zero_field_and_300k_workflow(
                 pass
 
     status("CSV saved; zeroing field and confirming Persistent…")
+    if ownership is not None:
+        ownership.mark_zeroing_requested()
     field_result = finalize_ppms_field_persistent(
         remote,
         intended_target_oe=0.0,
@@ -470,7 +536,10 @@ def run_zero_field_and_300k_workflow(
         abort_event=stop_event,
         on_readback=on_readback,
         logger=log,
+        wait_for_stable=False,
     )
+    if ownership is not None:
+        ownership.record_release(field_result)
     if not field_result.confirmed:
         if stop_event.is_set() or is_closed():
             # Late stop/close during zeroing: still try bounded Persistent
@@ -603,6 +672,7 @@ __all__ = [
     "PPMS_PERSIST_RELEASE_TIMEOUT_S",
     "PPMS_RETURN_300K_TIMEOUT_S",
     "PPMS_TEMPERATURE_STABILITY_TOLERANCE_K",
+    "PPMSFieldOwnershipState",
     "PPMSFieldReleaseResult",
     "PPMSReturn300KResult",
     "finalize_ppms_field_persistent",

@@ -164,7 +164,7 @@ class PPMSPanelView:
             field_ready_fn=ppms_field_is_ready,
             stop_scan_fn=self.stop_ppms_field_scan,
             post_ui=shell.post_ui,
-            on_macro_active=self._set_macro_active,
+            field_ownership=state.field_ownership,
         )
 
         self.ppms_poll_inflight = False
@@ -2173,9 +2173,6 @@ class PPMSPanelView:
             window.destroy()
 
         window.protocol("WM_DELETE_WINDOW", close)
-
-    def _set_macro_active(self, active: bool) -> None:
-        self.state.macro_running = bool(active)
 
     def _macro_start_scan(self) -> bool:
         self.start_ppms_field_scan()
@@ -4801,6 +4798,11 @@ class PPMSPanelView:
         elif not outputs_confirmed:
             text = f"The scan {outcome}, but the 6221 was not confirmed at zero: CHECK IT.\n\n{zeroing}"
             self._show_error_later("PPMS outputs", text)
+        elif field_note and "check multivu" in field_note.casefold():
+            self._show_error_later(
+                label,
+                f"Scan data was saved, but PPMS Persistent release was not confirmed.\n\n{zeroing}",
+            )
         if problems:
             text = f"The run log was not closed cleanly: {'; '.join(problems)}\n\nThe live CSV keeps every saved point."
             self._show_error_later("PPMS run log", text)
