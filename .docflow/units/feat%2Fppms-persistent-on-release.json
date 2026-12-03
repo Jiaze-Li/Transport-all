@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-03T15:33:47.816Z",
+  "updatedAt": "2026-12-03T15:33:49.360Z",
   "task": {
     "id": "feat/ppms-persistent-on-release",
     "branch": "feat/ppms-persistent-on-release",
@@ -186,7 +186,7 @@
       "title": "feat(ppms): ensure Persistent on field release and add optional zero field + 300 K return",
       "url": "https://github.com/Jiaze-Li/Transport-all/pull/20",
       "merged": false,
-      "updatedAt": "2026-12-03T15:03:29Z"
+      "updatedAt": "2026-12-03T15:33:33Z"
     },
     "completed": null,
     "outcome": null
