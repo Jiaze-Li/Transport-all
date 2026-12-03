@@ -8,11 +8,11 @@ import time
 from dataclasses import dataclass
 from typing import Callable
 
-from transport.ppms.engine.errors import PPMSScanCancelled
-from transport.ppms.engine.planning import (
+from transport.ppms.controllers.qdinstrument import (
     PPMS_FIELD_RELATIVE_TOLERANCE,
     PPMS_FIELD_TOLERANCE_OE,
 )
+from transport.ppms.engine.errors import PPMSScanCancelled
 from transport.ppms.protocol import (
     PPMS_FIELD_END_MODE_PERSISTENT,
     PPMS_FIELD_PERSIST_RELEASE_APPROACH,
