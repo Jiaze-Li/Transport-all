@@ -19,7 +19,14 @@
         "message": "docs(ppms): authorize safe automatic retirement of merged-task Preview containers"
       }
     ],
-    "pr": null,
+    "pr": {
+      "number": 22,
+      "state": "open",
+      "title": "docs(ppms): automate safe post-merge Preview retirement before worktree cleanup",
+      "url": "https://github.com/Jiaze-Li/Transport-all/pull/22",
+      "merged": false,
+      "updatedAt": "2026-12-03T16:16:17Z"
+    },
     "completed": null,
     "outcome": null
   }
