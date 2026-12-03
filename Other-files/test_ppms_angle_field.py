@@ -398,7 +398,7 @@ class SequenceTests(unittest.TestCase):
         self.assertEqual(page.dialogs, [])
         self.assertEqual(page.panel.ppms_field_scan_status_var.get(), "Completed; 6221 zeroed; Field +200 Oe confirmed Persistent (+200 Oe)")
         # Only the outer fields are commanded, Driven, and never 0 Oe.
-        self.assertEqual(page.field_commands(), [(100.0, 1), (200.0, 1)])
+        self.assertEqual(page.field_commands(), [(100.0, 1), (200.0, 1), (200.0, 0)])
         reads = [i for i, entry in enumerate(log) if entry == ("sr830_8?", "SNAP? 1,2,3,4,9")]
         first, second = (log.index(("ppms", "set_field", f, 1)) for f in (100.0, 200.0))
         configure = log.index(("6221", "SOUR:WAVE:INIT"))
@@ -499,7 +499,7 @@ class EndingTests(unittest.TestCase):
         page.start()
         panel = page.panel
         self.assertEqual(len(page.rows()), 1)
-        self.assertEqual(page.field_commands(), [(100.0, 0)], "kept at 100 Oe and confirmed Persistent after Stop")
+        self.assertEqual(page.field_commands(), [(100.0, 1), (100.0, 0)], "kept at 100 Oe and confirmed Persistent after Stop")
         self.assertEqual(page.sent_6221()[-3:], ZERO)
         self.assertEqual(page.rig.source.output, 0)
         self.assertEqual(panel.ppms_field_scan_status_var.get(), "Stopped; 6221 zeroed; Field +100 Oe confirmed Persistent (+100 Oe)")

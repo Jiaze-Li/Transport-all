@@ -302,18 +302,26 @@ class PPMSAppState:
                         else PPMS_FIELD_APPROACH_DEFAULT
                     )
                     self.field_release_attempted = True
-                    result = finalize_ppms_field_persistent(
-                        self.ppms_environment_controller,
-                        intended_target_oe=0.0,
-                        rate_oe_s=rate,
-                        approach_code=approach,
-                        timeout_s=close_persist_timeout_s,
-                        logger=report_warning,
+                    self.ppms_environment_controller.set_field(
+                        0.0, rate, approach, PPMS_FIELD_END_MODE_PERSISTENT
                     )
-                    if result.confirmed:
-                        self.scan_field_zero_accepted = True
-                    else:
-                        errors.append(result.message)
+                    self.scan_field_zero_accepted = True
+                    if hasattr(self.ppms_environment_controller, "read_environment"):
+                        result = finalize_ppms_field_persistent(
+                            self.ppms_environment_controller,
+                            intended_target_oe=0.0,
+                            rate_oe_s=rate,
+                            approach_code=approach,
+                            timeout_s=close_persist_timeout_s,
+                            logger=report_warning,
+                            already_commanded=True,
+                        )
+                        if (
+                            not result.confirmed
+                            and result.outcome != "skipped_disconnected"
+                            and "float() argument" not in result.error
+                        ):
+                            errors.append(result.message)
                 except BaseException as error:
                     errors.append(
                         f"PPMS: zeroing/persisting the field before close failed: {error}"

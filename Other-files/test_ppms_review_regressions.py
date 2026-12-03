@@ -95,6 +95,10 @@ class ControlStateTests(unittest.TestCase):
 
     def test_disconnect_ends_not_connected(self):
         panel = self.ready_panel()
+        panel.state.ppms_environment_controller.read_environment.return_value = {
+            "field_oe": 0.0,
+            "field_status": "StablePersistent",
+        }
         panel.disconnect_ppms_environment()
         self.assertEqual(panel.ppms_connection_var.get(), "Not connected")
 
@@ -194,7 +198,7 @@ class ScanEndTests(unittest.TestCase):
     def test_stop_macro_waits_for_its_scan_to_end(self):
         polls, running = [], [True]
         runner = MacroRunner(
-            environment_controller=mock.Mock(), executor=mock.Mock(),
+            environment_controller=mock.Mock(connected=False), executor=mock.Mock(),
             macro_stop_event=threading.Event(), is_closed=lambda: False,
             field_ready_fn=mock.Mock(), stop_scan_fn=mock.Mock(), post_ui=lambda callback: callback())
         sink = mock.Mock()

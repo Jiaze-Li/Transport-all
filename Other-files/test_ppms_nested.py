@@ -582,7 +582,7 @@ class NestedTests(unittest.TestCase):
                     obj.runner, 50.0, 0
                 )
             )
-        self.assertEqual(recorded_field, [(0.0, 77.0, 0, 1)])
+        self.assertEqual(recorded_field, [(0.0, 77.0, 0, 0)])
 
         # Boundary retry uses PPMS_TEMPERATURE_LOW_MAX_RATE_K_MIN instead of hardcoded 1 K/min
         obj2, motor2, settings2, _events2 = self.harness()

@@ -231,10 +231,13 @@ class TwoPanelTests(unittest.TestCase):
         runner.nested_scan_worker = Mock()
         state.ppms_environment_controller = Mock()
         state.ppms_environment_controller.read_environment.side_effect = [
-            {'field_oe': 0., 'field_status': 'StableDriven'},
-            {'field_oe': 0., 'field_status': 'StablePersistent'}]
+            {'field_oe': 100., 'field_status': 'StableDriven', 'temperature_k': 100., 'temperature_status': 'Stable'},
+            {'field_oe': 0., 'field_status': 'StablePersistent', 'temperature_k': 100., 'temperature_status': 'Stable'},
+            {'field_oe': 0., 'field_status': 'StablePersistent', 'temperature_k': 100., 'temperature_status': 'Stable'},
+            {'field_oe': 0., 'field_status': 'StablePersistent', 'temperature_k': 300., 'temperature_status': 'Stable'},
+        ]
         runner.run(Mock(sequence=[], rate_oe_s=100.0, stable_s=0.0, approach_code=0, transport_settings={"harmonic_passes": ({"active_lockins": ()},)}))
-        self.assertEqual([c.args for c in state.ppms_environment_controller.set_field.call_args_list], [(0.,100.,0,1),(0.,100.,0,0)])
+        self.assertEqual([c.args for c in state.ppms_environment_controller.set_field.call_args_list], [(0.,100.,0,0)])
         self.assertTrue(state.zero_persist_completed)
         for failure in (True, False):
             state.zero_persist_pending = True
