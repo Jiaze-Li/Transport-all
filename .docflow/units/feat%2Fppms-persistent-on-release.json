@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-03T14:20:09.229Z",
+  "updatedAt": "2026-12-03T14:23:02.041Z",
   "task": {
     "id": "feat/ppms-persistent-on-release",
     "branch": "feat/ppms-persistent-on-release",
@@ -9,7 +9,7 @@
     "started": "2026-12-03T21:01:24+08:00",
     "status": "In progress",
     "current": "test(ppms): fix Macro poll stepping, 300K reading count, and real close thread in P1 regressions",
-    "next": "已修复全部 5 项 P1 问题并通过 CI（HEAD 739b10d），等待 PPMS Preview 复验后授权 PR #20 进入 Ready 审查。",
+    "next": "已修复旧确认失效、退出失败弹窗与完整 Macro 回归测试并通过 CI（HEAD e610680），等待复验后授权 PR #20 进入 Ready 审查。",
     "history": [
       {
         "at": "2026-12-03T21:23:21+08:00",
