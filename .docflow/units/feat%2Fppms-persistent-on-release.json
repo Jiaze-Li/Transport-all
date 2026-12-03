@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-03T13:01:41.982Z",
+  "updatedAt": "2026-12-03T13:29:52.441Z",
   "task": {
     "id": "feat/ppms-persistent-on-release",
     "branch": "feat/ppms-persistent-on-release",
@@ -8,15 +8,36 @@
     "task": "Development branch: feat/ppms-persistent-on-release",
     "started": "2026-12-03T21:01:24+08:00",
     "status": "In progress",
-    "current": "docs(ppms): specify persistent magnet release and optional room-temperature return",
+    "current": "feat(ppms): enforce Persistent on field release and add Zero field + 300 K return",
     "next": "",
-    "history": [],
+    "history": [
+      {
+        "at": "2026-12-03T21:23:21+08:00",
+        "text": "docs(ppms): specify persistent magnet release and optional room-temperature return"
+      },
+      {
+        "at": "2026-12-03T21:29:26+08:00",
+        "text": "Merge remote-tracking branch 'origin/Transport-PPMS' into feat/ppms-persistent-on-release"
+      }
+    ],
     "commits": [
       {
         "sha": "8026192ca89570c9db7bf58d1efd05ee6c265957",
         "branch": "feat/ppms-persistent-on-release",
         "timestamp": "2026-12-03T21:01:24+08:00",
         "message": "docs(ppms): specify persistent magnet release and optional room-temperature return"
+      },
+      {
+        "sha": "bf6a927e14fa2ae69c5dc37bfdb81ff140ad49e5",
+        "branch": "feat/ppms-persistent-on-release",
+        "timestamp": "2026-12-03T21:23:21+08:00",
+        "message": "Merge remote-tracking branch 'origin/Transport-PPMS' into feat/ppms-persistent-on-release"
+      },
+      {
+        "sha": "6f62a1a075318bd6b58ea9b6c75f82860b303eb5",
+        "branch": "feat/ppms-persistent-on-release",
+        "timestamp": "2026-12-03T21:29:26+08:00",
+        "message": "feat(ppms): enforce Persistent on field release and add Zero field + 300 K return"
       }
     ],
     "pr": {
