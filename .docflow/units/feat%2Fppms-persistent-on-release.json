@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-03T13:43:38.283Z",
+  "updatedAt": "2026-12-03T13:46:55.759Z",
   "task": {
     "id": "feat/ppms-persistent-on-release",
     "branch": "feat/ppms-persistent-on-release",
@@ -8,7 +8,7 @@
     "task": "Development branch: feat/ppms-persistent-on-release",
     "started": "2026-12-03T21:01:24+08:00",
     "status": "In progress",
-    "current": "fix(ppms): import PPMS_FIELD_END_MODE_PERSISTENT in state.py",
+    "current": "test(ppms): align safe_close Persistent assertions in rte_review and unified_commands",
     "next": "",
     "history": [
       {
@@ -34,6 +34,10 @@
       {
         "at": "2026-12-03T21:43:21+08:00",
         "text": "fix(ppms): ensure safe_close zeroing always sends Persistent and align remaining tests"
+      },
+      {
+        "at": "2026-12-03T21:46:36+08:00",
+        "text": "fix(ppms): import PPMS_FIELD_END_MODE_PERSISTENT in state.py"
       }
     ],
     "commits": [
@@ -78,6 +82,12 @@
         "branch": "feat/ppms-persistent-on-release",
         "timestamp": "2026-12-03T21:43:21+08:00",
         "message": "fix(ppms): import PPMS_FIELD_END_MODE_PERSISTENT in state.py"
+      },
+      {
+        "sha": "14c813840d83ae8789b6a39182575ee18d683e75",
+        "branch": "feat/ppms-persistent-on-release",
+        "timestamp": "2026-12-03T21:46:36+08:00",
+        "message": "test(ppms): align safe_close Persistent assertions in rte_review and unified_commands"
       }
     ],
     "pr": {
