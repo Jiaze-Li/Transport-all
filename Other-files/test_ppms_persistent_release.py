@@ -470,6 +470,9 @@ class P1ReviewRegressionTests(unittest.TestCase):
                 is_scan_running=lambda: scan_active[0],
                 schedule_poll=lambda _ms, cb: polls.append(cb),
             )
+            # Advance past line 1 (FIELD 5000) to line 2 (SCAN)
+            while polls and not scan_active[0]:
+                polls.pop(0)()
             # Macro is waiting for SCAN to finish; run the real scan runner now
             self.assertTrue(scan_active[0])
             scan_runner.run(self._request("Field"), sink=None)
@@ -491,6 +494,7 @@ class P1ReviewRegressionTests(unittest.TestCase):
                 env_reading(1000.0, "StableDriven", 10.0, "Stable"),
                 env_reading(0.0, "StablePersistent", 10.0, "Stable"),
                 env_reading(0.0, "StablePersistent", 10.0, "Stable"),
+                env_reading(0.0, "StablePersistent", 150.0, "Tracking"),
                 env_reading(0.0, "StablePersistent", 300.0, "Stable"),
                 env_reading(2500.0, "StableDriven", 300.0, "Stable"),
                 env_reading(2500.0, "StableDriven", 300.0, "Stable"),
@@ -554,21 +558,21 @@ class P1ReviewRegressionTests(unittest.TestCase):
         shell.root = mock.Mock()
         shell.state = PPMSAppState()
         shell.state.ppms_environment_controller = FakeRemote([env_reading(1000.0, "MagnetFault")])
-        shell.post_ui = lambda cb: cb()
+        ui_done = threading.Event()
+        ui_callbacks = []
+
+        def post_ui(cb):
+            ui_callbacks.append(cb)
+            ui_done.set()
+
+        shell.post_ui = post_ui
         shell.append_log = mock.Mock()
         shell.safe_close_hardware = lambda: shell.state.safe_close(close_persist_timeout_s=0.0)
 
-        # Simulate synchronous close thread for deterministic testing
-        class InlineThread:
-            def __init__(self, target=None, **_kwargs):
-                self._target = target
-
-            def start(self):
-                self._target()
-
-        with mock.patch.object(shell_mod.messagebox, "askyesno", side_effect=[True, False]) as ask, \
-             mock.patch.object(shell_mod.threading, "Thread", InlineThread):
+        with mock.patch.object(shell_mod.messagebox, "askyesno", side_effect=[True, False]) as ask:
             shell.request_close()
+            self.assertTrue(ui_done.wait(timeout=5.0))
+            ui_callbacks.pop(0)()
             self.assertEqual(ask.call_count, 2)
             self.assertIn("Persistent not confirmed", ask.call_args_list[1].args[0])
             shell.root.destroy.assert_not_called()
