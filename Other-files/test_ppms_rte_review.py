@@ -46,10 +46,14 @@ class PPMSExitKeepsFieldOutsideFieldScans(unittest.TestCase):
                      'Current+Temperature', 'Field', 'Field+Temperature'):
             with self.subTest(mode=mode):
                 panel = self.stand_in(mode)
-                panel.safe_close_ppms()
                 remote = panel.state.ppms_environment_controller
+                remote.read_environment.return_value = {
+                    "field_oe": 0.0,
+                    "field_status": "StablePersistent",
+                }
+                panel.safe_close_ppms()
                 if mode in ('Field', 'Field+Temperature'):
-                    remote.set_field.assert_called_once_with(0.0, 100.0, 1, 1)
+                    remote.set_field.assert_called_once_with(0.0, 100.0, 1, 0)
                 else:
                     remote.set_field.assert_not_called()
                 remote.disconnect.assert_called_once()
@@ -59,10 +63,14 @@ class PPMSExitKeepsFieldOutsideFieldScans(unittest.TestCase):
         for mode in ('Temperature', None, 'Field'):
             with self.subTest(mode=mode):
                 panel = self.stand_in(mode)
-                panel.safe_close_ppms()
                 remote = panel.state.ppms_environment_controller
+                remote.read_environment.return_value = {
+                    "field_oe": 0.0,
+                    "field_status": "StablePersistent",
+                }
+                panel.safe_close_ppms()
                 if mode == 'Field':
-                    remote.set_field.assert_called_once_with(0.0, 100.0, 1, 1)
+                    remote.set_field.assert_called_once_with(0.0, 100.0, 1, 0)
                 else:
                     remote.set_field.assert_not_called()
                 remote.disconnect.assert_called_once()

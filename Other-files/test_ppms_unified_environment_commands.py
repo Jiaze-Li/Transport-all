@@ -196,7 +196,7 @@ class UnifiedEnvironmentCommandTests(unittest.TestCase):
         state.ppms_environment_controller = close_remote
         state.safe_close()
         close_remote.set_field.assert_called_once_with(
-            0.0, 100.0, PPMS_FIELD_APPROACH_DEFAULT, PPMS_FIELD_END_MODE_DRIVEN
+            0.0, 100.0, PPMS_FIELD_APPROACH_DEFAULT, PPMS_FIELD_END_MODE_PERSISTENT
         )
 
     def test_preview_mock_controller_logs_approach_and_rejects_invalid_codes(self):
