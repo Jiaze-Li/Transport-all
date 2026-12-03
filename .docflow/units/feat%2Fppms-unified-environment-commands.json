@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-03T12:36:29.965Z",
+  "task": {
+    "id": "feat/ppms-unified-environment-commands",
+    "branch": "feat/ppms-unified-environment-commands",
+    "title": "feat/ppms-unified-environment-commands",
+    "task": "Development branch: feat/ppms-unified-environment-commands",
+    "started": "2026-12-03T20:36:17+08:00",
+    "status": "In progress",
+    "current": "docs(ppms): specify shared environment commands and approach defaults",
+    "next": "",
+    "history": [],
+    "commits": [
+      {
+        "sha": "4005546c14c27219fd64d8ff42ef268547add3ed",
+        "branch": "feat/ppms-unified-environment-commands",
+        "timestamp": "2026-12-03T20:36:17+08:00",
+        "message": "docs(ppms): specify shared environment commands and approach defaults"
+      }
+    ],
+    "pr": null,
+    "completed": null,
+    "outcome": null
+  }
+}
