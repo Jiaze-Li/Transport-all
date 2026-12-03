@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-03T16:16:33.099Z",
+  "task": {
+    "id": "docs/ppms-preview-auto-retire",
+    "branch": "docs/ppms-preview-auto-retire",
+    "title": "docs/ppms-preview-auto-retire",
+    "task": "Development branch: docs/ppms-preview-auto-retire",
+    "started": "2026-12-04T00:16:14+08:00",
+    "status": "In progress",
+    "current": "docs(ppms): authorize safe automatic retirement of merged-task Preview containers",
+    "next": "",
+    "history": [],
+    "commits": [
+      {
+        "sha": "f59a3e80bb0cbebbd16c44d6c2212957608d3469",
+        "branch": "docs/ppms-preview-auto-retire",
+        "timestamp": "2026-12-04T00:16:14+08:00",
+        "message": "docs(ppms): authorize safe automatic retirement of merged-task Preview containers"
+      }
+    ],
+    "pr": null,
+    "completed": null,
+    "outcome": null
+  }
+}
