@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-03T15:33:49.360Z",
+  "updatedAt": "2026-12-03T15:37:29.749Z",
   "task": {
     "id": "feat/ppms-persistent-on-release",
     "branch": "feat/ppms-persistent-on-release",
@@ -8,7 +8,7 @@
     "task": "Development branch: feat/ppms-persistent-on-release",
     "started": "2026-12-03T21:01:24+08:00",
     "status": "In progress",
-    "current": "fix(ppms): authorize forced disconnect on single shutdown worker without racing controller lock",
+    "current": "test(ppms): restore non-timeout exit test and remove duplicate held-lock test",
     "next": "已收敛关闭安全门（超时与所有无效回读均需用户明确确认强制退出）并全量通过 CI（HEAD c1d146c），等待最终复验后授权 PR #20 进入 Ready 审查。",
     "history": [
       {
@@ -74,6 +74,10 @@
       {
         "at": "2026-12-03T23:33:29+08:00",
         "text": "test(ppms): align unfinished-shutdown close test with askyesno confirmation"
+      },
+      {
+        "at": "2026-12-03T23:37:13+08:00",
+        "text": "fix(ppms): authorize forced disconnect on single shutdown worker without racing controller lock"
       }
     ],
     "commits": [
@@ -178,6 +182,12 @@
         "branch": "feat/ppms-persistent-on-release",
         "timestamp": "2026-12-03T23:33:29+08:00",
         "message": "fix(ppms): authorize forced disconnect on single shutdown worker without racing controller lock"
+      },
+      {
+        "sha": "25312cb0a8e41161942c7eaac9c8540915c0f33d",
+        "branch": "feat/ppms-persistent-on-release",
+        "timestamp": "2026-12-03T23:37:13+08:00",
+        "message": "test(ppms): restore non-timeout exit test and remove duplicate held-lock test"
       }
     ],
     "pr": {
