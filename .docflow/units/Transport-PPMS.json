@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-03T02:52:48.969Z",
+  "updatedAt": "2026-12-03T12:03:00.963Z",
   "task": {
     "id": "Transport-PPMS",
     "branch": "Transport-PPMS",
@@ -8,7 +8,7 @@
     "task": "Development branch: Transport-PPMS",
     "started": "2026-11-27T23:24:15+08:00",
     "status": "In progress",
-    "current": "Merge pull request #17 from Jiaze-Li/feat/ppms-ramp-rate-limits",
+    "current": "Merge pull request #18 from Jiaze-Li/feat/ppms-preview-refresh-sync",
     "next": "改动已并入原仓库并发布到 v1.0；下一步在实验室仪器上做硬件检查。",
     "history": [
       {
@@ -70,6 +70,10 @@
       {
         "at": "2026-12-03T10:52:35+08:00",
         "text": "Merge pull request #15 from Jiaze-Li/pilot/ppms-correctness-check"
+      },
+      {
+        "at": "2026-12-03T20:02:48+08:00",
+        "text": "Merge pull request #17 from Jiaze-Li/feat/ppms-ramp-rate-limits"
       }
     ],
     "commits": [
@@ -168,6 +172,12 @@
         "branch": "Transport-PPMS",
         "timestamp": "2026-12-03T10:52:35+08:00",
         "message": "Merge pull request #17 from Jiaze-Li/feat/ppms-ramp-rate-limits"
+      },
+      {
+        "sha": "a2550d15d934e05e04097c02d822c857822030de",
+        "branch": "Transport-PPMS",
+        "timestamp": "2026-12-03T20:02:48+08:00",
+        "message": "Merge pull request #18 from Jiaze-Li/feat/ppms-preview-refresh-sync"
       }
     ],
     "pr": null,
