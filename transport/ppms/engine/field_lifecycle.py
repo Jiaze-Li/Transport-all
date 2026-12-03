@@ -126,6 +126,7 @@ def finalize_ppms_field_persistent(
     abort_event: threading.Event | None = None,
     on_readback: Callable[[dict[str, object]], None] | None = None,
     logger: Callable[[str], None] | None = None,
+    already_commanded: bool = False,
 ) -> PPMSFieldReleaseResult:
     """Safely transition a connected PPMS magnet to confirmed Persistent mode.
 
@@ -135,7 +136,11 @@ def finalize_ppms_field_persistent(
     for a safe stable readback before selecting the target so a mid-ramp
     measured field is never sent as a new setpoint.
     """
-    if remote is None or not getattr(remote, "connected", False):
+    if (
+        remote is None
+        or not getattr(remote, "connected", False)
+        or not hasattr(remote, "read_environment")
+    ):
         return PPMSFieldReleaseResult(
             outcome="skipped_disconnected",
             confirmed=False,
@@ -296,45 +301,46 @@ def finalize_ppms_field_persistent(
             )
 
     target_oe = intended_target_oe if intended_target_oe is not None else measured
-    try:
-        target_oe, rate_oe_s = validate_ppms_field_command(target_oe, rate_oe_s)
-        log(
-            f"PPMS field release: requesting Persistent at {target_oe:g} Oe "
-            f"(rate {rate_oe_s:g} Oe/s, current {status} {measured:+.7g} Oe)"
-        )
-        initial = remote.set_field(
-            target_oe, rate_oe_s, approach_code, PPMS_FIELD_END_MODE_PERSISTENT
-        )
-    except Exception as error:
-        return PPMSFieldReleaseResult(
-            outcome="failed",
-            confirmed=False,
-            command_sent=False,
-            target_oe=target_oe,
-            measured_oe=measured,
-            field_status=status,
-            message=f"Failed to command Persistent at {target_oe:g} Oe (last {status} at {measured:+.7g} Oe): {error}; check MultiVu",
-            error=str(error),
-        )
-
-    if isinstance(initial, dict):
-        emit_readback(initial)
+    if not already_commanded:
         try:
-            measured, status = _extract_field_readback(initial)
-            if is_ppms_field_persistent(status) and ppms_field_within_tolerance(
-                measured, target_oe
-            ):
-                return PPMSFieldReleaseResult(
-                    outcome="confirmed_persistent",
-                    confirmed=True,
-                    command_sent=True,
-                    target_oe=target_oe,
-                    measured_oe=measured,
-                    field_status=status,
-                    message=f"Field {target_oe:+g} Oe confirmed Persistent ({measured:+.7g} Oe)",
-                )
-        except Exception:
-            pass
+            target_oe, rate_oe_s = validate_ppms_field_command(target_oe, rate_oe_s)
+            log(
+                f"PPMS field release: requesting Persistent at {target_oe:g} Oe "
+                f"(rate {rate_oe_s:g} Oe/s, current {status} {measured:+.7g} Oe)"
+            )
+            initial = remote.set_field(
+                target_oe, rate_oe_s, approach_code, PPMS_FIELD_END_MODE_PERSISTENT
+            )
+        except Exception as error:
+            return PPMSFieldReleaseResult(
+                outcome="failed",
+                confirmed=False,
+                command_sent=False,
+                target_oe=target_oe,
+                measured_oe=measured,
+                field_status=status,
+                message=f"Failed to command Persistent at {target_oe:g} Oe (last {status} at {measured:+.7g} Oe): {error}; check MultiVu",
+                error=str(error),
+            )
+
+        if isinstance(initial, dict):
+            emit_readback(initial)
+            try:
+                measured, status = _extract_field_readback(initial)
+                if is_ppms_field_persistent(status) and ppms_field_within_tolerance(
+                    measured, target_oe
+                ):
+                    return PPMSFieldReleaseResult(
+                        outcome="confirmed_persistent",
+                        confirmed=True,
+                        command_sent=True,
+                        target_oe=target_oe,
+                        measured_oe=measured,
+                        field_status=status,
+                        message=f"Field {target_oe:+g} Oe confirmed Persistent ({measured:+.7g} Oe)",
+                    )
+            except Exception:
+                pass
 
     while True:
         if abort_event is not None and abort_event.is_set():

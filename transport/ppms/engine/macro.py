@@ -168,9 +168,12 @@ class MacroRunner:
             except Exception as error:
                 final_message = f"{message} (Persistent release failed: {error}; check MultiVu)"
             else:
-                if result.outcome == "confirmed_persistent":
+                if result is not None and result.outcome == "confirmed_persistent":
                     final_message = f"{message} ({result.message})"
-                elif result.outcome not in ("already_persistent", "skipped_disconnected"):
+                elif result is not None and result.outcome not in (
+                    "already_persistent",
+                    "skipped_disconnected",
+                ):
                     final_message = f"{message} ({result.message})"
             self._complete_finish(final_message)
 

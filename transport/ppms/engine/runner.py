@@ -2180,7 +2180,7 @@ class PPMSScanRunner:
                 if (
                     request.mode in PPMS_FIELD_COMMANDING_MODES
                     and not self.state.scan_field_zero_accepted
-                    and self.state.ppms_environment_controller.connected
+                    and getattr(self.state.ppms_environment_controller, "connected", False)
                 ):
                     try:
                         self._zero_field_after_interrupted_scan(
@@ -2203,7 +2203,8 @@ class PPMSScanRunner:
                 not macro_keeps_ownership
                 and not self.state.zero_persist_completed
                 and not self.state.field_release_attempted
-                and self.state.ppms_environment_controller.connected
+                and self.state.scan_field_note != PPMS_FIELD_NOT_ZEROED_TEXT
+                and getattr(self.state.ppms_environment_controller, "connected", False)
             ):
                 if self.state.scan_field_zero_accepted:
                     release_target = 0.0
@@ -2229,6 +2230,7 @@ class PPMSScanRunner:
                     ),
                     on_readback=publish_release_readback,
                     logger=lambda msg: self._log(sink, msg),
+                    already_commanded=self.state.scan_field_zero_accepted,
                 )
                 self.state.field_release_attempted = True
                 if release_result.outcome == "confirmed_persistent":

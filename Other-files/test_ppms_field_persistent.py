@@ -292,7 +292,7 @@ class PersistentSetpointTests(unittest.TestCase):
         self.press(panel, panel.set_ppms_field, (0, "StablePersistent"))
         panel.thread_log = lambda text: None
         panel.runner._zero_field_after_interrupted_scan(100., 1, sink=panel)
-        panel.state.ppms_environment_controller.set_field.assert_called_with(0., 100., 1, 1)
+        panel.state.ppms_environment_controller.set_field.assert_called_with(0., 100., 1, 0)
         self.assertEqual(panel.ppms_connection_var.get(),
                          "The scan clean-up now sets the field; Persistent no longer followed")
         self.assertIsNone(panel.state.persistent_watch)

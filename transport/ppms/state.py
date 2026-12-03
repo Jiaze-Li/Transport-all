@@ -287,7 +287,7 @@ class PPMSAppState:
                 and not after_worker
                 and self.active_scan_mode in PPMS_FIELD_COMMANDING_MODES
                 and not self.scan_field_zero_accepted
-                and self.ppms_environment_controller.connected
+                and getattr(self.ppms_environment_controller, "connected", False)
             ):
                 try:
                     rate = (
@@ -318,7 +318,7 @@ class PPMSAppState:
                     errors.append(
                         f"PPMS: zeroing/persisting the field before close failed: {error}"
                     )
-            elif self.ppms_environment_controller.connected and (
+            elif getattr(self.ppms_environment_controller, "connected", False) and (
                 not after_worker or not self.field_release_attempted
             ):
                 try:

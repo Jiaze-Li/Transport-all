@@ -282,6 +282,7 @@ class MacroPersistentLifecycleTests(unittest.TestCase):
         remote = FakeRemote(
             [
                 env_reading(4000.0, "StableDriven"),
+                env_reading(4000.0, "StableDriven"),
                 env_reading(4000.0, "StablePersistent"),
             ]
         )
