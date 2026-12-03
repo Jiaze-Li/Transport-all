@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-03T13:01:35.233Z",
+  "updatedAt": "2026-12-03T13:01:41.982Z",
   "task": {
     "id": "feat/ppms-persistent-on-release",
     "branch": "feat/ppms-persistent-on-release",
@@ -19,7 +19,14 @@
         "message": "docs(ppms): specify persistent magnet release and optional room-temperature return"
       }
     ],
-    "pr": null,
+    "pr": {
+      "number": 20,
+      "state": "open",
+      "title": "feat(ppms): ensure Persistent on field release and add optional zero field + 300 K return",
+      "url": "https://github.com/Jiaze-Li/Transport-all/pull/20",
+      "merged": false,
+      "updatedAt": "2026-12-03T13:01:27Z"
+    },
     "completed": null,
     "outcome": null
   }
