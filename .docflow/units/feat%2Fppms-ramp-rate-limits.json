@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-02T16:59:41.533Z",
+  "updatedAt": "2026-12-03T02:52:48.218Z",
   "task": {
     "id": "feat/ppms-ramp-rate-limits",
     "branch": "feat/ppms-ramp-rate-limits",
     "title": "feat/ppms-ramp-rate-limits",
     "task": "Development branch: feat/ppms-ramp-rate-limits",
     "started": "2026-12-02T23:57:43+08:00",
-    "status": "In progress",
+    "status": "Completed",
     "current": "docs(ppms): document 20 K/min limit in Macro README and remove temporary brief",
     "next": "PR #17 已完成 CI 与 Bot Review，等待用户确认并授权 merge。",
     "history": [
@@ -72,13 +72,15 @@
     ],
     "pr": {
       "number": 17,
-      "state": "open",
+      "state": "closed",
       "title": "feat(ppms): expand temperature ramp limit and centralize rate policies",
       "url": "https://github.com/Jiaze-Li/Transport-all/pull/17",
-      "merged": false,
-      "updatedAt": "2026-12-02T16:52:29Z"
+      "merged": true,
+      "mergedAt": "2026-12-03T02:52:36Z",
+      "closedAt": "2026-12-03T02:52:36Z",
+      "updatedAt": "2026-12-03T02:52:36Z"
     },
-    "completed": null,
-    "outcome": null
+    "completed": "2026-12-03T02:52:36Z",
+    "outcome": "Merged"
   }
 }
