@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-03T13:04:31.279Z",
+  "updatedAt": "2026-12-03T13:13:37.671Z",
   "task": {
     "id": "feat/ppms-unified-environment-commands",
     "branch": "feat/ppms-unified-environment-commands",
@@ -9,7 +9,7 @@
     "started": "2026-12-03T20:36:17+08:00",
     "status": "In progress",
     "current": "test(ppms): return target temperature on subsequent readbacks in nested scan test",
-    "next": "在独立 Preview 中手动验收 Set T (Fast settle=0) 与 Set H (Linear=0) 后，授权将 PR #19 标记为 Ready 并进入 review。",
+    "next": "PR #19 已通过 CI 与 pr-bot 审查（READY），等待授权合并。",
     "history": [
       {
         "at": "2026-12-03T20:47:59+08:00",
