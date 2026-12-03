@@ -588,9 +588,12 @@ class AppShell:
         self, *, disconnect_on_unconfirmed_persistent: bool = True
     ) -> None:
         try:
-            self.ppms_panel.safe_close_ppms(
-                disconnect_on_unconfirmed_persistent=disconnect_on_unconfirmed_persistent
-            )
+            if disconnect_on_unconfirmed_persistent:
+                self.ppms_panel.safe_close_ppms()
+            else:
+                self.ppms_panel.safe_close_ppms(
+                    disconnect_on_unconfirmed_persistent=False
+                )
         except BaseException as error:
             try:
                 self.append_log(f"PPMS safe close incomplete: {error}")
