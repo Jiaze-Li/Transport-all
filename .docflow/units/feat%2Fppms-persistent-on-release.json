@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-03T15:40:16.457Z",
+  "updatedAt": "2026-12-03T15:46:41.680Z",
   "task": {
     "id": "feat/ppms-persistent-on-release",
     "branch": "feat/ppms-persistent-on-release",
@@ -8,7 +8,7 @@
     "task": "Development branch: feat/ppms-persistent-on-release",
     "started": "2026-12-03T21:01:24+08:00",
     "status": "In progress",
-    "current": "test(ppms): restore non-timeout exit test and remove duplicate held-lock test",
+    "current": "ui(ppms): clarify queued room-temperature return button timing",
     "next": "已修复超时强制退出并发锁竞争并全量通过 CI（HEAD 25312cb），等待最终复验后授权 PR #20 进入 Ready 审查。",
     "history": [
       {
@@ -78,6 +78,10 @@
       {
         "at": "2026-12-03T23:37:13+08:00",
         "text": "fix(ppms): authorize forced disconnect on single shutdown worker without racing controller lock"
+      },
+      {
+        "at": "2026-12-03T23:46:25+08:00",
+        "text": "test(ppms): restore non-timeout exit test and remove duplicate held-lock test"
       }
     ],
     "commits": [
@@ -188,6 +192,12 @@
         "branch": "feat/ppms-persistent-on-release",
         "timestamp": "2026-12-03T23:37:13+08:00",
         "message": "test(ppms): restore non-timeout exit test and remove duplicate held-lock test"
+      },
+      {
+        "sha": "0352d3a751afe646814548e14c8a7d30117cc26a",
+        "branch": "feat/ppms-persistent-on-release",
+        "timestamp": "2026-12-03T23:46:25+08:00",
+        "message": "ui(ppms): clarify queued room-temperature return button timing"
       }
     ],
     "pr": {
