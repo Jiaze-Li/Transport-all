@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-03T12:48:29.162Z",
+  "updatedAt": "2026-12-03T12:50:59.081Z",
   "task": {
     "id": "feat/ppms-unified-environment-commands",
     "branch": "feat/ppms-unified-environment-commands",
@@ -8,12 +8,16 @@
     "task": "Development branch: feat/ppms-unified-environment-commands",
     "started": "2026-12-03T20:36:17+08:00",
     "status": "In progress",
-    "current": "feat(ppms): unify temperature and field command defaults and validation",
+    "current": "test(ppms): fix panel safety gate and nested_scan_worker kwargs in unified command tests",
     "next": "",
     "history": [
       {
         "at": "2026-12-03T20:47:59+08:00",
         "text": "docs(ppms): specify shared environment commands and approach defaults"
+      },
+      {
+        "at": "2026-12-03T20:50:42+08:00",
+        "text": "feat(ppms): unify temperature and field command defaults and validation"
       }
     ],
     "commits": [
@@ -28,6 +32,12 @@
         "branch": "feat/ppms-unified-environment-commands",
         "timestamp": "2026-12-03T20:47:59+08:00",
         "message": "feat(ppms): unify temperature and field command defaults and validation"
+      },
+      {
+        "sha": "3e1764c26a74e7e36a81048767c25c9a0a291bdd",
+        "branch": "feat/ppms-unified-environment-commands",
+        "timestamp": "2026-12-03T20:50:42+08:00",
+        "message": "test(ppms): fix panel safety gate and nested_scan_worker kwargs in unified command tests"
       }
     ],
     "pr": {
