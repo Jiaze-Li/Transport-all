@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-03T15:37:41.671Z",
+  "updatedAt": "2026-12-03T15:40:16.457Z",
   "task": {
     "id": "feat/ppms-persistent-on-release",
     "branch": "feat/ppms-persistent-on-release",
@@ -9,7 +9,7 @@
     "started": "2026-12-03T21:01:24+08:00",
     "status": "In progress",
     "current": "test(ppms): restore non-timeout exit test and remove duplicate held-lock test",
-    "next": "已收敛关闭安全门（超时与所有无效回读均需用户明确确认强制退出）并全量通过 CI（HEAD c1d146c），等待最终复验后授权 PR #20 进入 Ready 审查。",
+    "next": "已修复超时强制退出并发锁竞争并全量通过 CI（HEAD 25312cb），等待最终复验后授权 PR #20 进入 Ready 审查。",
     "history": [
       {
         "at": "2026-12-03T21:23:21+08:00",
