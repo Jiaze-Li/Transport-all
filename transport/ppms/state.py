@@ -21,7 +21,7 @@ from transport.ppms.engine.planning import (
 )
 from transport.ppms.protocol import (
     PPMS_FIELD_APPROACH_DEFAULT,
-    PPMS_FIELD_END_MODE_DRIVEN,
+    PPMS_FIELD_END_MODE_PERSISTENT,
     PPMS_FIELD_SHUTDOWN_FALLBACK_RATE_OE_S,
     validate_ppms_field_command,
 )
