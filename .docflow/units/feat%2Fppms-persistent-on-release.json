@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-03T13:37:11.060Z",
+  "updatedAt": "2026-12-03T13:40:22.955Z",
   "task": {
     "id": "feat/ppms-persistent-on-release",
     "branch": "feat/ppms-persistent-on-release",
@@ -8,7 +8,7 @@
     "task": "Development branch: feat/ppms-persistent-on-release",
     "started": "2026-12-03T21:01:24+08:00",
     "status": "In progress",
-    "current": "fix(ppms): guard stub remotes, avoid duplicate Persistent release, and align test expectations",
+    "current": "fix(ppms): ensure safe_close zeroing always sends Persistent and align remaining tests",
     "next": "",
     "history": [
       {
@@ -26,6 +26,10 @@
       {
         "at": "2026-12-03T21:36:39+08:00",
         "text": "fix(ppms): import field tolerances from qdinstrument in field_lifecycle"
+      },
+      {
+        "at": "2026-12-03T21:40:09+08:00",
+        "text": "fix(ppms): guard stub remotes, avoid duplicate Persistent release, and align test expectations"
       }
     ],
     "commits": [
@@ -58,6 +62,12 @@
         "branch": "feat/ppms-persistent-on-release",
         "timestamp": "2026-12-03T21:36:39+08:00",
         "message": "fix(ppms): guard stub remotes, avoid duplicate Persistent release, and align test expectations"
+      },
+      {
+        "sha": "92c482ecce19408bc2820d0c4ba81f251201dd0f",
+        "branch": "feat/ppms-persistent-on-release",
+        "timestamp": "2026-12-03T21:40:09+08:00",
+        "message": "fix(ppms): ensure safe_close zeroing always sends Persistent and align remaining tests"
       }
     ],
     "pr": {
