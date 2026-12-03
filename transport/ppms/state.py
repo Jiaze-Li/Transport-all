@@ -346,11 +346,7 @@ class PPMSAppState:
                             logger=report_warning,
                             already_commanded=True,
                         )
-                        if (
-                            not result.confirmed
-                            and result.outcome != "skipped_disconnected"
-                            and "float() argument" not in result.error
-                        ):
+                        if not result.confirmed and result.outcome != "skipped_disconnected":
                             self.field_ownership.record_release(result)
                             persistent_confirmed_or_na = False
                             errors.append(result.message)

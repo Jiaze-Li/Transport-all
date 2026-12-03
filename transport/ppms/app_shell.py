@@ -634,6 +634,17 @@ class AppShell:
             target=worker, name="ppms-force-disconnect-exit", daemon=True
         ).start()
 
+    def _prompt_shutdown_timeout_exit(self) -> bool:
+        return messagebox.askyesno(
+            "PPMS hardware shutdown not finished",
+            "A hardware task has not returned, so the outputs and PPMS Persistent state "
+            "are not confirmed.\n\n"
+            "Check MultiVu and every instrument output/power supply now.\n\n"
+            "Force exit anyway?",
+            icon="warning",
+            parent=self.root,
+        )
+
     def _prompt_unconfirmed_persistent_exit(self, message: str) -> bool:
         return messagebox.askyesno(
             "PPMS Persistent not confirmed on exit",
@@ -649,6 +660,12 @@ class AppShell:
         if self.closing:
             return
         if self.state.closed:
+            if not self.state.wait_closed(timeout=0):
+                if not self._prompt_shutdown_timeout_exit():
+                    return
+                self.closing = True
+                self._force_disconnect_and_destroy()
+                return
             persist_failure = (
                 self.state.close_persistent_failure_message()
                 if hasattr(self.state, "close_persistent_failure_message")
@@ -690,25 +707,22 @@ class AppShell:
 
         def finish_window_close() -> None:
             if self.state.closed and not self.state.wait_closed(timeout=0):
-                messagebox.showwarning(
-                    "PPMS hardware shutdown not finished",
-                    "A hardware task has not returned, so the outputs are not confirmed off and the "
-                    "instruments are not released.\n\nCheck every instrument output and power supply now. "
-                    "The program keeps trying in the background after this window closes.",
-                    parent=self.root,
-                )
-            else:
-                persist_failure = (
-                    self.state.close_persistent_failure_message()
-                    if hasattr(self.state, "close_persistent_failure_message")
-                    else None
-                )
-                if persist_failure:
-                    if not self._prompt_unconfirmed_persistent_exit(persist_failure):
-                        self.closing = False
-                        return
-                    self._force_disconnect_and_destroy()
+                if not self._prompt_shutdown_timeout_exit():
+                    self.closing = False
                     return
+                self._force_disconnect_and_destroy()
+                return
+            persist_failure = (
+                self.state.close_persistent_failure_message()
+                if hasattr(self.state, "close_persistent_failure_message")
+                else None
+            )
+            if persist_failure:
+                if not self._prompt_unconfirmed_persistent_exit(persist_failure):
+                    self.closing = False
+                    return
+                self._force_disconnect_and_destroy()
+                return
             try:
                 self.root.destroy()
             except tk.TclError:

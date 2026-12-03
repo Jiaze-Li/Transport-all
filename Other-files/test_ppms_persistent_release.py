@@ -626,6 +626,68 @@ class P1ReviewRegressionTests(unittest.TestCase):
         self.assertEqual(remote.field_calls[0][3], PPMS_FIELD_END_MODE_PERSISTENT)
         self.assertEqual(remote.disconnect_calls, 1)
 
+    def test_p1_safe_close_treats_invalid_none_readback_as_unconfirmed(self):
+        state = PPMSAppState()
+        state.scan_running = True
+        state.active_scan_mode = "Field"
+        remote = FakeRemote([{"field_oe": None, "field_status": "StableDriven"}])
+        remote.read_environment = lambda: {"field_oe": None, "field_status": "StableDriven"}
+        state.ppms_environment_controller = remote
+        state.safe_close(
+            close_persist_timeout_s=0.0,
+            disconnect_on_unconfirmed_persistent=False,
+        )
+        self.assertIsNotNone(state.close_persistent_failure_message())
+        self.assertTrue(remote.connected)
+        self.assertEqual(remote.disconnect_calls, 0)
+
+    def test_p1_app_shell_close_timeout_requires_user_confirmation(self):
+        from transport.ppms import app_shell as shell_mod
+
+        shell = shell_mod.AppShell.__new__(shell_mod.AppShell)
+        shell.closing = False
+        shell.root = mock.Mock()
+        shell.state = PPMSAppState()
+        remote = FakeRemote([env_reading(1000.0, "StableDriven")])
+        shell.state.ppms_environment_controller = remote
+        shell.state.closed = False
+        shell.state.wait_closed = lambda timeout=None: False
+        shell.state.wait_window_may_close = lambda timeout=None: True
+        ui_done = threading.Event()
+        ui_callbacks = []
+
+        def post_ui(cb):
+            ui_callbacks.append(cb)
+            ui_done.set()
+
+        shell.post_ui = post_ui
+        shell.append_log = mock.Mock()
+
+        def fake_close_hw(**_kw):
+            shell.state.closed = True
+
+        shell.safe_close_hardware = fake_close_hw
+
+        with mock.patch.object(
+            shell_mod.messagebox, "askyesno", side_effect=[True, False, True]
+        ) as ask:
+            shell.request_close()
+            self.assertTrue(ui_done.wait(timeout=5.0))
+            ui_callbacks.pop(0)()
+            self.assertEqual(ask.call_count, 2)
+            self.assertIn("shutdown not finished", ask.call_args_list[1].args[0])
+            shell.root.destroy.assert_not_called()
+            self.assertFalse(shell.closing)
+            self.assertTrue(remote.connected)
+
+            ui_done.clear()
+            shell.request_close()
+            self.assertEqual(ask.call_count, 3)
+            self.assertTrue(ui_done.wait(timeout=5.0))
+            ui_callbacks.pop(0)()
+            self.assertEqual(remote.disconnect_calls, 1)
+            shell.root.destroy.assert_called_once()
+
     def test_p1_300k_failure_after_zero_does_not_recommand_old_scan_field(self):
         state = PPMSAppState()
         state.zero_persist_pending = True
