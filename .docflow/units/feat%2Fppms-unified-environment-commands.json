@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-03T12:50:59.081Z",
+  "updatedAt": "2026-12-03T12:53:43.599Z",
   "task": {
     "id": "feat/ppms-unified-environment-commands",
     "branch": "feat/ppms-unified-environment-commands",
@@ -8,7 +8,7 @@
     "task": "Development branch: feat/ppms-unified-environment-commands",
     "started": "2026-12-03T20:36:17+08:00",
     "status": "In progress",
-    "current": "test(ppms): fix panel safety gate and nested_scan_worker kwargs in unified command tests",
+    "current": "test(ppms): provide current_rms_ma in nested scan settings fixture",
     "next": "",
     "history": [
       {
@@ -18,6 +18,10 @@
       {
         "at": "2026-12-03T20:50:42+08:00",
         "text": "feat(ppms): unify temperature and field command defaults and validation"
+      },
+      {
+        "at": "2026-12-03T20:53:29+08:00",
+        "text": "test(ppms): fix panel safety gate and nested_scan_worker kwargs in unified command tests"
       }
     ],
     "commits": [
@@ -38,6 +42,12 @@
         "branch": "feat/ppms-unified-environment-commands",
         "timestamp": "2026-12-03T20:50:42+08:00",
         "message": "test(ppms): fix panel safety gate and nested_scan_worker kwargs in unified command tests"
+      },
+      {
+        "sha": "e652d3e1de52abccadc5a4d5566c72a9024d9bb0",
+        "branch": "feat/ppms-unified-environment-commands",
+        "timestamp": "2026-12-03T20:53:29+08:00",
+        "message": "test(ppms): provide current_rms_ma in nested scan settings fixture"
       }
     ],
     "pr": {
