@@ -4798,7 +4798,7 @@ class PPMSPanelView:
         elif not outputs_confirmed:
             text = f"The scan {outcome}, but the 6221 was not confirmed at zero: CHECK IT.\n\n{zeroing}"
             self._show_error_later("PPMS outputs", text)
-        elif field_note and "check multivu" in field_note.casefold():
+        elif self.state.field_ownership.release_state == "release_failed":
             self._show_error_later(
                 label,
                 f"Scan data was saved, but PPMS Persistent release was not confirmed.\n\n{zeroing}",
@@ -4812,7 +4812,7 @@ class PPMSPanelView:
         live readbacks, safety warnings and the log keep running behind it."""
         try:
             self.root.after(0, show)
-        except tk.TclError:
+        except (tk.TclError, AttributeError):
             pass
 
     def _show_error_later(self, title: str, text: str) -> None:
