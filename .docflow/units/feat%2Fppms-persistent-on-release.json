@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-03T15:46:45.702Z",
+  "updatedAt": "2026-12-03T15:49:27.342Z",
   "task": {
     "id": "feat/ppms-persistent-on-release",
     "branch": "feat/ppms-persistent-on-release",
@@ -9,7 +9,7 @@
     "started": "2026-12-03T21:01:24+08:00",
     "status": "In progress",
     "current": "ui(ppms): clarify queued room-temperature return button timing",
-    "next": "已修复超时强制退出并发锁竞争并全量通过 CI（HEAD 25312cb），等待最终复验后授权 PR #20 进入 Ready 审查。",
+    "next": "已完成 Zero field + 300 K after measurement 文案同步并通过全量 CI（HEAD 0352d3a），等待 Preview 验收后授权 PR #20 进入 Ready 审查。",
     "history": [
       {
         "at": "2026-12-03T21:23:21+08:00",
