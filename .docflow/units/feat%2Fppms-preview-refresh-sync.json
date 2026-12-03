@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-03T12:02:17.408Z",
+  "updatedAt": "2026-12-03T12:03:04.070Z",
   "task": {
     "id": "feat/ppms-preview-refresh-sync",
     "branch": "feat/ppms-preview-refresh-sync",
     "title": "feat/ppms-preview-refresh-sync",
     "task": "Development branch: feat/ppms-preview-refresh-sync",
     "started": "2026-12-03T10:56:32+08:00",
-    "status": "In progress",
+    "status": "Completed",
     "current": "fix(preview): harden fast-forward against ignored overwrite and fetch race",
     "next": "PR #18 已通过 CI 与 Bot review（READY），等待授权合并及主目录一次性同步。",
     "history": [
@@ -42,13 +42,15 @@
     ],
     "pr": {
       "number": 18,
-      "state": "open",
+      "state": "closed",
       "title": "feat(preview): refresh latest merged PPMS version safely",
       "url": "https://github.com/Jiaze-Li/Transport-all/pull/18",
-      "merged": false,
-      "updatedAt": "2026-12-03T11:29:30Z"
+      "merged": true,
+      "mergedAt": "2026-12-03T12:02:48Z",
+      "closedAt": "2026-12-03T12:02:48Z",
+      "updatedAt": "2026-12-03T12:02:48Z"
     },
-    "completed": null,
-    "outcome": null
+    "completed": "2026-12-03T12:02:48Z",
+    "outcome": "Merged"
   }
 }
