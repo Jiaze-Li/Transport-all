@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-03T13:01:35.233Z",
+  "task": {
+    "id": "feat/ppms-persistent-on-release",
+    "branch": "feat/ppms-persistent-on-release",
+    "title": "feat/ppms-persistent-on-release",
+    "task": "Development branch: feat/ppms-persistent-on-release",
+    "started": "2026-12-03T21:01:24+08:00",
+    "status": "In progress",
+    "current": "docs(ppms): specify persistent magnet release and optional room-temperature return",
+    "next": "",
+    "history": [],
+    "commits": [
+      {
+        "sha": "8026192ca89570c9db7bf58d1efd05ee6c265957",
+        "branch": "feat/ppms-persistent-on-release",
+        "timestamp": "2026-12-03T21:01:24+08:00",
+        "message": "docs(ppms): specify persistent magnet release and optional room-temperature return"
+      }
+    ],
+    "pr": null,
+    "completed": null,
+    "outcome": null
+  }
+}
