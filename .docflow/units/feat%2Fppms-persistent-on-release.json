@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-03T13:40:25.506Z",
+  "updatedAt": "2026-12-03T13:43:38.172Z",
   "task": {
     "id": "feat/ppms-persistent-on-release",
     "branch": "feat/ppms-persistent-on-release",
@@ -8,7 +8,7 @@
     "task": "Development branch: feat/ppms-persistent-on-release",
     "started": "2026-12-03T21:01:24+08:00",
     "status": "In progress",
-    "current": "fix(ppms): ensure safe_close zeroing always sends Persistent and align remaining tests",
+    "current": "fix(ppms): import PPMS_FIELD_END_MODE_PERSISTENT in state.py",
     "next": "",
     "history": [
       {
@@ -30,6 +30,10 @@
       {
         "at": "2026-12-03T21:40:09+08:00",
         "text": "fix(ppms): guard stub remotes, avoid duplicate Persistent release, and align test expectations"
+      },
+      {
+        "at": "2026-12-03T21:43:21+08:00",
+        "text": "fix(ppms): ensure safe_close zeroing always sends Persistent and align remaining tests"
       }
     ],
     "commits": [
@@ -68,6 +72,12 @@
         "branch": "feat/ppms-persistent-on-release",
         "timestamp": "2026-12-03T21:40:09+08:00",
         "message": "fix(ppms): ensure safe_close zeroing always sends Persistent and align remaining tests"
+      },
+      {
+        "sha": "2b023aa451420db28eb29d761a1ac83e9e094a1a",
+        "branch": "feat/ppms-persistent-on-release",
+        "timestamp": "2026-12-03T21:43:21+08:00",
+        "message": "fix(ppms): import PPMS_FIELD_END_MODE_PERSISTENT in state.py"
       }
     ],
     "pr": {
