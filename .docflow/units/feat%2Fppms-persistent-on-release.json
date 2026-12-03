@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-03T15:51:36.454Z",
+  "updatedAt": "2026-12-03T15:55:48.073Z",
   "task": {
     "id": "feat/ppms-persistent-on-release",
     "branch": "feat/ppms-persistent-on-release",
@@ -8,7 +8,7 @@
     "task": "Development branch: feat/ppms-persistent-on-release",
     "started": "2026-12-03T21:01:24+08:00",
     "status": "In progress",
-    "current": "ui(ppms): shorten post-scan return label and fit button to text",
+    "current": "ui(ppms): express post-scan return target as 0 Oe and 300 K",
     "next": "已完成 Zero field + 300 K after measurement 文案同步并通过全量 CI（HEAD 0352d3a），等待 Preview 验收后授权 PR #20 进入 Ready 审查。",
     "history": [
       {
@@ -86,6 +86,10 @@
       {
         "at": "2026-12-03T23:51:16+08:00",
         "text": "ui(ppms): clarify queued room-temperature return button timing"
+      },
+      {
+        "at": "2026-12-03T23:55:32+08:00",
+        "text": "ui(ppms): shorten post-scan return label and fit button to text"
       }
     ],
     "commits": [
@@ -208,6 +212,12 @@
         "branch": "feat/ppms-persistent-on-release",
         "timestamp": "2026-12-03T23:51:16+08:00",
         "message": "ui(ppms): shorten post-scan return label and fit button to text"
+      },
+      {
+        "sha": "f69fec66a2852ada6d21293b5ed028c90777cdc7",
+        "branch": "feat/ppms-persistent-on-release",
+        "timestamp": "2026-12-03T23:55:32+08:00",
+        "message": "ui(ppms): express post-scan return target as 0 Oe and 300 K"
       }
     ],
     "pr": {
