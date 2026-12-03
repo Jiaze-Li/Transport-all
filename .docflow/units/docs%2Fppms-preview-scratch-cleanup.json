@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-03T13:21:39.218Z",
+  "updatedAt": "2026-12-03T13:26:10.971Z",
   "task": {
     "id": "docs/ppms-preview-scratch-cleanup",
     "branch": "docs/ppms-preview-scratch-cleanup",
     "title": "docs/ppms-preview-scratch-cleanup",
     "task": "Development branch: docs/ppms-preview-scratch-cleanup",
     "started": "2026-12-03T21:21:20+08:00",
-    "status": "In progress",
+    "status": "Completed",
     "current": "docs(ppms): authorize narrowly scoped post-merge preview scratch cleanup",
     "next": "",
     "history": [],
@@ -21,13 +21,15 @@
     ],
     "pr": {
       "number": 21,
-      "state": "open",
+      "state": "closed",
       "title": "docs(ppms): allow safe cleanup of disposable Preview scratch after merge",
       "url": "https://github.com/Jiaze-Li/Transport-all/pull/21",
-      "merged": false,
-      "updatedAt": "2026-12-03T13:21:23Z"
+      "merged": true,
+      "mergedAt": "2026-12-03T13:25:57Z",
+      "closedAt": "2026-12-03T13:25:57Z",
+      "updatedAt": "2026-12-03T13:25:57Z"
     },
-    "completed": null,
-    "outcome": null
+    "completed": "2026-12-03T13:25:57Z",
+    "outcome": "Merged"
   }
 }
