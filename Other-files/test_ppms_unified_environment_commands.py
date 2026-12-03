@@ -69,6 +69,8 @@ class UnifiedEnvironmentCommandTests(unittest.TestCase):
             "field_status": "Persistent",
         }
         panel.state.ppms_environment_controller = remote
+        panel.ppms_control_safety_var.set(True)
+        panel.motor_service = mock.Mock(pending=False)
         panel.state.ppms_executor = mock.Mock()
         panel.state.ppms_executor.submit.side_effect = (
             lambda fn: mock.Mock(
@@ -146,8 +148,8 @@ class UnifiedEnvironmentCommandTests(unittest.TestCase):
         }
         runner.nested_scan_worker(
             sequence=((1, 1, 1, 500.0),),
-            rate_oe_s=100.0,
-            stable_s=0.0,
+            rate=100.0,
+            stable=0.0,
             approach=PPMS_FIELD_APPROACH_DEFAULT,
             settings=settings,
         )
