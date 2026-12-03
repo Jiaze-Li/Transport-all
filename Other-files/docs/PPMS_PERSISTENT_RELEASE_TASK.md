@@ -1,7 +1,7 @@
 # PPMS magnet ownership: Persistent on release, optional return to 300 K / 0 Oe
 
 Status: requirements-only draft; implementation pending PR #19.
-User decision (2026-12-03): any time the program relinquishes magnetic-field control, it must attempt a safe transition to confirmed Persistent instead of leaving the magnet Driven unnecessarily (helium consumption). Change the existing optional "Zero field + persist after scan" action to "Zero field + 300 K after scan" for returning the sample environment to room temperature and zero field. Persistent is a mandatory lifecycle policy, not an opt-in action.
+User decision (2026-12-03): any time the program relinquishes magnetic-field control, it must attempt a safe transition to confirmed Persistent instead of leaving the magnet Driven unnecessarily (helium consumption). Change the existing optional "Zero field + persist after scan" action to "0 Oe + 300 K after scan" for returning the sample environment to room temperature and zero field. Persistent is a mandatory lifecycle policy, not an opt-in action.
 
 ## Dependency and scope
 
@@ -18,9 +18,9 @@ This task is intentionally separate from PR #19 (unified temperature/field comma
 - A field already safely confirmed Persistent at the intended field requires no redundant setting command. For a Driven-to-Persistent change, use the existing supported hardware API with canonical field approach/end-mode semantics. Determine the intended field from the owning command or validated live state; wait for safe stable readback and confirm Persistent at the intended field within existing tolerances. Distinguish command accepted, transitioning, confirmed, timed out, blocked, and failed; a sent command is not proof of Persistent.
 - Fail safely: disconnected/unreachable PPMS, invalid/stale readback, unsafe magnet status, faults, timeout, or denied setting command cannot guarantee Persistent. Do not guess, force an unsafe command, issue unbounded retries, or suppress the existing output-off/close safety mechanisms. Keep bounded waiting, explicit warnings with last known state and instruction to check MultiVu; do not report normal successful release/confirmation if not verified. For an explicit disconnect/normal close, require confirmed Persistent where communication and safe operation permit; if confirmation cannot be obtained, present the failure and a clear deliberate user override/close path so emergencies or hung hardware do not trap the user indefinitely. Preserve existing window-independent resource ownership and cleanup handoff; make close limits and fallback semantics explicit. A crash, power loss or OS force-kill cannot be guaranteed to transition hardware: document this limitation rather than promising the impossible.
 
-## Optional "Zero field + 300 K after scan" action
+## Optional "0 Oe + 300 K after scan" action
 
-Replace the existing queued/cancellable "Zero field + persist after scan" button with "Zero field + 300 K after scan" (after scan). This is an opt-in return-to-room-temperature action; Persistent is mandatory regardless of button state.
+Replace the existing queued/cancellable "Zero field + persist after scan" button with "0 Oe + 300 K after scan" (after scan). This is an opt-in return-to-room-temperature action; Persistent is mandatory regardless of button state.
 
 On normal completion with the action queued:
 1. Finish recording measurement data and shut measurement outputs off using existing verified safety routines.

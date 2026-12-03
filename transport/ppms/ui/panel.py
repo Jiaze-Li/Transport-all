@@ -1033,7 +1033,7 @@ class PPMSPanelView:
         )
         self.ppms_zero_persist_button = ttk.Button(
             actions,
-            text="Zero field + 300 K after scan",
+            text="0 Oe + 300 K after scan",
             command=self._queue_ppms_zero_persist,
             width=0,
             state="disabled",
@@ -4321,7 +4321,7 @@ class PPMSPanelView:
         self.state.scan_stop_button = ""
         self.state.zero_persist_pending = False
         self.ppms_zero_persist_button.configure(
-            text="Zero field + 300 K after scan"
+            text="0 Oe + 300 K after scan"
         )
         self.state.active_scan_mode = mode
         self.ppms_plot_addresses = dict(zip(active_lockins, addresses))
@@ -4420,14 +4420,14 @@ class PPMSPanelView:
         if self.state.zero_persist_pending:
             self.state.zero_persist_pending = False
             self.ppms_zero_persist_button.configure(
-                text="Zero field + 300 K after scan"
+                text="0 Oe + 300 K after scan"
             )
             self.ppms_field_scan_status_var.set(
                 "Zero field + 300 K after this scan: cancelled"
             )
             return
         self.state.zero_persist_pending = True
-        self.ppms_zero_persist_button.configure(text="Queued: zero + 300 K")
+        self.ppms_zero_persist_button.configure(text="Queued: 0 Oe + 300 K")
         self.ppms_field_scan_status_var.set(
             "Queued: after this scan completes normally, outputs turn off, field zeros + Persistent, then warms to 300 K; click again to cancel"
         )
@@ -4592,7 +4592,7 @@ class PPMSPanelView:
     def on_zero_persist_button_reset(self) -> None:
         if not self.shell.closing:
             self.ppms_zero_persist_button.configure(
-                text="Zero field + 300 K after scan"
+                text="0 Oe + 300 K after scan"
             )
 
     def capture_plot_snapshots(self, recorder, points: int) -> None:
