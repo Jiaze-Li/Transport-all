@@ -215,6 +215,56 @@ class TestPPMSProtocolModule(unittest.TestCase):
 
         self.assertEqual(runner.PPMS_FIELD_RATE_DEFAULT_OE_S, PPMS_FIELD_RATE_DEFAULT_OE_S)
 
+    def test_shared_approach_vocabulary_defaults_and_validation(self):
+        import transport.ppms.protocol as protocol
+
+        self.assertEqual(protocol.PPMS_TEMPERATURE_APPROACH_FAST_SETTLE, 0)
+        self.assertEqual(protocol.PPMS_TEMPERATURE_APPROACH_NO_OVERSHOOT, 1)
+        self.assertEqual(protocol.PPMS_TEMPERATURE_APPROACH_DEFAULT, 0)
+        self.assertEqual(protocol.PPMS_TEMPERATURE_APPROACH_DEFAULT_LABEL, "Fast settle")
+
+        self.assertEqual(protocol.PPMS_FIELD_APPROACH_LINEAR, 0)
+        self.assertEqual(protocol.PPMS_FIELD_APPROACH_NO_OVERSHOOT, 1)
+        self.assertEqual(protocol.PPMS_FIELD_APPROACH_OSCILLATE, 2)
+        self.assertEqual(protocol.PPMS_FIELD_APPROACH_DEFAULT, 0)
+        self.assertEqual(protocol.PPMS_FIELD_APPROACH_DEFAULT_LABEL, "Linear")
+
+        self.assertEqual(protocol.PPMS_FIELD_END_MODE_PERSISTENT, 0)
+        self.assertEqual(protocol.PPMS_FIELD_END_MODE_DRIVEN, 1)
+        self.assertEqual(protocol.PPMS_FIELD_MANUAL_END_MODE_DEFAULT, 0)
+        self.assertEqual(protocol.PPMS_FIELD_SCAN_END_MODE, 1)
+        self.assertEqual(protocol.PPMS_FIELD_MACRO_DEFAULT_END_MODE, 1)
+
+        self.assertEqual(protocol.ppms_temperature_approach_code("Fast settle"), 0)
+        self.assertEqual(protocol.ppms_temperature_approach_code("No overshoot"), 1)
+        self.assertEqual(protocol.ppms_temperature_approach_label(0), "Fast settle")
+        self.assertEqual(protocol.ppms_temperature_approach_label(1), "No overshoot")
+
+        self.assertEqual(protocol.ppms_field_approach_code("Linear"), 0)
+        self.assertEqual(protocol.ppms_field_approach_code("No overshoot"), 1)
+        self.assertEqual(protocol.ppms_field_approach_code("Oscillate"), 2)
+        self.assertEqual(protocol.ppms_field_approach_label(0), "Linear")
+        self.assertEqual(protocol.ppms_field_approach_label(1), "No overshoot")
+        self.assertEqual(protocol.ppms_field_approach_label(2), "Oscillate")
+
+        self.assertEqual(protocol.normalize_ppms_temperature_command(300.0, 10.0), (300.0, 10.0, 0))
+        self.assertEqual(protocol.normalize_ppms_temperature_command(300.0, 10.0, 1.0), (300.0, 10.0, 1))
+        self.assertEqual(protocol.normalize_ppms_field_command(1000.0, 100.0), (1000.0, 100.0, 0, 1))
+        self.assertEqual(protocol.normalize_ppms_field_command(1000.0, 100.0, 2.0, 0.0), (1000.0, 100.0, 2, 0))
+
+        for bad in (2, -1, 1.5, float("nan"), float("inf"), True, False, None, "0"):
+            with self.subTest(bad_temp_approach=bad):
+                with self.assertRaises(ValueError):
+                    protocol.validate_ppms_temperature_approach(bad)
+        for bad in (3, -1, 0.5, float("nan"), float("inf"), True, False, None, "0"):
+            with self.subTest(bad_field_approach=bad):
+                with self.assertRaises(ValueError):
+                    protocol.validate_ppms_field_approach(bad)
+        for bad in (2, -1, 0.5, float("nan"), True, False, None, "1"):
+            with self.subTest(bad_field_mode=bad):
+                with self.assertRaises(ValueError):
+                    protocol.validate_ppms_field_mode(bad)
+
 
 if __name__ == "__main__":
     unittest.main()

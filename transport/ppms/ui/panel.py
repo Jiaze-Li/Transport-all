@@ -88,11 +88,19 @@ from transport.ppms.engine.runner import (
     ppms_sr830_address,
 )
 from transport.ppms.protocol import (
+    PPMS_FIELD_APPROACH_DEFAULT_LABEL,
+    PPMS_FIELD_END_MODE_PERSISTENT,
+    PPMS_FIELD_MANUAL_END_MODE_DEFAULT_LABEL,
+    PPMS_FIELD_PERSIST_ZERO_APPROACH,
     PPMS_FIELD_RATE_DEFAULT_OE_S,
+    PPMS_TEMPERATURE_APPROACH_DEFAULT_LABEL,
     PPMS_TEMPERATURE_DEFAULT_RATE_K_MIN,
     PPMS_TEMPERATURE_LOW_BOUNDARY_K,
     PPMS_TEMPERATURE_LOW_MAX_RATE_K_MIN,
+    ppms_field_approach_code,
+    ppms_field_mode_code,
     ppms_scan_temperature_segments,
+    ppms_temperature_approach_code,
     validate_ppms_field_command,
     validate_ppms_temperature_command,
 )
@@ -249,13 +257,19 @@ class PPMSPanelView:
         self.ppms_temperature_target_var.trace_add(
             "write", self._ppms_adjust_low_temperature_rate
         )
-        self.ppms_temperature_approach_var = tk.StringVar(value="No overshoot")
+        self.ppms_temperature_approach_var = tk.StringVar(
+            value=PPMS_TEMPERATURE_APPROACH_DEFAULT_LABEL
+        )
         self.ppms_field_target_var = tk.StringVar(value="0")
         self.ppms_field_rate_var = tk.StringVar(
             value=f"{PPMS_FIELD_RATE_DEFAULT_OE_S:g}"
         )
-        self.ppms_field_approach_var = tk.StringVar(value="No overshoot")
-        self.ppms_field_mode_var = tk.StringVar(value="Persistent")
+        self.ppms_field_approach_var = tk.StringVar(
+            value=PPMS_FIELD_APPROACH_DEFAULT_LABEL
+        )
+        self.ppms_field_mode_var = tk.StringVar(
+            value=PPMS_FIELD_MANUAL_END_MODE_DEFAULT_LABEL
+        )
         self.ppms_field_step_var = tk.StringVar(value="1000")
         self.ppms_field_scan_start_var = tk.StringVar(value="0")
         self.ppms_field_scan_end_var = tk.StringVar(value="0")
@@ -1557,22 +1571,13 @@ class PPMSPanelView:
             )
 
     def _ppms_temperature_approach_code(self, label: str) -> int:
-        try:
-            return {"Fast settle": 0, "No overshoot": 1}[str(label)]
-        except KeyError as error:
-            raise ValueError("Please select a valid PPMS temperature approach") from error
+        return ppms_temperature_approach_code(label)
 
     def _ppms_field_approach_code(self, label: str) -> int:
-        try:
-            return {"Linear": 0, "No overshoot": 1, "Oscillate": 2}[str(label)]
-        except KeyError as error:
-            raise ValueError("Please select a valid PPMS field approach") from error
+        return ppms_field_approach_code(label)
 
     def _ppms_field_mode_code(self, label: str) -> int:
-        try:
-            return {"Persistent": 0, "Driven": 1}[str(label)]
-        except KeyError as error:
-            raise ValueError("Please select a valid PPMS field end mode") from error
+        return ppms_field_mode_code(label)
 
     def _ppms_adjust_low_temperature_rate(self, *_args) -> None:
         try:
@@ -1830,7 +1835,12 @@ class PPMSPanelView:
                     f"Field not yet stable, not switching to Persistent: {data.get('field_status')}"
                 )
             target, _ = validate_ppms_field_command(float(data["field_oe"]), rate)
-            result = remote.set_field(target, rate, 0, 0)
+            result = remote.set_field(
+                target,
+                rate,
+                PPMS_FIELD_PERSIST_ZERO_APPROACH,
+                PPMS_FIELD_END_MODE_PERSISTENT,
+            )
             return dict(
                 result,
                 command_verification=(

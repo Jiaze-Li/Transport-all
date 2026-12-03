@@ -20,8 +20,14 @@ from transport.common.settling import (
 from transport.common.validation import validate_transport_scan_settings
 from transport.core.scan_sequences import ppms_scan_axis
 from transport.ppms.protocol import (
+    PPMS_FIELD_APPROACH_DEFAULT,
+    PPMS_FIELD_MACRO_DEFAULT_END_MODE,
+    PPMS_TEMPERATURE_APPROACH_DEFAULT,
     PPMS_TEMPERATURE_LOW_MAX_RATE_K_MIN,
+    validate_ppms_field_approach,
     validate_ppms_field_command,
+    validate_ppms_field_mode,
+    validate_ppms_temperature_approach,
     validate_ppms_temperature_command,
 )
 
@@ -156,27 +162,35 @@ def parse_ppms_macro(text):
             if op == "TEMP" and len(values) in (1, 2, 3):
                 target = values[0]
                 rate = values[1] if len(values) > 1 else None
-                approach = values[2] if len(values) > 2 else 0.0
+                approach_raw = (
+                    values[2]
+                    if len(values) > 2
+                    else PPMS_TEMPERATURE_APPROACH_DEFAULT
+                )
                 validate_ppms_temperature_command(
                     target,
                     PPMS_TEMPERATURE_LOW_MAX_RATE_K_MIN if rate is None else rate,
                     last_temp_k,
                 )
-                if approach not in (0, 1):
-                    raise ValueError("Temperature approach only supports 0/1")
-                values = (target, rate, int(approach))
+                approach = validate_ppms_temperature_approach(approach_raw)
+                values = (target, rate, approach)
                 targets["TEMP"] = target
                 last_temp_k = target
             elif op == "FIELD" and len(values) in (2, 4):
                 target, rate = validate_ppms_field_command(*values[:2])
-                approach, mode = values[2:] if len(values) == 4 else (0, 1)
-                if approach not in (0, 1, 2) or mode not in (0, 1):
-                    raise ValueError(
-                        "Field approach is 0/1/2, mode is 0(Persistent)/1(Driven)"
+                approach_raw, mode_raw = (
+                    values[2:]
+                    if len(values) == 4
+                    else (
+                        PPMS_FIELD_APPROACH_DEFAULT,
+                        PPMS_FIELD_MACRO_DEFAULT_END_MODE,
                     )
-                values = (target, rate, int(approach), int(mode))
+                )
+                approach = validate_ppms_field_approach(approach_raw)
+                mode = validate_ppms_field_mode(mode_raw)
+                values = (target, rate, approach, mode)
                 targets["FIELD"] = target
-                targets["FIELD_MODE"] = int(mode)
+                targets["FIELD_MODE"] = mode
             elif op == "WAIT" and len(values) == 1:
                 if not 0 <= values[0] <= 86400:
                     raise ValueError("Wait time range is 0–86400 s")

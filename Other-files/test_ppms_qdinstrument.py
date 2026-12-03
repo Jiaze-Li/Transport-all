@@ -242,6 +242,47 @@ class PPMSQDInstrumentTests(unittest.TestCase):
         self.assertEqual(result, 0)
         self.assertEqual(captured, [1000.0, 100.0, 1, 1])
 
+    def test_qdinstrument_set_temperature_and_field_reject_invalid_approach_before_dispatch(self):
+        ctrl = qd_mod.PPMSQDInstrumentReadbackController(lambda _msg: None)
+        ctrl.instrument = object()
+        dispatched = []
+        ctrl.read_environment = lambda: {
+            "temperature_k": 300.0,
+            "temperature_status": "Stable",
+            "field_oe": 0.0,
+            "field_status": "Holding",
+        }
+        ctrl._send_environment_command = lambda name, values: dispatched.append((name, values))
+
+        ctrl.set_temperature(250.0, 10.0, 0)
+        ctrl.set_temperature(260.0, 10.0, 1)
+        ctrl.set_field(500.0, 100.0, 0, 1)
+        ctrl.set_field(0.0, 100.0, 2, 0)
+        self.assertEqual(
+            dispatched,
+            [
+                ("SetTemperature", (250.0, 10.0, 0)),
+                ("SetTemperature", (260.0, 10.0, 1)),
+                ("SetField", (500.0, 100.0, 0, 1)),
+                ("SetField", (0.0, 100.0, 2, 0)),
+            ],
+        )
+
+        dispatched.clear()
+        for bad in (2, -1, 1.5, float("nan"), True, False):
+            with self.subTest(bad_temp=bad):
+                with self.assertRaises(ValueError):
+                    ctrl.set_temperature(250.0, 10.0, bad)
+        for bad in (3, -1, 0.5, float("inf"), True, False):
+            with self.subTest(bad_field=bad):
+                with self.assertRaises(ValueError):
+                    ctrl.set_field(500.0, 100.0, bad, 1)
+        for bad_mode in (2, -1, 0.5, float("nan"), True, False):
+            with self.subTest(bad_mode=bad_mode):
+                with self.assertRaises(ValueError):
+                    ctrl.set_field(500.0, 100.0, 0, bad_mode)
+        self.assertEqual(dispatched, [])
+
 
 if __name__ == "__main__":
     unittest.main()
