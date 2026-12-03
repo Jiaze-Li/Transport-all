@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-03T13:50:11.224Z",
+  "updatedAt": "2026-12-03T13:57:13.148Z",
   "task": {
     "id": "feat/ppms-persistent-on-release",
     "branch": "feat/ppms-persistent-on-release",
@@ -8,7 +8,7 @@
     "task": "Development branch: feat/ppms-persistent-on-release",
     "started": "2026-12-03T21:01:24+08:00",
     "status": "In progress",
-    "current": "test(ppms): align safe_close Persistent assertions in rte_review and unified_commands",
+    "current": "fix(ppms): unify field ownership state and resolve P1 release/300K safety findings",
     "next": "在 PPMS Preview 中验收 Zero field + 300 K 按钮与断连提示后，授权 PR #20 进入 Ready 审查。",
     "history": [
       {
@@ -38,6 +38,10 @@
       {
         "at": "2026-12-03T21:46:36+08:00",
         "text": "fix(ppms): import PPMS_FIELD_END_MODE_PERSISTENT in state.py"
+      },
+      {
+        "at": "2026-12-03T21:56:57+08:00",
+        "text": "test(ppms): align safe_close Persistent assertions in rte_review and unified_commands"
       }
     ],
     "commits": [
@@ -88,6 +92,12 @@
         "branch": "feat/ppms-persistent-on-release",
         "timestamp": "2026-12-03T21:46:36+08:00",
         "message": "test(ppms): align safe_close Persistent assertions in rte_review and unified_commands"
+      },
+      {
+        "sha": "175b82a0de25fdb393fa121b7f115623cba966dd",
+        "branch": "feat/ppms-persistent-on-release",
+        "timestamp": "2026-12-03T21:56:57+08:00",
+        "message": "fix(ppms): unify field ownership state and resolve P1 release/300K safety findings"
       }
     ],
     "pr": {
