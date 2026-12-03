@@ -97,6 +97,34 @@ class MacroTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Line 1'):
             parse_ppms_macro('TEMP 300 20.1')
 
+    def test_macro_shared_defaults_explicit_overrides_and_invalid_approaches(self):
+        commands = parse_ppms_macro(
+            'TEMP 250\n'
+            'TEMP 260 5 1\n'
+            'FIELD 1000 100\n'
+            'FIELD 2000 80 1 0\n'
+            'FIELD 0 100 2 1'
+        )
+        self.assertEqual(
+            commands,
+            [
+                (1, 'TEMP', (250.0, None, 0)),
+                (2, 'TEMP', (260.0, 5.0, 1)),
+                (3, 'FIELD', (1000.0, 100.0, 0, 1)),
+                (4, 'FIELD', (2000.0, 80.0, 1, 0)),
+                (5, 'FIELD', (0.0, 100.0, 2, 1)),
+            ],
+        )
+        for bad_line in (
+            'TEMP 250 10 2',
+            'TEMP 250 10 1.5',
+            'FIELD 1000 100 3 1',
+            'FIELD 1000 100 0.5 1',
+            'FIELD 1000 100 0 2',
+        ):
+            with self.subTest(bad_line=bad_line), self.assertRaisesRegex(ValueError, 'Line 1'):
+                parse_ppms_macro(bad_line)
+
     def test_he_ten_second_gate(self):
         panel = PPMSPanelView.__new__(PPMSPanelView)
         panel.ppms_helium_history = []

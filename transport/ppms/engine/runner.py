@@ -53,6 +53,7 @@ from transport.ppms.engine.planning import (
     validate_ppms_transport_scan_settings,
 )
 from transport.ppms.protocol import (
+    PPMS_FIELD_PERSIST_ZERO_APPROACH,
     PPMS_FIELD_PERSIST_ZERO_RATE_OE_S,
     PPMS_FIELD_RATE_DEFAULT_OE_S,
     PPMS_FIELD_STOP_ZERO_RATE_OE_S,
@@ -2137,7 +2138,12 @@ class PPMSScanRunner:
                 for mode in (1, 0):
                     if self.state.scan_stop_event.is_set() or self.state.closed:
                         raise PPMSScanCancelled("Zero/Persistent wrap-up cancelled")
-                    remote.set_field(0.0, PPMS_FIELD_PERSIST_ZERO_RATE_OE_S, 0, mode)
+                    remote.set_field(
+                        0.0,
+                        PPMS_FIELD_PERSIST_ZERO_RATE_OE_S,
+                        PPMS_FIELD_PERSIST_ZERO_APPROACH,
+                        mode,
+                    )
                     deadline = time.monotonic() + 1800
                     while True:
                         if self.state.scan_stop_event.is_set() or self.state.closed:

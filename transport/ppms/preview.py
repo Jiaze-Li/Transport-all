@@ -30,6 +30,16 @@ from transport.ppms.controllers.environment import (
     PPMS_DEFAULT_PORT,
 )
 from transport.ppms.engine.planning import PPMS_SR830_KEYS, PPMS_SR830_LABELS
+from transport.ppms.protocol import (
+    PPMS_FIELD_APPROACH_DEFAULT,
+    PPMS_FIELD_END_MODE_DRIVEN,
+    PPMS_TEMPERATURE_APPROACH_DEFAULT,
+    normalize_ppms_field_command,
+    normalize_ppms_temperature_command,
+    ppms_field_approach_label,
+    ppms_field_mode_label,
+    ppms_temperature_approach_label,
+)
 
 BLOCKED_HARDWARE_MODULES = frozenset(
     {
@@ -184,29 +194,48 @@ class PreviewEnvironmentController:
             }
 
     def set_temperature(
-        self, target_k: float, rate_k_min: float, approach_code: int
+        self,
+        target_k: float,
+        rate_k_min: float,
+        approach_code: int = PPMS_TEMPERATURE_APPROACH_DEFAULT,
     ) -> dict[str, object]:
         with self.lock:
             if not self._connected:
                 raise RuntimeError("PPMS preview environment is not connected")
-            self._temperature_k = float(target_k)
+            target_k, rate_k_min, approach_code = normalize_ppms_temperature_command(
+                target_k, rate_k_min, approach_code, self._temperature_k
+            )
+            approach_label = ppms_temperature_approach_label(approach_code)
+            self._temperature_k = target_k
             self._temperature_status = f"Preview Mock (Target {target_k:g} K)"
             self.logger(
-                f"[PREVIEW] Mock set_temperature: {target_k:g} K @ {rate_k_min:g} K/min (mode {approach_code})"
+                f"[PREVIEW] Mock set_temperature: {target_k:g} K @ {rate_k_min:g} K/min "
+                f"(approach {approach_code}: {approach_label})"
             )
             return self.read_environment()
 
     def set_field(
-        self, target_oe: float, rate_oe_s: float, approach_code: int, mode_code: int
+        self,
+        target_oe: float,
+        rate_oe_s: float,
+        approach_code: int = PPMS_FIELD_APPROACH_DEFAULT,
+        mode_code: int = PPMS_FIELD_END_MODE_DRIVEN,
     ) -> dict[str, object]:
         with self.lock:
             if not self._connected:
                 raise RuntimeError("PPMS preview environment is not connected")
-            self._field_oe = float(target_oe)
+            target_oe, rate_oe_s, approach_code, mode_code = (
+                normalize_ppms_field_command(
+                    target_oe, rate_oe_s, approach_code, mode_code
+                )
+            )
+            approach_label = ppms_field_approach_label(approach_code)
+            mode_label = ppms_field_mode_label(mode_code)
+            self._field_oe = target_oe
             self._field_status = f"Preview Mock (Target {target_oe:g} Oe)"
             self.logger(
                 f"[PREVIEW] Mock set_field: {target_oe:g} Oe @ {rate_oe_s:g} Oe/s "
-                f"(approach {approach_code}, mode {mode_code})"
+                f"(approach {approach_code}: {approach_label}, mode {mode_code}: {mode_label})"
             )
             return self.read_environment()
 

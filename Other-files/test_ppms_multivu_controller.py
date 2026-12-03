@@ -332,6 +332,15 @@ class TestMultiVuControllerLifecycleAndOperations(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "within the 5–9 K range must not exceed 1 K/min"):
             self.controller.set_temperature(7.0, 5.0, 0)
 
+        # Invalid/non-integral/non-finite/bool temperature approach codes must fail closed
+        fake_client.temperature_reading = (100.0, "Stable")
+        calls_before = len(fake_client.set_temperature_calls)
+        for bad_approach in (2, -1, 1.5, float("nan"), float("inf"), True, False, "1"):
+            with self.subTest(bad_approach=bad_approach):
+                with self.assertRaises(ValueError):
+                    self.controller.set_temperature(100.0, 5.0, bad_approach)
+        self.assertEqual(len(fake_client.set_temperature_calls), calls_before)
+
     def test_set_temperature_legacy_enums_and_missing_enums(self):
         """Verify fallback to legacy temp_approach_mode and missing enum error."""
         legacy_client = FakeMultiPyVuClient(
@@ -392,6 +401,18 @@ class TestMultiVuControllerLifecycleAndOperations(unittest.TestCase):
         # Invalid mode code
         with self.assertRaisesRegex(ValueError, "PPMS field approach/mode parameters are invalid"):
             self.controller.set_field(1000.0, 50.0, 0, 99)
+
+        # Non-integral/non-finite/bool field approach and mode codes must fail closed
+        calls_before = len(fake_client.set_field_calls)
+        for bad_approach in (3, -1, 1.5, float("nan"), True, False):
+            with self.subTest(bad_field_approach=bad_approach):
+                with self.assertRaisesRegex(ValueError, "PPMS field approach/mode parameters are invalid"):
+                    self.controller.set_field(1000.0, 50.0, bad_approach, 1)
+        for bad_mode in (2, -1, 0.5, float("inf"), True, False):
+            with self.subTest(bad_field_mode=bad_mode):
+                with self.assertRaisesRegex(ValueError, "PPMS field approach/mode parameters are invalid"):
+                    self.controller.set_field(1000.0, 50.0, 0, bad_mode)
+        self.assertEqual(len(fake_client.set_field_calls), calls_before)
 
     def test_set_field_legacy_enums_and_missing_enums(self):
         """Verify set_field with legacy enum grouping and missing enum handling."""

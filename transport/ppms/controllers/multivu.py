@@ -9,9 +9,34 @@ import threading
 from typing import Callable
 
 from transport.ppms.protocol import (
+    PPMS_FIELD_APPROACH_DEFAULT,
+    PPMS_FIELD_APPROACH_LINEAR,
+    PPMS_FIELD_APPROACH_NO_OVERSHOOT,
+    PPMS_FIELD_APPROACH_OSCILLATE,
+    PPMS_FIELD_END_MODE_DRIVEN,
+    PPMS_FIELD_END_MODE_PERSISTENT,
+    PPMS_TEMPERATURE_APPROACH_DEFAULT,
+    PPMS_TEMPERATURE_APPROACH_FAST_SETTLE,
+    PPMS_TEMPERATURE_APPROACH_NO_OVERSHOOT,
+    normalize_ppms_temperature_command,
+    validate_ppms_field_approach,
     validate_ppms_field_command,
-    validate_ppms_temperature_command,
+    validate_ppms_field_mode,
 )
+
+_MULTIVU_TEMPERATURE_APPROACH_NAMES = {
+    PPMS_TEMPERATURE_APPROACH_FAST_SETTLE: "fast_settle",
+    PPMS_TEMPERATURE_APPROACH_NO_OVERSHOOT: "no_overshoot",
+}
+_MULTIVU_FIELD_APPROACH_NAMES = {
+    PPMS_FIELD_APPROACH_LINEAR: "linear",
+    PPMS_FIELD_APPROACH_NO_OVERSHOOT: "no_overshoot",
+    PPMS_FIELD_APPROACH_OSCILLATE: "oscillate",
+}
+_MULTIVU_FIELD_MODE_NAMES = {
+    PPMS_FIELD_END_MODE_PERSISTENT: "persistent",
+    PPMS_FIELD_END_MODE_DRIVEN: "driven",
+}
 
 
 class PPMSMultiVuReadbackController:
@@ -109,16 +134,19 @@ class PPMSMultiVuReadbackController:
         raise RuntimeError(f"The current MultiPyVu version lacks the mode enum {name}")
 
     def set_temperature(
-        self, target_k: float, rate_k_min: float, approach_code: int
+        self,
+        target_k: float,
+        rate_k_min: float,
+        approach_code: int = PPMS_TEMPERATURE_APPROACH_DEFAULT,
     ) -> dict[str, object]:
         with self.lock:
             if self.client is None:
                 raise RuntimeError("PPMS MultiVu is not connected")
             current_k, _status = self.client.get_temperature()
-            target_k, rate_k_min = validate_ppms_temperature_command(
-                target_k, rate_k_min, float(current_k)
+            target_k, rate_k_min, approach_code = normalize_ppms_temperature_command(
+                target_k, rate_k_min, approach_code, float(current_k)
             )
-            approach_name = "fast_settle" if int(approach_code) == 0 else "no_overshoot"
+            approach_name = _MULTIVU_TEMPERATURE_APPROACH_NAMES[approach_code]
             approach = self._enum_member(
                 self.client, "temperature", "temp_approach_mode", approach_name
             )
@@ -129,17 +157,17 @@ class PPMSMultiVuReadbackController:
         self,
         target_oe: float,
         rate_oe_s: float,
-        approach_code: int,
-        mode_code: int,
+        approach_code: int = PPMS_FIELD_APPROACH_DEFAULT,
+        mode_code: int = PPMS_FIELD_END_MODE_DRIVEN,
     ) -> dict[str, object]:
         target_oe, rate_oe_s = validate_ppms_field_command(target_oe, rate_oe_s)
-        approach_names = {0: "linear", 1: "no_overshoot", 2: "oscillate"}
-        mode_names = {0: "persistent", 1: "driven"}
         try:
-            approach_name = approach_names[int(approach_code)]
-            mode_name = mode_names[int(mode_code)]
-        except KeyError as error:
+            approach_code = validate_ppms_field_approach(approach_code)
+            mode_code = validate_ppms_field_mode(mode_code)
+        except ValueError as error:
             raise ValueError("PPMS field approach/mode parameters are invalid") from error
+        approach_name = _MULTIVU_FIELD_APPROACH_NAMES[approach_code]
+        mode_name = _MULTIVU_FIELD_MODE_NAMES[mode_code]
         with self.lock:
             if self.client is None:
                 raise RuntimeError("PPMS MultiVu is not connected")

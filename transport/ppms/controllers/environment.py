@@ -7,6 +7,13 @@ from typing import Callable
 
 from transport.ppms.controllers.multivu import PPMSMultiVuReadbackController
 from transport.ppms.controllers.qdinstrument import PPMSQDInstrumentReadbackController
+from transport.ppms.protocol import (
+    PPMS_FIELD_APPROACH_DEFAULT,
+    PPMS_FIELD_END_MODE_DRIVEN,
+    PPMS_TEMPERATURE_APPROACH_DEFAULT,
+    normalize_ppms_field_command,
+    normalize_ppms_temperature_command,
+)
 
 PPMS_DEFAULT_HOST = "192.168.137.5"
 PPMS_HOST_CHOICES = ("192.168.137.5", "192.168.137.163")
@@ -56,19 +63,34 @@ class PPMSRemoteReadbackController:
             return self.active.read_environment()
 
     def set_temperature(
-        self, target_k: float, rate_k_min: float, approach_code: int
+        self,
+        target_k: float,
+        rate_k_min: float,
+        approach_code: int = PPMS_TEMPERATURE_APPROACH_DEFAULT,
     ) -> dict[str, object]:
         with self.lock:
             if not self.connected:
                 raise RuntimeError("PPMS remote interface is not connected")
+            target_k, rate_k_min, approach_code = normalize_ppms_temperature_command(
+                target_k, rate_k_min, approach_code
+            )
             return self.active.set_temperature(target_k, rate_k_min, approach_code)
 
     def set_field(
-        self, target_oe: float, rate_oe_s: float, approach_code: int, mode_code: int
+        self,
+        target_oe: float,
+        rate_oe_s: float,
+        approach_code: int = PPMS_FIELD_APPROACH_DEFAULT,
+        mode_code: int = PPMS_FIELD_END_MODE_DRIVEN,
     ) -> dict[str, object]:
         with self.lock:
             if not self.connected:
                 raise RuntimeError("PPMS remote interface is not connected")
+            target_oe, rate_oe_s, approach_code, mode_code = (
+                normalize_ppms_field_command(
+                    target_oe, rate_oe_s, approach_code, mode_code
+                )
+            )
             return self.active.set_field(
                 target_oe, rate_oe_s, approach_code, mode_code
             )
