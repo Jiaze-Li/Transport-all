@@ -128,12 +128,23 @@ class UnifiedEnvironmentCommandTests(unittest.TestCase):
         state = PPMSAppState()
         remote = mock.Mock()
         remote.connected = True
-        remote.read_environment.return_value = {
-            "temperature_k": 300.0,
+        readings = iter(
+            [
+                {
+                    "temperature_k": 300.0,
+                    "temperature_status": "Stable",
+                    "field_oe": 0.0,
+                    "field_status": "Holding",
+                },
+            ]
+        )
+        final_reading = {
+            "temperature_k": 250.0,
             "temperature_status": "Stable",
             "field_oe": 0.0,
             "field_status": "Holding",
         }
+        remote.read_environment.side_effect = lambda: next(readings, final_reading)
         state.ppms_environment_controller = remote
         runner = PPMSScanRunner(state, post_ui=lambda cb: cb())
         runner.field_scan_worker = mock.Mock()
