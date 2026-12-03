@@ -343,13 +343,13 @@ class CloseTests(unittest.TestCase):
         shell.root = mock.Mock()
         shell.root.destroy.side_effect = destroyed.set
         shell.post_ui = lambda callback: callback()
-        shell.safe_close_hardware = state.safe_close
+        shell.safe_close_hardware = lambda **kw: state.safe_close(**kw)
         with mock.patch.object(state_mod, "PPMS_CLOSE_GIVE_UP_S", 0.2), \
-                mock.patch.object(app_shell_mod.messagebox, "askyesno", return_value=True), \
-                mock.patch.object(app_shell_mod.messagebox, "showwarning") as warning:
+                mock.patch.object(app_shell_mod.messagebox, "askyesno", return_value=True) as ask:
             shell.request_close()
             self.assertTrue(destroyed.wait(5.0))
-        warning.assert_called_once()
+        self.assertEqual(ask.call_count, 2)
+        self.assertIn("shutdown not finished", ask.call_args_list[1].args[0])
         self.assertFalse(state.wait_closed(0))
         release.set()
         self.assertTrue(state.wait_closed(5.0))
