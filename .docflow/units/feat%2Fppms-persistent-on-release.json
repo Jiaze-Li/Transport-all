@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-03T13:29:53.526Z",
+  "updatedAt": "2026-12-03T13:31:53.958Z",
   "task": {
     "id": "feat/ppms-persistent-on-release",
     "branch": "feat/ppms-persistent-on-release",
@@ -8,7 +8,7 @@
     "task": "Development branch: feat/ppms-persistent-on-release",
     "started": "2026-12-03T21:01:24+08:00",
     "status": "In progress",
-    "current": "feat(ppms): enforce Persistent on field release and add Zero field + 300 K return",
+    "current": "fix(ppms): import field tolerances from qdinstrument in field_lifecycle",
     "next": "",
     "history": [
       {
@@ -18,6 +18,10 @@
       {
         "at": "2026-12-03T21:29:26+08:00",
         "text": "Merge remote-tracking branch 'origin/Transport-PPMS' into feat/ppms-persistent-on-release"
+      },
+      {
+        "at": "2026-12-03T21:31:37+08:00",
+        "text": "feat(ppms): enforce Persistent on field release and add Zero field + 300 K return"
       }
     ],
     "commits": [
@@ -38,6 +42,12 @@
         "branch": "feat/ppms-persistent-on-release",
         "timestamp": "2026-12-03T21:29:26+08:00",
         "message": "feat(ppms): enforce Persistent on field release and add Zero field + 300 K return"
+      },
+      {
+        "sha": "54547e4a7508611abfc5f57378f0bcb9dded8d1a",
+        "branch": "feat/ppms-persistent-on-release",
+        "timestamp": "2026-12-03T21:31:37+08:00",
+        "message": "fix(ppms): import field tolerances from qdinstrument in field_lifecycle"
       }
     ],
     "pr": {
