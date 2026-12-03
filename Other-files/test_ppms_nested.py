@@ -53,8 +53,12 @@ class NestedTests(unittest.TestCase):
             (20, 10, [(10., .5)]),
         ):
             self.assertEqual(ppms_scan_temperature_segments(current, target, .5), expected)
+        self.assertEqual(
+            ppms_scan_temperature_segments(20, 5, 20),
+            [(9.1, 20.), (5., 1.)],
+        )
         with self.assertRaises(ValueError):
-            ppms_scan_temperature_segments(20, 5, 11)
+            ppms_scan_temperature_segments(20, 5, 21)
 
     def test_nested_scan_sends_boundary_before_low_temperature(self):
         obj, motor, settings, events = self.harness()
@@ -560,6 +564,44 @@ class NestedTests(unittest.TestCase):
         self.run_worker(obj, motor, settings)
         self.assertIn(('zero',), events)
         self.assertEqual(events[-1], ('off',))
+
+    def test_stop_zeroing_and_boundary_retry_use_shared_constants(self):
+        import unittest.mock as mock
+        import transport.ppms.engine.runner as runner_mod
+
+        obj, _motor, _settings, _events = self.harness()
+        obj.state.scan_stop_event.set()
+        recorded_field = []
+        obj.state.ppms_environment_controller.set_field = (
+            lambda target, rate, approach, mode: recorded_field.append((target, rate, approach, mode))
+        )
+        with mock.patch.object(runner_mod, "PPMS_FIELD_STOP_ZERO_RATE_OE_S", 77.0), \
+             mock.patch.object(runner_mod, "PPMS_FIELD_PERSIST_ZERO_RATE_OE_S", 88.0):
+            self.assertTrue(
+                runner_mod.PPMSScanRunner._zero_field_after_interrupted_scan(
+                    obj.runner, 50.0, 0
+                )
+            )
+        self.assertEqual(recorded_field, [(0.0, 77.0, 0, 1)])
+
+        # Boundary retry uses PPMS_TEMPERATURE_LOW_MAX_RATE_K_MIN instead of hardcoded 1 K/min
+        obj2, motor2, settings2, _events2 = self.harness()
+        settings2.update(
+            scan_mode="Temperature",
+            temperature_rate=20.0,
+            nested=dict(angle=(26.,), temperature=(20.,)),
+        )
+        original = obj2.state.ppms_environment_controller.set_temperature
+        temp_calls = []
+        def set_temperature(target, rate, approach):
+            temp_calls.append((target, rate))
+            if len(temp_calls) == 1:
+                raise ValueError("PPMS temperature ramp rate must not exceed 2 K/min")
+            return original(target, rate, approach)
+        obj2.state.ppms_environment_controller.set_temperature = set_temperature
+        with mock.patch.object(runner_mod, "PPMS_TEMPERATURE_LOW_MAX_RATE_K_MIN", 2.0):
+            self.run_worker(obj2, motor2, settings2)
+        self.assertEqual(temp_calls, [(20., 20.), (20., 2.), (20., 20.)])
 
     def test_only_the_first_angle_gets_the_settling_windows(self):
         # User, 2026-10-09: the source keeps running between angles, so only

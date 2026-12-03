@@ -18,7 +18,12 @@ if str(_REPO_ROOT) not in sys.path:
 
 from transport.ppms import (
     PPMS_FIELD_LIMIT_OE,
+    PPMS_FIELD_PERSIST_ZERO_RATE_OE_S,
+    PPMS_FIELD_RATE_DEFAULT_OE_S,
     PPMS_FIELD_RATE_LIMIT_OE_S,
+    PPMS_FIELD_SHUTDOWN_FALLBACK_RATE_OE_S,
+    PPMS_FIELD_STOP_ZERO_RATE_OE_S,
+    PPMS_TEMPERATURE_DEFAULT_RATE_K_MIN,
     PPMS_TEMPERATURE_LOW_BOUNDARY_K,
     PPMS_TEMPERATURE_LOW_MAX_RATE_K_MIN,
     PPMS_TEMPERATURE_MAX_K,
@@ -38,7 +43,12 @@ class TestPPMSProtocolModule(unittest.TestCase):
         """Verify __all__ exports of transport.ppms and protocol module."""
         for symbol in (
             "PPMS_FIELD_LIMIT_OE",
+            "PPMS_FIELD_PERSIST_ZERO_RATE_OE_S",
+            "PPMS_FIELD_RATE_DEFAULT_OE_S",
             "PPMS_FIELD_RATE_LIMIT_OE_S",
+            "PPMS_FIELD_SHUTDOWN_FALLBACK_RATE_OE_S",
+            "PPMS_FIELD_STOP_ZERO_RATE_OE_S",
+            "PPMS_TEMPERATURE_DEFAULT_RATE_K_MIN",
             "PPMS_TEMPERATURE_LOW_BOUNDARY_K",
             "PPMS_TEMPERATURE_LOW_MAX_RATE_K_MIN",
             "PPMS_TEMPERATURE_MAX_K",
@@ -52,10 +62,11 @@ class TestPPMSProtocolModule(unittest.TestCase):
 
     def test_temperature_guardrails_valid_ranges(self):
         """Verify normal and low-temperature valid command acceptance."""
-        # Wholly above 9 K allows up to 10 K/min
-        target, rate = validate_ppms_temperature_command(300.0, 10.0, 20.0)
-        self.assertEqual(target, 300.0)
-        self.assertTrue(math.isclose(rate, 10.0))
+        # Wholly above 9 K allows 10, 15, and up to 20 K/min (software-request limit)
+        for allowed_rate in (10.0, 15.0, 20.0):
+            target, rate = validate_ppms_temperature_command(300.0, allowed_rate, 20.0)
+            self.assertEqual(target, 300.0)
+            self.assertTrue(math.isclose(rate, allowed_rate))
 
         # Boundary target at 5 K (min temperature) with 1 K/min (max low-temp rate)
         target, rate = validate_ppms_temperature_command(5.0, 1.0, 10.0)
@@ -77,9 +88,15 @@ class TestPPMSProtocolModule(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "within the 5–9 K range must not exceed 1 K/min"):
             validate_ppms_temperature_command(50.0, 1.5, 8.0)
 
-        # > 10.0 K/min wholly above 9 K must fail
-        with self.assertRaisesRegex(ValueError, "above 9 K must not exceed 10 K/min"):
-            validate_ppms_temperature_command(300.0, 10.01, 100.0)
+        # > 20.0 K/min wholly above 9 K must fail
+        with self.assertRaisesRegex(ValueError, "above 9 K must not exceed 20 K/min"):
+            validate_ppms_temperature_command(300.0, 20.01, 100.0)
+
+        # 20.0 K/min entering or leaving <= 9 K must still fail
+        with self.assertRaisesRegex(ValueError, "within the 5–9 K range must not exceed 1 K/min"):
+            validate_ppms_temperature_command(5.0, 20.0, 20.0)
+        with self.assertRaisesRegex(ValueError, "within the 5–9 K range must not exceed 1 K/min"):
+            validate_ppms_temperature_command(50.0, 20.0, 9.0)
 
         # Non-positive rate
         with self.assertRaisesRegex(ValueError, "rate must be greater than 0"):
@@ -151,8 +168,12 @@ class TestPPMSProtocolModule(unittest.TestCase):
         self.assertEqual(segments[1], (5.0, 0.5))
 
         # Cooldown within high-temperature range only (no boundary crossing): single segment
-        segments = ppms_scan_temperature_segments(current_k=300.0, target_k=50.0, rate_k_min=8.0)
-        self.assertEqual(segments, [(50.0, 8.0)])
+        segments = ppms_scan_temperature_segments(current_k=300.0, target_k=50.0, rate_k_min=20.0)
+        self.assertEqual(segments, [(50.0, 20.0)])
+
+        # Cooldown crossing 9 K boundary with 20 K/min stages at 20 K/min then drops to 1 K/min
+        segments = ppms_scan_temperature_segments(current_k=50.0, target_k=5.0, rate_k_min=20.0)
+        self.assertEqual(segments, [(9.1, 20.0), (5.0, 1.0)])
 
         # Starting already at or below 9.1 K (e.g. 9.05 K to 5 K): single segment directly at low rate
         segments = ppms_scan_temperature_segments(current_k=9.0, target_k=5.0, rate_k_min=5.0)
@@ -174,10 +195,25 @@ class TestPPMSProtocolModule(unittest.TestCase):
         self.assertEqual(protocol.PPMS_TEMPERATURE_MIN_K, PPMS_TEMPERATURE_MIN_K)
         self.assertEqual(protocol.PPMS_TEMPERATURE_MAX_K, PPMS_TEMPERATURE_MAX_K)
         self.assertEqual(protocol.PPMS_TEMPERATURE_LOW_BOUNDARY_K, PPMS_TEMPERATURE_LOW_BOUNDARY_K)
-        self.assertEqual(protocol.PPMS_TEMPERATURE_MAX_RATE_K_MIN, PPMS_TEMPERATURE_MAX_RATE_K_MIN)
+        self.assertEqual(protocol.PPMS_TEMPERATURE_DEFAULT_RATE_K_MIN, 10.0)
+        self.assertEqual(protocol.PPMS_TEMPERATURE_MAX_RATE_K_MIN, 20.0)
         self.assertEqual(protocol.PPMS_TEMPERATURE_LOW_MAX_RATE_K_MIN, PPMS_TEMPERATURE_LOW_MAX_RATE_K_MIN)
         self.assertEqual(protocol.PPMS_FIELD_LIMIT_OE, PPMS_FIELD_LIMIT_OE)
+        self.assertEqual(protocol.PPMS_FIELD_PERSIST_ZERO_RATE_OE_S, 100.0)
+        self.assertEqual(protocol.PPMS_FIELD_RATE_DEFAULT_OE_S, 100.0)
         self.assertEqual(protocol.PPMS_FIELD_RATE_LIMIT_OE_S, PPMS_FIELD_RATE_LIMIT_OE_S)
+        self.assertEqual(protocol.PPMS_FIELD_STOP_ZERO_RATE_OE_S, 100.0)
+        self.assertEqual(protocol.PPMS_FIELD_SHUTDOWN_FALLBACK_RATE_OE_S, 100.0)
+        self.assertEqual(PPMS_TEMPERATURE_DEFAULT_RATE_K_MIN, 10.0)
+        self.assertEqual(PPMS_TEMPERATURE_MAX_RATE_K_MIN, 20.0)
+        self.assertEqual(PPMS_FIELD_PERSIST_ZERO_RATE_OE_S, 100.0)
+        self.assertEqual(PPMS_FIELD_RATE_DEFAULT_OE_S, 100.0)
+        self.assertEqual(PPMS_FIELD_STOP_ZERO_RATE_OE_S, 100.0)
+        self.assertEqual(PPMS_FIELD_SHUTDOWN_FALLBACK_RATE_OE_S, 100.0)
+
+        import transport.ppms.engine.runner as runner
+
+        self.assertEqual(runner.PPMS_FIELD_RATE_DEFAULT_OE_S, PPMS_FIELD_RATE_DEFAULT_OE_S)
 
 
 if __name__ == "__main__":
