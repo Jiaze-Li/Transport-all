@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-03T14:41:22.307Z",
+  "updatedAt": "2026-12-03T14:44:06.054Z",
   "task": {
     "id": "feat/ppms-persistent-on-release",
     "branch": "feat/ppms-persistent-on-release",
@@ -9,7 +9,7 @@
     "started": "2026-12-03T21:01:24+08:00",
     "status": "In progress",
     "current": "fix(ppms): preserve zero-arg safe_close_ppms call when default close behavior applies",
-    "next": "已修复旧确认失效、退出失败弹窗与完整 Macro 回归测试并通过 CI（HEAD e610680），等待复验后授权 PR #20 进入 Ready 审查。",
+    "next": "已修复退出重读实时状态与未确认不主动断连并全量通过 CI（HEAD c432f75），等待复验后授权 PR #20 进入 Ready 审查。",
     "history": [
       {
         "at": "2026-12-03T21:23:21+08:00",
