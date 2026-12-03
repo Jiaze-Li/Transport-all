@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-03T15:55:53.889Z",
+  "updatedAt": "2026-12-03T16:12:05.446Z",
   "task": {
     "id": "feat/ppms-persistent-on-release",
     "branch": "feat/ppms-persistent-on-release",
     "title": "feat/ppms-persistent-on-release",
     "task": "Development branch: feat/ppms-persistent-on-release",
     "started": "2026-12-03T21:01:24+08:00",
-    "status": "In progress",
+    "status": "Completed",
     "current": "ui(ppms): express post-scan return target as 0 Oe and 300 K",
     "next": "已完成 Zero field + 300 K after measurement 文案同步并通过全量 CI（HEAD 0352d3a），等待 Preview 验收后授权 PR #20 进入 Ready 审查。",
     "history": [
@@ -222,13 +222,15 @@
     ],
     "pr": {
       "number": 20,
-      "state": "open",
+      "state": "closed",
       "title": "feat(ppms): ensure Persistent on field release and add optional zero field + 300 K return",
       "url": "https://github.com/Jiaze-Li/Transport-all/pull/20",
-      "merged": false,
-      "updatedAt": "2026-12-03T15:55:37Z"
+      "merged": true,
+      "mergedAt": "2026-12-03T16:11:50Z",
+      "closedAt": "2026-12-03T16:11:50Z",
+      "updatedAt": "2026-12-03T16:11:50Z"
     },
-    "completed": null,
-    "outcome": null
+    "completed": "2026-12-03T16:11:50Z",
+    "outcome": "Merged"
   }
 }
