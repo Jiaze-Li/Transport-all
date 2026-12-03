@@ -144,6 +144,7 @@ class UnifiedEnvironmentCommandTests(unittest.TestCase):
             "temperature_rate": 10.0,
             "temperature_delay_s": 0.0,
             "temperature_approach": PPMS_TEMPERATURE_APPROACH_DEFAULT,
+            "current_rms_ma": 1.0,
             "active_lockins": (),
         }
         runner.nested_scan_worker(
