@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-03T13:32:02.600Z",
+  "updatedAt": "2026-12-03T13:37:07.124Z",
   "task": {
     "id": "feat/ppms-persistent-on-release",
     "branch": "feat/ppms-persistent-on-release",
@@ -8,7 +8,7 @@
     "task": "Development branch: feat/ppms-persistent-on-release",
     "started": "2026-12-03T21:01:24+08:00",
     "status": "In progress",
-    "current": "fix(ppms): import field tolerances from qdinstrument in field_lifecycle",
+    "current": "fix(ppms): guard stub remotes, avoid duplicate Persistent release, and align test expectations",
     "next": "",
     "history": [
       {
@@ -22,6 +22,10 @@
       {
         "at": "2026-12-03T21:31:37+08:00",
         "text": "feat(ppms): enforce Persistent on field release and add Zero field + 300 K return"
+      },
+      {
+        "at": "2026-12-03T21:36:39+08:00",
+        "text": "fix(ppms): import field tolerances from qdinstrument in field_lifecycle"
       }
     ],
     "commits": [
@@ -48,6 +52,12 @@
         "branch": "feat/ppms-persistent-on-release",
         "timestamp": "2026-12-03T21:31:37+08:00",
         "message": "fix(ppms): import field tolerances from qdinstrument in field_lifecycle"
+      },
+      {
+        "sha": "5aba4b1eea2afd33b3e0605c5ae12d38c5664691",
+        "branch": "feat/ppms-persistent-on-release",
+        "timestamp": "2026-12-03T21:36:39+08:00",
+        "message": "fix(ppms): guard stub remotes, avoid duplicate Persistent release, and align test expectations"
       }
     ],
     "pr": {
