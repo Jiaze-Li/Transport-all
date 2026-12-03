@@ -450,6 +450,102 @@ class PPMSPreviewRefreshSyncTests(unittest.TestCase):
             self.assertEqual(res_det.status, "local_only")
             self.assertEqual(_git(local, "rev-parse", "HEAD"), base_sha)
 
+    def test_no_overwrite_ignore_preserves_ignored_local_file(self):
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmpdir:
+            root = Path(tmpdir)
+            local, bare = _init_repo_with_remote(root)
+
+            # Configure ignored pattern in both local and remote, then force-add colliding file upstream.
+            (local / ".gitignore").write_text("Other-files/preview/.scratch/\n*.log\n", encoding="utf-8")
+            _git(local, "add", ".gitignore")
+            _git(local, "commit", "-m", "Ignore *.log")
+            _git(local, "push", "origin", "Transport-PPMS")
+            base_sha = _git(local, "rev-parse", "HEAD")
+
+            local_log = local / "local.log"
+            local_log.write_text("precious local log\n", encoding="utf-8")
+
+            pusher = root / "pusher_ignore"
+            subprocess.run(
+                ["git", "clone", "-b", "Transport-PPMS", str(bare), str(pusher)],
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            _git(pusher, "config", "user.name", "Upstream Author")
+            _git(pusher, "config", "user.email", "upstream@example.com")
+            (pusher / "local.log").write_text("upstream overwritten log\n", encoding="utf-8")
+            _git(pusher, "add", "-f", "local.log")
+            _git(pusher, "commit", "-m", "Force-add colliding ignored file")
+            _git(pusher, "push", "origin", "Transport-PPMS")
+
+            res = refresh_sync.sync_baseline_if_eligible(local, expected_remote_url=str(bare))
+            self.assertEqual(res.status, "blocked")
+            self.assertEqual(_git(local, "rev-parse", "HEAD"), base_sha)
+            self.assertEqual(local_log.read_text(encoding="utf-8"), "precious local log\n")
+
+    def test_post_fetch_recheck_blocks_concurrent_worktree_or_branch_change(self):
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmpdir:
+            root = Path(tmpdir)
+            local, bare = _init_repo_with_remote(root)
+            base_sha = _git(local, "rev-parse", "HEAD")
+            _push_upstream_update(
+                root,
+                bare,
+                {"Transport_PPMS.py": "MAX_TEMP_RAMP_K_PER_MIN = 20.0\n"},
+            )
+
+            original_run_git = refresh_sync._run_git
+
+            def run_with_post_fetch_hook(hook):
+                merge_called = False
+
+                def wrapped(repo_root: Path, *args: str):
+                    nonlocal merge_called
+                    if args and args[0] == "merge":
+                        merge_called = True
+                    proc = original_run_git(repo_root, *args)
+                    if args and args[0] == "fetch" and proc.returncode == 0:
+                        hook()
+                    return proc
+
+                refresh_sync._run_git = wrapped
+                try:
+                    res = refresh_sync.sync_baseline_if_eligible(local, expected_remote_url=str(bare))
+                finally:
+                    refresh_sync._run_git = original_run_git
+                self.assertFalse(merge_called)
+                return res
+
+            # (a) Tracked file modified during fetch
+            res_dirty = run_with_post_fetch_hook(
+                lambda: (local / "Transport_PPMS.py").write_text("MAX_TEMP_RAMP_K_PER_MIN = 77.0\n", encoding="utf-8")
+            )
+            self.assertEqual(res_dirty.status, "blocked")
+            self.assertIn("dirty during fetch", res_dirty.message)
+            self.assertIn("77.0", (local / "Transport_PPMS.py").read_text(encoding="utf-8"))
+            _git(local, "checkout", "--", "Transport_PPMS.py")
+
+            # (b) Branch switched during fetch
+            res_branch = run_with_post_fetch_hook(
+                lambda: _git(local, "checkout", "-b", "other-branch")
+            )
+            self.assertEqual(res_branch.status, "blocked")
+            self.assertIn("switched away", res_branch.message)
+            self.assertEqual(_git(local, "symbolic-ref", "--short", "HEAD"), "other-branch")
+            _git(local, "checkout", "Transport-PPMS")
+
+            # (c) HEAD moved during fetch
+            def move_head():
+                (local / "concurrent.txt").write_text("concurrent\n", encoding="utf-8")
+                _git(local, "add", "concurrent.txt")
+                _git(local, "commit", "-m", "Concurrent commit during fetch")
+
+            res_head = run_with_post_fetch_hook(move_head)
+            self.assertEqual(res_head.status, "blocked")
+            self.assertIn("HEAD changed during fetch", res_head.message)
+            self.assertNotEqual(_git(local, "rev-parse", "HEAD"), base_sha)
+
 
 class _QuietHandler(http.server.SimpleHTTPRequestHandler):
     def do_GET(self):  # noqa: N802

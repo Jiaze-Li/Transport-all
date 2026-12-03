@@ -149,6 +149,38 @@ def _active_git_operations(git_dir: Path) -> list[str]:
     return [marker for marker in IN_PROGRESS_MARKERS if (git_dir / marker).exists()]
 
 
+def _recheck_baseline_before_merge(
+    repo_path: Path,
+    git_dir: Path,
+    expected_ref: str,
+    before_sha: str,
+) -> str | None:
+    """Re-verify branch, HEAD, active ops, and cleanliness right before merge."""
+    active_ops = _active_git_operations(git_dir)
+    if active_ops:
+        return f"Git operation started during fetch ({', '.join(active_ops)})"
+
+    sym_proc = _run_git(repo_path, "symbolic-ref", "--quiet", "HEAD")
+    current_ref = sym_proc.stdout.strip() if sym_proc.returncode == 0 else None
+    if current_ref != expected_ref:
+        return f"checkout switched away from {expected_ref} during fetch"
+
+    head_proc = _run_git(repo_path, "rev-parse", "--verify", "HEAD")
+    current_sha = head_proc.stdout.strip() if head_proc.returncode == 0 else None
+    if current_sha != before_sha:
+        return (
+            f"HEAD changed during fetch ({_short_sha(before_sha)} -> {_short_sha(current_sha)})"
+        )
+
+    status_proc = _run_git(repo_path, "status", "--porcelain=v1", "--untracked-files=normal")
+    if status_proc.returncode != 0:
+        return "unable to re-verify worktree cleanliness after fetch"
+    if status_proc.stdout.strip():
+        return "worktree became dirty during fetch"
+
+    return None
+
+
 def _select_verified_remote(
     repo_root: Path,
     *,
@@ -430,7 +462,21 @@ def sync_baseline_if_eligible(
             branch=expected_branch,
         )
 
-    merge_proc = _run_git(repo_path, "merge", "--ff-only", target_sha)
+    recheck_err = _recheck_baseline_before_merge(repo_path, git_dir, expected_ref, before_sha)
+    if recheck_err:
+        return SyncResult(
+            status="blocked",
+            message=(
+                f"Refresh blocked: {recheck_err}. "
+                "Local files and current preview preserved."
+            ),
+            before_sha=before_sha,
+            remote_name=remote_name,
+            remote_url=remote_url,
+            branch=expected_branch,
+        )
+
+    merge_proc = _run_git(repo_path, "merge", "--ff-only", "--no-overwrite-ignore", target_sha)
     if merge_proc.returncode != 0:
         detail = (merge_proc.stderr or merge_proc.stdout or "git merge --ff-only failed").strip()
         return SyncResult(
