@@ -43,6 +43,12 @@ from transport.ppms.controllers.zurich import (
     zurich_mfli_label,
 )
 from transport.ppms.engine.errors import PPMSScanCancelled
+from transport.ppms.engine.field_lifecycle import (
+    PPMS_PERSIST_CLOSE_TIMEOUT_S,
+    finalize_ppms_field_persistent,
+    is_ppms_field_driven_stable,
+    is_ppms_field_persistent,
+)
 from transport.ppms.engine.macro import MacroRunner
 from transport.ppms.engine.motor import PPMSMotorDebug, PPMSMotorService
 from transport.ppms.engine.planning import (
@@ -158,6 +164,7 @@ class PPMSPanelView:
             field_ready_fn=ppms_field_is_ready,
             stop_scan_fn=self.stop_ppms_field_scan,
             post_ui=shell.post_ui,
+            on_macro_active=self._set_macro_active,
         )
 
         self.ppms_poll_inflight = False
@@ -1026,7 +1033,7 @@ class PPMSPanelView:
         )
         self.ppms_zero_persist_button = ttk.Button(
             actions,
-            text="Zero field + persist after scan",
+            text="Zero field + 300 K",
             command=self._queue_ppms_zero_persist,
             width=26,
             state="disabled",
@@ -1824,13 +1831,13 @@ class PPMSPanelView:
         def operation():
             remote = self.state.ppms_environment_controller
             data = remote.read_environment()
-            status = str(data.get("field_status", "")).strip().lower()
-            if status in ("persistent", "stablepersistent"):
+            status = str(data.get("field_status", "")).strip()
+            if is_ppms_field_persistent(status):
                 return dict(
                     data,
                     command_verification="Field confirmed Persistent; no set command sent",
                 )
-            if status not in ("stabledriven", "driven", "holding", "stable"):
+            if not is_ppms_field_driven_stable(status):
                 raise RuntimeError(
                     f"Field not yet stable, not switching to Persistent: {data.get('field_status')}"
                 )
@@ -1845,8 +1852,7 @@ class PPMSPanelView:
                 result,
                 command_verification=(
                     "Field confirmed Persistent"
-                    if str(result.get("field_status", "")).strip().lower()
-                    in ("persistent", "stablepersistent")
+                    if is_ppms_field_persistent(result.get("field_status", ""))
                     else "Persistent requested; the switch may take time, watch the live field status"
                 ),
             )
@@ -2167,6 +2173,9 @@ class PPMSPanelView:
             window.destroy()
 
         window.protocol("WM_DELETE_WINDOW", close)
+
+    def _set_macro_active(self, active: bool) -> None:
+        self.state.macro_running = bool(active)
 
     def _macro_start_scan(self) -> bool:
         self.start_ppms_field_scan()
@@ -2647,21 +2656,31 @@ class PPMSPanelView:
                 )
             return
         self.state.environment_busy = True
-        self.ppms_connection_var.set("Disconnecting PPMS client…")
+        self.ppms_connection_var.set("Confirming Persistent before disconnecting PPMS…")
         self._set_ppms_environment_ui(True)
-        future = self.state.ppms_executor.submit(
-            self.state.ppms_environment_controller.disconnect
-        )
 
-        def finished() -> None:
-            self.state.environment_busy = False
-            try:
-                future.result()
-            except BaseException as error:
-                if not self.shell.closing:
-                    messagebox.showerror(
-                        "PPMS disconnect failed", str(error), parent=self.root
-                    )
+        def publish_readback(data: dict[str, object]) -> None:
+            if not self.shell.closing:
+                snap = dict(data)
+                self.shell.post_ui(lambda d=snap: self._apply_ppms_environment_readback(d))
+
+        def release_and_disconnect():
+            remote = self.state.ppms_environment_controller
+            release = finalize_ppms_field_persistent(
+                remote,
+                intended_target_oe=None,
+                timeout_s=PPMS_PERSIST_CLOSE_TIMEOUT_S,
+                on_readback=publish_readback,
+                logger=self.shell.thread_log,
+            )
+            if release.confirmed or release.outcome == "skipped_disconnected":
+                remote.disconnect()
+                return release, True
+            return release, False
+
+        future = self.state.ppms_executor.submit(release_and_disconnect)
+
+        def reset_disconnected_ui(status_text: str = "Not connected") -> None:
             self.ppms_temperature_var.set("-- K")
             self.ppms_temperature_status_var.set("Status: --")
             self.ppms_field_var.set("-- Oe")
@@ -2669,8 +2688,54 @@ class PPMSPanelView:
             self.state.last_readback = None
             self.state.persistent_watch = None
             self.ppms_control_safety_var.set(False)
-            self.ppms_connection_var.set("Not connected")
+            self.ppms_connection_var.set(status_text)
             self._set_ppms_environment_ui(False)
+
+        def force_disconnect() -> None:
+            self.state.environment_busy = True
+            self.ppms_connection_var.set("Disconnecting PPMS client (override)…")
+            self._set_ppms_environment_ui(True)
+            override_future = self.state.ppms_executor.submit(
+                self.state.ppms_environment_controller.disconnect
+            )
+
+            def override_done() -> None:
+                self.state.environment_busy = False
+                try:
+                    override_future.result()
+                except BaseException as error:
+                    if not self.shell.closing:
+                        messagebox.showerror(
+                            "PPMS disconnect failed", str(error), parent=self.root
+                        )
+                reset_disconnected_ui("Disconnected (Persistent NOT confirmed; check MultiVu)")
+
+            override_future.add_done_callback(lambda _f: self.shell.post_ui(override_done))
+
+        def finished() -> None:
+            self.state.environment_busy = False
+            try:
+                release, disconnected = future.result()
+            except BaseException as error:
+                if not self.shell.closing:
+                    messagebox.showerror(
+                        "PPMS disconnect failed", str(error), parent=self.root
+                    )
+                reset_disconnected_ui()
+                return
+            if not disconnected:
+                self.ppms_connection_var.set(release.message)
+                self._set_ppms_environment_ui(True)
+                if not self.shell.closing and messagebox.askyesno(
+                    "PPMS disconnect — Persistent not confirmed",
+                    f"{release.message}\n\nDisconnect PPMS client anyway? "
+                    "(The magnet may still be Driven; check MultiVu.)",
+                    icon="warning",
+                    parent=self.root,
+                ):
+                    force_disconnect()
+                return
+            reset_disconnected_ui()
 
         future.add_done_callback(lambda _future: self.shell.post_ui(finished))
 
@@ -4259,7 +4324,7 @@ class PPMSPanelView:
         self.state.scan_stop_button = ""
         self.state.zero_persist_pending = False
         self.ppms_zero_persist_button.configure(
-            text="Zero field + persist after scan"
+            text="Zero field + 300 K"
         )
         self.state.active_scan_mode = mode
         self.ppms_plot_addresses = dict(zip(active_lockins, addresses))
@@ -4358,16 +4423,16 @@ class PPMSPanelView:
         if self.state.zero_persist_pending:
             self.state.zero_persist_pending = False
             self.ppms_zero_persist_button.configure(
-                text="Zero field + persist after scan"
+                text="Zero field + 300 K"
             )
             self.ppms_field_scan_status_var.set(
-                "Zero field + persist after this scan: cancelled"
+                "Zero field + 300 K after this scan: cancelled"
             )
             return
         self.state.zero_persist_pending = True
-        self.ppms_zero_persist_button.configure(text="Queued: zero + persist")
+        self.ppms_zero_persist_button.configure(text="Queued: zero + 300 K")
         self.ppms_field_scan_status_var.set(
-            "Queued: after this scan completes normally, the field is zeroed and switched to Persistent; click again to cancel"
+            "Queued: after this scan completes normally, outputs turn off, field zeros + Persistent, then warms to 300 K; click again to cancel"
         )
 
     def save_ppms_field_scan_csv(self) -> None:
@@ -4530,7 +4595,7 @@ class PPMSPanelView:
     def on_zero_persist_button_reset(self) -> None:
         if not self.shell.closing:
             self.ppms_zero_persist_button.configure(
-                text="Zero field + persist after scan"
+                text="Zero field + 300 K"
             )
 
     def capture_plot_snapshots(self, recorder, points: int) -> None:

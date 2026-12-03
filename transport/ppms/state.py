@@ -10,6 +10,10 @@ from transport.core.scan_lifecycle import ScanCloseHandoff
 from transport.ppms.controllers.environment import PPMSRemoteReadbackController
 from transport.ppms.controllers.visa import SafeVisaIdentityController
 from transport.ppms.controllers.zurich import ZurichMFLIController
+from transport.ppms.engine.field_lifecycle import (
+    PPMS_PERSIST_CLOSE_TIMEOUT_S,
+    finalize_ppms_field_persistent,
+)
 from transport.ppms.engine.planning import (
     PPMS_FIELD_COMMANDING_MODES,
     PPMS_SR830_KEYS,
@@ -108,6 +112,8 @@ class PPMSAppState:
         self.last_readback: dict[str, object] | None = None
         self.environment_busy = False
         self.scan_running = False
+        self.macro_running = False
+        self.field_release_attempted = False
         self.active_scan_mode = ""
         self.zurich_busy = False
         self.zurich_reading = False
@@ -229,6 +235,7 @@ class PPMSAppState:
         log_warning: Callable[[str], None] | None = None,
         field_rate_fn: Callable[[], float] | None = None,
         field_approach_fn: Callable[[], int] | None = None,
+        close_persist_timeout_s: float = PPMS_PERSIST_CLOSE_TIMEOUT_S,
     ) -> None:
         """Close hardware and executors once with an atomic admission boundary."""
         with self._lifecycle_lock:
@@ -294,12 +301,39 @@ class PPMSAppState:
                         if field_approach_fn is not None
                         else PPMS_FIELD_APPROACH_DEFAULT
                     )
-                    self.ppms_environment_controller.set_field(
-                        0.0, rate, approach, PPMS_FIELD_END_MODE_DRIVEN
+                    self.field_release_attempted = True
+                    result = finalize_ppms_field_persistent(
+                        self.ppms_environment_controller,
+                        intended_target_oe=0.0,
+                        rate_oe_s=rate,
+                        approach_code=approach,
+                        timeout_s=close_persist_timeout_s,
+                        logger=report_warning,
                     )
+                    if result.confirmed:
+                        self.scan_field_zero_accepted = True
+                    else:
+                        errors.append(result.message)
                 except BaseException as error:
                     errors.append(
-                        f"PPMS: zeroing the field before close failed: {error}"
+                        f"PPMS: zeroing/persisting the field before close failed: {error}"
+                    )
+            elif self.ppms_environment_controller.connected and (
+                not after_worker or not self.field_release_attempted
+            ):
+                try:
+                    self.field_release_attempted = True
+                    result = finalize_ppms_field_persistent(
+                        self.ppms_environment_controller,
+                        intended_target_oe=None,
+                        timeout_s=close_persist_timeout_s,
+                        logger=report_warning,
+                    )
+                    if not result.confirmed and result.outcome != "skipped_disconnected":
+                        errors.append(result.message)
+                except BaseException as error:
+                    errors.append(
+                        f"PPMS: confirming Persistent before close failed: {error}"
                     )
 
             for controller in self.ppms_instrument_controllers.values():
