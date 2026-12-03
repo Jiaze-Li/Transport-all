@@ -467,7 +467,8 @@ class ZeroPersistButtonTests(unittest.TestCase):
     def test_the_button(self):
         panel, _ttk = build_ppms_panel()
         button = panel.ppms_zero_persist_button
-        self.assertEqual(button.options["text"], "Zero field + 300 K after measurement")
+        self.assertEqual(button.options["text"], "Zero field + 300 K after scan")
+        self.assertEqual(button.options["width"], 0, "fit button to its label")
         self.assertEqual(button.options["state"], "disabled", "idle: not usable")
         panel._queue_ppms_zero_persist()
         self.assertFalse(panel.state.zero_persist_pending, "nothing queued while idle")
@@ -479,7 +480,7 @@ class ZeroPersistButtonTests(unittest.TestCase):
         self.assertEqual(button.options["text"], "Queued: zero + 300 K")
         panel._queue_ppms_zero_persist()
         self.assertFalse(panel.state.zero_persist_pending, "a second click cancels")
-        self.assertEqual(button.options["text"], "Zero field + 300 K after measurement")
+        self.assertEqual(button.options["text"], "Zero field + 300 K after scan")
         self.assertEqual(panel.ppms_field_scan_status_var.get(), "Zero field + 300 K after this scan: cancelled")
         panel.state.scan_running = False
         panel._update_ppms_control_ui()
