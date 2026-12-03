@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-03T15:06:19.955Z",
+  "updatedAt": "2026-12-03T15:33:47.816Z",
   "task": {
     "id": "feat/ppms-persistent-on-release",
     "branch": "feat/ppms-persistent-on-release",
@@ -8,7 +8,7 @@
     "task": "Development branch: feat/ppms-persistent-on-release",
     "started": "2026-12-03T21:01:24+08:00",
     "status": "In progress",
-    "current": "test(ppms): align unfinished-shutdown close test with askyesno confirmation",
+    "current": "fix(ppms): authorize forced disconnect on single shutdown worker without racing controller lock",
     "next": "已收敛关闭安全门（超时与所有无效回读均需用户明确确认强制退出）并全量通过 CI（HEAD c1d146c），等待最终复验后授权 PR #20 进入 Ready 审查。",
     "history": [
       {
@@ -70,6 +70,10 @@
       {
         "at": "2026-12-03T23:03:21+08:00",
         "text": "fix(ppms): require exit confirmation on close timeout and never exclude invalid readbacks"
+      },
+      {
+        "at": "2026-12-03T23:33:29+08:00",
+        "text": "test(ppms): align unfinished-shutdown close test with askyesno confirmation"
       }
     ],
     "commits": [
@@ -168,6 +172,12 @@
         "branch": "feat/ppms-persistent-on-release",
         "timestamp": "2026-12-03T23:03:21+08:00",
         "message": "test(ppms): align unfinished-shutdown close test with askyesno confirmation"
+      },
+      {
+        "sha": "c762eec0682e42ceb57053a91e412ab8676b3ab4",
+        "branch": "feat/ppms-persistent-on-release",
+        "timestamp": "2026-12-03T23:33:29+08:00",
+        "message": "fix(ppms): authorize forced disconnect on single shutdown worker without racing controller lock"
       }
     ],
     "pr": {
