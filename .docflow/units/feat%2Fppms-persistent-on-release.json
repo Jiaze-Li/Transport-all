@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-03T14:03:08.081Z",
+  "updatedAt": "2026-12-03T14:09:56.808Z",
   "task": {
     "id": "feat/ppms-persistent-on-release",
     "branch": "feat/ppms-persistent-on-release",
@@ -8,7 +8,7 @@
     "task": "Development branch: feat/ppms-persistent-on-release",
     "started": "2026-12-03T21:01:24+08:00",
     "status": "In progress",
-    "current": "fix(ppms): guard _show_later on stub root and key Persistent warning on release_failed",
+    "current": "fix(ppms): invalidate Persistent confirmation on new field target and prompt on exit failure",
     "next": "已修复全部 5 项 P1 问题并通过 CI（HEAD 739b10d），等待 PPMS Preview 复验后授权 PR #20 进入 Ready 审查。",
     "history": [
       {
@@ -46,6 +46,10 @@
       {
         "at": "2026-12-03T22:00:17+08:00",
         "text": "fix(ppms): unify field ownership state and resolve P1 release/300K safety findings"
+      },
+      {
+        "at": "2026-12-03T22:09:41+08:00",
+        "text": "fix(ppms): guard _show_later on stub root and key Persistent warning on release_failed"
       }
     ],
     "commits": [
@@ -108,6 +112,12 @@
         "branch": "feat/ppms-persistent-on-release",
         "timestamp": "2026-12-03T22:00:17+08:00",
         "message": "fix(ppms): guard _show_later on stub root and key Persistent warning on release_failed"
+      },
+      {
+        "sha": "a035c0af14f5160ef635c3c5d56688cbec13e2ae",
+        "branch": "feat/ppms-persistent-on-release",
+        "timestamp": "2026-12-03T22:09:41+08:00",
+        "message": "fix(ppms): invalidate Persistent confirmation on new field target and prompt on exit failure"
       }
     ],
     "pr": {
