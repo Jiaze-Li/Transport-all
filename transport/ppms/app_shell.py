@@ -584,9 +584,13 @@ class AppShell:
             if not self.closing:
                 raise
 
-    def safe_close_hardware(self) -> None:
+    def safe_close_hardware(
+        self, *, disconnect_on_unconfirmed_persistent: bool = True
+    ) -> None:
         try:
-            self.ppms_panel.safe_close_ppms()
+            self.ppms_panel.safe_close_ppms(
+                disconnect_on_unconfirmed_persistent=disconnect_on_unconfirmed_persistent
+            )
         except BaseException as error:
             try:
                 self.append_log(f"PPMS safe close incomplete: {error}")
@@ -595,7 +599,10 @@ class AppShell:
             state = getattr(self, "state", None)
             if state is not None and not state.closed:
                 try:
-                    state.safe_close(log_warning=self.append_log)
+                    state.safe_close(
+                        log_warning=self.append_log,
+                        disconnect_on_unconfirmed_persistent=disconnect_on_unconfirmed_persistent,
+                    )
                 except BaseException as fallback_error:
                     try:
                         self.append_log(
@@ -604,10 +611,59 @@ class AppShell:
                     except BaseException:
                         pass
 
+    def _force_disconnect_and_destroy(self) -> None:
+        def worker() -> None:
+            try:
+                if hasattr(self.state, "force_disconnect_ppms_on_close"):
+                    self.state.force_disconnect_ppms_on_close(
+                        log_warning=self.append_log
+                    )
+            finally:
+                def destroy() -> None:
+                    try:
+                        self.root.destroy()
+                    except tk.TclError:
+                        pass
+
+                self.post_ui(destroy)
+
+        threading.Thread(
+            target=worker, name="ppms-force-disconnect-exit", daemon=True
+        ).start()
+
+    def _prompt_unconfirmed_persistent_exit(self, message: str) -> bool:
+        return messagebox.askyesno(
+            "PPMS Persistent not confirmed on exit",
+            f"{message}\n\n"
+            "The PPMS magnet may still be in Driven mode and the PPMS client is still connected. "
+            "Check MultiVu now.\n\n"
+            "Disconnect PPMS and exit anyway?",
+            icon="warning",
+            parent=self.root,
+        )
+
     def request_close(self) -> None:
         if self.closing:
             return
         if self.state.closed:
+            persist_failure = (
+                self.state.close_persistent_failure_message()
+                if hasattr(self.state, "close_persistent_failure_message")
+                else None
+            )
+            still_connected = bool(
+                getattr(
+                    getattr(self.state, "ppms_environment_controller", None),
+                    "connected",
+                    False,
+                )
+            )
+            if persist_failure and still_connected:
+                if not self._prompt_unconfirmed_persistent_exit(persist_failure):
+                    return
+                self.closing = True
+                self._force_disconnect_and_destroy()
+                return
             try:
                 self.root.destroy()
             except tk.TclError:
@@ -645,17 +701,11 @@ class AppShell:
                     else None
                 )
                 if persist_failure:
-                    force_exit = messagebox.askyesno(
-                        "PPMS Persistent not confirmed on exit",
-                        f"{persist_failure}\n\n"
-                        "The PPMS magnet may still be in Driven mode. Check MultiVu now.\n\n"
-                        "Exit the program anyway?",
-                        icon="warning",
-                        parent=self.root,
-                    )
-                    if not force_exit:
+                    if not self._prompt_unconfirmed_persistent_exit(persist_failure):
                         self.closing = False
                         return
+                    self._force_disconnect_and_destroy()
+                    return
             try:
                 self.root.destroy()
             except tk.TclError:
@@ -663,7 +713,7 @@ class AppShell:
 
         def close_everything() -> None:
             try:
-                self.safe_close_hardware()
+                self.safe_close_hardware(disconnect_on_unconfirmed_persistent=False)
                 if self.state.closed:
                     self.state.wait_window_may_close()
             finally:

@@ -557,7 +557,8 @@ class P1ReviewRegressionTests(unittest.TestCase):
         shell.closing = False
         shell.root = mock.Mock()
         shell.state = PPMSAppState()
-        shell.state.ppms_environment_controller = FakeRemote([env_reading(1000.0, "MagnetFault")])
+        remote = FakeRemote([env_reading(1000.0, "MagnetFault")])
+        shell.state.ppms_environment_controller = remote
         ui_done = threading.Event()
         ui_callbacks = []
 
@@ -567,9 +568,13 @@ class P1ReviewRegressionTests(unittest.TestCase):
 
         shell.post_ui = post_ui
         shell.append_log = mock.Mock()
-        shell.safe_close_hardware = lambda: shell.state.safe_close(close_persist_timeout_s=0.0)
+        shell.safe_close_hardware = lambda **kw: shell.state.safe_close(
+            close_persist_timeout_s=0.0, **kw
+        )
 
-        with mock.patch.object(shell_mod.messagebox, "askyesno", side_effect=[True, False]) as ask:
+        with mock.patch.object(
+            shell_mod.messagebox, "askyesno", side_effect=[True, False, True]
+        ) as ask:
             shell.request_close()
             self.assertTrue(ui_done.wait(timeout=5.0))
             ui_callbacks.pop(0)()
@@ -577,10 +582,49 @@ class P1ReviewRegressionTests(unittest.TestCase):
             self.assertIn("Persistent not confirmed", ask.call_args_list[1].args[0])
             shell.root.destroy.assert_not_called()
             self.assertFalse(shell.closing)
+            # PPMS must remain connected while user has not authorized forced disconnect
+            self.assertTrue(remote.connected)
+            self.assertEqual(remote.disconnect_calls, 0)
 
-            # Second close attempt when user clicks X again destroys window
+            # Second close attempt: user authorizes forced disconnect and exit
+            ui_done.clear()
             shell.request_close()
+            self.assertEqual(ask.call_count, 3)
+            self.assertTrue(ui_done.wait(timeout=5.0))
+            ui_callbacks.pop(0)()
+            self.assertEqual(remote.disconnect_calls, 1)
             shell.root.destroy.assert_called_once()
+
+    def test_p1_safe_close_always_rereads_live_hardware_even_after_prior_release(self):
+        from transport.ppms.engine.field_lifecycle import PPMSFieldReleaseResult
+
+        state = PPMSAppState()
+        # Historical confirmed Persistent from an earlier scan/macro
+        state.field_ownership.record_release(
+            PPMSFieldReleaseResult(
+                outcome="confirmed_persistent",
+                confirmed=True,
+                command_sent=True,
+                target_oe=0.0,
+                measured_oe=0.0,
+                field_status="StablePersistent",
+                message="Field +0 Oe confirmed Persistent (+0 Oe)",
+            )
+        )
+        # Hardware was subsequently driven to 3000 Oe (e.g., manual Set H)
+        remote = FakeRemote(
+            [
+                env_reading(3000.0, "StableDriven"),
+                env_reading(3000.0, "StablePersistent"),
+            ]
+        )
+        state.ppms_environment_controller = remote
+        with mock.patch.object(lifecycle_mod.time, "sleep"):
+            state.safe_close(close_persist_timeout_s=5.0)
+        self.assertEqual(len(remote.field_calls), 1)
+        self.assertEqual(remote.field_calls[0][0], 3000.0)
+        self.assertEqual(remote.field_calls[0][3], PPMS_FIELD_END_MODE_PERSISTENT)
+        self.assertEqual(remote.disconnect_calls, 1)
 
     def test_p1_300k_failure_after_zero_does_not_recommand_old_scan_field(self):
         state = PPMSAppState()

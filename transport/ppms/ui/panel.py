@@ -5108,7 +5108,9 @@ class PPMSPanelView:
                     series_markers=markers[channel],
                 )
 
-    def safe_close_ppms(self) -> None:
+    def safe_close_ppms(
+        self, *, disconnect_on_unconfirmed_persistent: bool = True
+    ) -> None:
         if self.ppms_poll_after_id is not None:
             try:
                 self.root.after_cancel(self.ppms_poll_after_id)
@@ -5133,6 +5135,7 @@ class PPMSPanelView:
             log_warning=self.shell.append_log,
             field_rate_fn=field_rate,
             field_approach_fn=field_approach,
+            disconnect_on_unconfirmed_persistent=disconnect_on_unconfirmed_persistent,
         )
 
 
