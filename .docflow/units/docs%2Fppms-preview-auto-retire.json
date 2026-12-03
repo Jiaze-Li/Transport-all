@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-03T16:16:33.099Z",
+  "updatedAt": "2026-12-03T16:20:08.854Z",
   "task": {
     "id": "docs/ppms-preview-auto-retire",
     "branch": "docs/ppms-preview-auto-retire",
     "title": "docs/ppms-preview-auto-retire",
     "task": "Development branch: docs/ppms-preview-auto-retire",
     "started": "2026-12-04T00:16:14+08:00",
-    "status": "In progress",
+    "status": "Completed",
     "current": "docs(ppms): authorize safe automatic retirement of merged-task Preview containers",
     "next": "",
     "history": [],
@@ -21,13 +21,15 @@
     ],
     "pr": {
       "number": 22,
-      "state": "open",
+      "state": "closed",
       "title": "docs(ppms): automate safe post-merge Preview retirement before worktree cleanup",
       "url": "https://github.com/Jiaze-Li/Transport-all/pull/22",
-      "merged": false,
-      "updatedAt": "2026-12-03T16:16:17Z"
+      "merged": true,
+      "mergedAt": "2026-12-03T16:19:52Z",
+      "closedAt": "2026-12-03T16:19:52Z",
+      "updatedAt": "2026-12-03T16:19:55Z"
     },
-    "completed": null,
-    "outcome": null
+    "completed": "2026-12-03T16:19:52Z",
+    "outcome": "Merged"
   }
 }
