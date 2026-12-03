@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-03T12:53:43.599Z",
+  "updatedAt": "2026-12-03T12:53:53.745Z",
   "task": {
     "id": "feat/ppms-unified-environment-commands",
     "branch": "feat/ppms-unified-environment-commands",
@@ -56,7 +56,7 @@
       "title": "feat(ppms): unify temperature and field commands with Fast settle and Linear defaults",
       "url": "https://github.com/Jiaze-Li/Transport-all/pull/19",
       "merged": false,
-      "updatedAt": "2026-12-03T12:50:46Z"
+      "updatedAt": "2026-12-03T12:53:33Z"
     },
     "completed": null,
     "outcome": null
