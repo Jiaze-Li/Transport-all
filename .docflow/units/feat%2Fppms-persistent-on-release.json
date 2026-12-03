@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-03T15:00:49.747Z",
+  "updatedAt": "2026-12-03T15:03:44.195Z",
   "task": {
     "id": "feat/ppms-persistent-on-release",
     "branch": "feat/ppms-persistent-on-release",
@@ -8,7 +8,7 @@
     "task": "Development branch: feat/ppms-persistent-on-release",
     "started": "2026-12-03T21:01:24+08:00",
     "status": "In progress",
-    "current": "fix(ppms): require exit confirmation on close timeout and never exclude invalid readbacks",
+    "current": "test(ppms): align unfinished-shutdown close test with askyesno confirmation",
     "next": "已修复退出重读实时状态与未确认不主动断连并全量通过 CI（HEAD c432f75），等待复验后授权 PR #20 进入 Ready 审查。",
     "history": [
       {
@@ -66,6 +66,10 @@
       {
         "at": "2026-12-03T23:00:21+08:00",
         "text": "fix(ppms): preserve zero-arg safe_close_ppms call when default close behavior applies"
+      },
+      {
+        "at": "2026-12-03T23:03:21+08:00",
+        "text": "fix(ppms): require exit confirmation on close timeout and never exclude invalid readbacks"
       }
     ],
     "commits": [
@@ -158,6 +162,12 @@
         "branch": "feat/ppms-persistent-on-release",
         "timestamp": "2026-12-03T23:00:21+08:00",
         "message": "fix(ppms): require exit confirmation on close timeout and never exclude invalid readbacks"
+      },
+      {
+        "sha": "c1d146c739031e778bfeeff472b43f3f635b1501",
+        "branch": "feat/ppms-persistent-on-release",
+        "timestamp": "2026-12-03T23:03:21+08:00",
+        "message": "test(ppms): align unfinished-shutdown close test with askyesno confirmation"
       }
     ],
     "pr": {
