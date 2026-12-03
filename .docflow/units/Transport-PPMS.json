@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-03T16:12:04.068Z",
+  "updatedAt": "2026-12-03T16:20:08.915Z",
   "task": {
     "id": "Transport-PPMS",
     "branch": "Transport-PPMS",
@@ -8,7 +8,7 @@
     "task": "Development branch: Transport-PPMS",
     "started": "2026-11-27T23:24:15+08:00",
     "status": "In progress",
-    "current": "Merge pull request #20 from Jiaze-Li/feat/ppms-persistent-on-release",
+    "current": "Merge pull request #22 from Jiaze-Li/docs/ppms-preview-auto-retire",
     "next": "改动已并入原仓库并发布到 v1.0；下一步在实验室仪器上做硬件检查。",
     "history": [
       {
@@ -86,6 +86,10 @@
       {
         "at": "2026-12-04T00:11:49+08:00",
         "text": "Merge pull request #21 from Jiaze-Li/docs/ppms-preview-scratch-cleanup"
+      },
+      {
+        "at": "2026-12-04T00:19:51+08:00",
+        "text": "Merge pull request #20 from Jiaze-Li/feat/ppms-persistent-on-release"
       }
     ],
     "commits": [
@@ -208,6 +212,12 @@
         "branch": "Transport-PPMS",
         "timestamp": "2026-12-04T00:11:49+08:00",
         "message": "Merge pull request #20 from Jiaze-Li/feat/ppms-persistent-on-release"
+      },
+      {
+        "sha": "92333d94cfbd8140e5cb91fea176c142fd04bf18",
+        "branch": "Transport-PPMS",
+        "timestamp": "2026-12-04T00:19:51+08:00",
+        "message": "Merge pull request #22 from Jiaze-Li/docs/ppms-preview-auto-retire"
       }
     ],
     "pr": null,
