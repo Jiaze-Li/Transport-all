@@ -423,13 +423,24 @@ class P1ReviewRegressionTests(unittest.TestCase):
             [
                 env_reading(5000.0, "StableDriven"),
                 env_reading(-5000.0, "StableDriven"),
+                env_reading(-5000.0, "StableDriven"),
                 env_reading(-5000.0, "StablePersistent"),
             ]
         )
         state.ppms_environment_controller = remote
+        scan_runner = PPMSScanRunner(state, post_ui=lambda cb: cb())
+        scan_runner._zero_outputs_after_scan = lambda sink=None: {"6221": "zeroed"}
+
+        def fake_worker(*args, **kwargs):
+            state.field_ownership.record_target(-5000.0)
+
+        scan_runner.nested_scan_worker = fake_worker
+
         finished = []
         sink = mock.Mock()
         sink.on_macro_finished.side_effect = finished.append
+        scan_active = [False]
+        polls = []
 
         macro = MacroRunner(
             environment_controller=remote,
@@ -443,25 +454,129 @@ class P1ReviewRegressionTests(unittest.TestCase):
         )
 
         def start_scan():
-            state.field_ownership.record_target(-5000.0)
-            macro.scan_result = True
+            scan_active[0] = True
             return True
 
         commands = [
             (1, "FIELD", (5000.0, 100.0, 0, 1)),
             (2, "SCAN", ()),
+            (3, "WAIT", (0.0,)),
         ]
         with mock.patch.object(lifecycle_mod.time, "sleep"):
             macro.start(
                 commands,
                 sink,
                 start_scan=start_scan,
-                is_scan_running=lambda: False,
-                schedule_poll=lambda _ms, cb: cb(),
+                is_scan_running=lambda: scan_active[0],
+                schedule_poll=lambda _ms, cb: polls.append(cb),
             )
+            # Macro is waiting for SCAN to finish; run the real scan runner now
+            self.assertTrue(scan_active[0])
+            scan_runner.run(self._request("Field"), sink=None)
+            macro.scan_result = True
+            scan_active[0] = False
+            while polls:
+                polls.pop(0)()
+
         self.assertEqual(len(finished), 1)
+        self.assertTrue(finished[0].startswith("Macro completed."), finished[0])
         self.assertEqual(remote.field_calls[-1][0], -5000.0)
         self.assertEqual(remote.field_calls[-1][3], PPMS_FIELD_END_MODE_PERSISTENT)
+
+    def test_p1_new_field_command_after_scan_persistent_invalidates_prior_confirmation(self):
+        state = PPMSAppState()
+        state.zero_persist_pending = True
+        remote = FakeRemote(
+            [
+                env_reading(1000.0, "StableDriven", 10.0, "Stable"),
+                env_reading(0.0, "StablePersistent", 10.0, "Stable"),
+                env_reading(0.0, "StablePersistent", 10.0, "Stable"),
+                env_reading(0.0, "StablePersistent", 300.0, "Stable"),
+                env_reading(2500.0, "StableDriven", 300.0, "Stable"),
+                env_reading(2500.0, "StableDriven", 300.0, "Stable"),
+                env_reading(2500.0, "StablePersistent", 300.0, "Stable"),
+            ]
+        )
+        state.ppms_environment_controller = remote
+        scan_runner = PPMSScanRunner(state, post_ui=lambda cb: cb())
+        scan_runner._zero_outputs_after_scan = lambda sink=None: {"6221": "zeroed"}
+        scan_runner.nested_scan_worker = lambda *a, **k: state.field_ownership.record_target(1000.0)
+
+        finished = []
+        sink = mock.Mock()
+        sink.on_macro_finished.side_effect = finished.append
+        scan_active = [False]
+        polls = []
+
+        macro = MacroRunner(
+            environment_controller=remote,
+            executor=ImmediateExecutor(),
+            macro_stop_event=state.macro_stop_event,
+            is_closed=lambda: False,
+            field_ready_fn=ppms_field_is_ready,
+            stop_scan_fn=lambda: None,
+            post_ui=lambda cb: cb(),
+            field_ownership=state.field_ownership,
+        )
+
+        def start_scan():
+            scan_active[0] = True
+            return True
+
+        commands = [
+            (1, "SCAN", ()),
+            (2, "FIELD", (2500.0, 100.0, 0, 1)),
+        ]
+        with mock.patch.object(lifecycle_mod.time, "sleep"):
+            macro.start(
+                commands,
+                sink,
+                start_scan=start_scan,
+                is_scan_running=lambda: scan_active[0],
+                schedule_poll=lambda _ms, cb: polls.append(cb),
+            )
+            scan_runner.run(self._request("Field"), sink=None)
+            macro.scan_result = True
+            scan_active[0] = False
+            while polls:
+                polls.pop(0)()
+
+        self.assertEqual(len(finished), 1)
+        self.assertTrue(finished[0].startswith("Macro completed."), finished[0])
+        self.assertEqual(remote.field_calls[-1][0], 2500.0)
+        self.assertEqual(remote.field_calls[-1][3], PPMS_FIELD_END_MODE_PERSISTENT)
+
+    def test_p1_app_shell_close_warns_when_persistent_fails_on_exit(self):
+        from transport.ppms import app_shell as shell_mod
+
+        shell = shell_mod.AppShell.__new__(shell_mod.AppShell)
+        shell.closing = False
+        shell.root = mock.Mock()
+        shell.state = PPMSAppState()
+        shell.state.ppms_environment_controller = FakeRemote([env_reading(1000.0, "MagnetFault")])
+        shell.post_ui = lambda cb: cb()
+        shell.append_log = mock.Mock()
+        shell.safe_close_hardware = lambda: shell.state.safe_close(close_persist_timeout_s=0.0)
+
+        # Simulate synchronous close thread for deterministic testing
+        class InlineThread:
+            def __init__(self, target=None, **_kwargs):
+                self._target = target
+
+            def start(self):
+                self._target()
+
+        with mock.patch.object(shell_mod.messagebox, "askyesno", side_effect=[True, False]) as ask, \
+             mock.patch.object(shell_mod.threading, "Thread", InlineThread):
+            shell.request_close()
+            self.assertEqual(ask.call_count, 2)
+            self.assertIn("Persistent not confirmed", ask.call_args_list[1].args[0])
+            shell.root.destroy.assert_not_called()
+            self.assertFalse(shell.closing)
+
+            # Second close attempt when user clicks X again destroys window
+            shell.request_close()
+            shell.root.destroy.assert_called_once()
 
     def test_p1_300k_failure_after_zero_does_not_recommand_old_scan_field(self):
         state = PPMSAppState()

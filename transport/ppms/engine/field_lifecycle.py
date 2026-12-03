@@ -127,6 +127,8 @@ class PPMSFieldOwnershipState:
     def record_target(self, target_oe: float | None) -> None:
         with self._lock:
             self.last_target_oe = float(target_oe) if target_oe is not None else None
+            self.release_state = "idle"
+            self.last_release_result = None
 
     def mark_zeroing_requested(self) -> None:
         with self._lock:

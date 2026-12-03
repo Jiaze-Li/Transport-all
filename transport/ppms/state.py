@@ -219,6 +219,19 @@ class PPMSAppState:
         device = str(controller.mfli_device or "This Zurich").upper()
         return f"{device} has no MF-MD option: it reads one harmonic at a time. Choose Zurich harmonic 1, 2 or 3 (1+2 and 1+2+3 need MF-MD, as on DEV4414)"
 
+    def close_persistent_failure_message(self) -> str | None:
+        """Return an explicit warning when close-time Persistent release failed."""
+        result = self.field_ownership.last_release_result
+        if (
+            result is not None
+            and not result.confirmed
+            and result.outcome != "skipped_disconnected"
+        ):
+            return result.message
+        if self.field_ownership.release_state == "zero_failed":
+            return "PPMS zeroing/Persistent before close failed; check MultiVu"
+        return None
+
     def wait_closed(self, timeout: float | None = None) -> bool:
         """Wait until hardware shutdown and lease release have completed."""
         return self._close_done.wait(timeout=timeout)

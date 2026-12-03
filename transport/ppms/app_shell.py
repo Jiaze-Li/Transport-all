@@ -607,6 +607,12 @@ class AppShell:
     def request_close(self) -> None:
         if self.closing:
             return
+        if self.state.closed:
+            try:
+                self.root.destroy()
+            except tk.TclError:
+                pass
+            return
         confirmed = messagebox.askyesno(
             "Close the PPMS program",
             "Exit the PPMS control program?\n\n"
@@ -632,6 +638,24 @@ class AppShell:
                     "The program keeps trying in the background after this window closes.",
                     parent=self.root,
                 )
+            else:
+                persist_failure = (
+                    self.state.close_persistent_failure_message()
+                    if hasattr(self.state, "close_persistent_failure_message")
+                    else None
+                )
+                if persist_failure:
+                    force_exit = messagebox.askyesno(
+                        "PPMS Persistent not confirmed on exit",
+                        f"{persist_failure}\n\n"
+                        "The PPMS magnet may still be in Driven mode. Check MultiVu now.\n\n"
+                        "Exit the program anyway?",
+                        icon="warning",
+                        parent=self.root,
+                    )
+                    if not force_exit:
+                        self.closing = False
+                        return
             try:
                 self.root.destroy()
             except tk.TclError:
