@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-03T14:38:22.443Z",
+  "updatedAt": "2026-12-03T14:41:22.307Z",
   "task": {
     "id": "feat/ppms-persistent-on-release",
     "branch": "feat/ppms-persistent-on-release",
@@ -8,7 +8,7 @@
     "task": "Development branch: feat/ppms-persistent-on-release",
     "started": "2026-12-03T21:01:24+08:00",
     "status": "In progress",
-    "current": "fix(ppms): re-read live field on safe_close and keep PPMS connected until forced exit authorized",
+    "current": "fix(ppms): preserve zero-arg safe_close_ppms call when default close behavior applies",
     "next": "已修复旧确认失效、退出失败弹窗与完整 Macro 回归测试并通过 CI（HEAD e610680），等待复验后授权 PR #20 进入 Ready 审查。",
     "history": [
       {
@@ -58,6 +58,10 @@
       {
         "at": "2026-12-03T22:37:59+08:00",
         "text": "test(ppms): fix Macro poll stepping, 300K reading count, and real close thread in P1 regressions"
+      },
+      {
+        "at": "2026-12-03T22:41:04+08:00",
+        "text": "fix(ppms): re-read live field on safe_close and keep PPMS connected until forced exit authorized"
       }
     ],
     "commits": [
@@ -138,6 +142,12 @@
         "branch": "feat/ppms-persistent-on-release",
         "timestamp": "2026-12-03T22:37:59+08:00",
         "message": "fix(ppms): re-read live field on safe_close and keep PPMS connected until forced exit authorized"
+      },
+      {
+        "sha": "c432f7528daf2475df22b13cc5462e5b53f7ee0b",
+        "branch": "feat/ppms-persistent-on-release",
+        "timestamp": "2026-12-03T22:41:04+08:00",
+        "message": "fix(ppms): preserve zero-arg safe_close_ppms call when default close behavior applies"
       }
     ],
     "pr": {
