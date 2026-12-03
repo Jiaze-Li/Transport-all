@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-03T15:49:27.342Z",
+  "updatedAt": "2026-12-03T15:51:32.239Z",
   "task": {
     "id": "feat/ppms-persistent-on-release",
     "branch": "feat/ppms-persistent-on-release",
@@ -8,7 +8,7 @@
     "task": "Development branch: feat/ppms-persistent-on-release",
     "started": "2026-12-03T21:01:24+08:00",
     "status": "In progress",
-    "current": "ui(ppms): clarify queued room-temperature return button timing",
+    "current": "ui(ppms): shorten post-scan return label and fit button to text",
     "next": "已完成 Zero field + 300 K after measurement 文案同步并通过全量 CI（HEAD 0352d3a），等待 Preview 验收后授权 PR #20 进入 Ready 审查。",
     "history": [
       {
@@ -82,6 +82,10 @@
       {
         "at": "2026-12-03T23:46:25+08:00",
         "text": "test(ppms): restore non-timeout exit test and remove duplicate held-lock test"
+      },
+      {
+        "at": "2026-12-03T23:51:16+08:00",
+        "text": "ui(ppms): clarify queued room-temperature return button timing"
       }
     ],
     "commits": [
@@ -198,6 +202,12 @@
         "branch": "feat/ppms-persistent-on-release",
         "timestamp": "2026-12-03T23:46:25+08:00",
         "message": "ui(ppms): clarify queued room-temperature return button timing"
+      },
+      {
+        "sha": "7148ed2cb453d44428b96bb598dc1aaf2beeed12",
+        "branch": "feat/ppms-persistent-on-release",
+        "timestamp": "2026-12-03T23:51:16+08:00",
+        "message": "ui(ppms): shorten post-scan return label and fit button to text"
       }
     ],
     "pr": {
