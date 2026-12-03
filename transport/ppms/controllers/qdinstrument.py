@@ -12,8 +12,11 @@ from typing import Callable
 
 from transport.ppms.controllers.multivu import PPMSMultiVuReadbackController
 from transport.ppms.protocol import (
-    validate_ppms_field_command,
-    validate_ppms_temperature_command,
+    PPMS_FIELD_APPROACH_DEFAULT,
+    PPMS_FIELD_END_MODE_DRIVEN,
+    PPMS_TEMPERATURE_APPROACH_DEFAULT,
+    normalize_ppms_field_command,
+    normalize_ppms_temperature_command,
 )
 
 PPMS_QDINSTRUMENT_DLL_ENV = "MOKE_QDINSTRUMENT_DLL"
@@ -584,19 +587,20 @@ class PPMSQDInstrumentReadbackController:
             )
 
     def set_temperature(
-        self, target_k: float, rate_k_min: float, approach_code: int
+        self,
+        target_k: float,
+        rate_k_min: float,
+        approach_code: int = PPMS_TEMPERATURE_APPROACH_DEFAULT,
     ) -> dict[str, object]:
         with self.lock:
             if self.instrument is None:
                 raise RuntimeError("PPMS QDInstrument is not connected")
             current = self.read_environment()
-            target_k, rate_k_min = validate_ppms_temperature_command(
-                target_k, rate_k_min, float(current["temperature_k"])
+            target_k, rate_k_min, approach_code = normalize_ppms_temperature_command(
+                target_k, rate_k_min, approach_code, float(current["temperature_k"])
             )
-            if int(approach_code) not in (0, 1):
-                raise ValueError("PPMS temperature approach parameter is invalid")
             self._send_environment_command(
-                "SetTemperature", (target_k, rate_k_min, int(approach_code))
+                "SetTemperature", (target_k, rate_k_min, approach_code)
             )
             self.logger(
                 f"PPMS temperature setpoint: {target_k:g} K, {rate_k_min:g} K/min"
@@ -604,22 +608,24 @@ class PPMSQDInstrumentReadbackController:
             return self.read_environment()
 
     def set_field(
-        self, target_oe: float, rate_oe_s: float, approach_code: int, mode_code: int
+        self,
+        target_oe: float,
+        rate_oe_s: float,
+        approach_code: int = PPMS_FIELD_APPROACH_DEFAULT,
+        mode_code: int = PPMS_FIELD_END_MODE_DRIVEN,
     ) -> dict[str, object]:
-        target_oe, rate_oe_s = validate_ppms_field_command(target_oe, rate_oe_s)
-        if int(approach_code) not in (0, 1, 2):
-            raise ValueError("PPMS field approach parameter is invalid")
-        if int(mode_code) not in (0, 1):
-            raise ValueError("PPMS field end mode parameter is invalid")
+        target_oe, rate_oe_s, approach_code, mode_code = normalize_ppms_field_command(
+            target_oe, rate_oe_s, approach_code, mode_code
+        )
         with self.lock:
             if self.instrument is None:
                 raise RuntimeError("PPMS QDInstrument is not connected")
             self._send_environment_command(
                 "SetField",
-                (target_oe, rate_oe_s, int(approach_code), int(mode_code)),
+                (target_oe, rate_oe_s, approach_code, mode_code),
             )
             self.logger(
-                f"PPMS field setpoint: {target_oe:+g} Oe, {rate_oe_s:g} Oe/s, mode={int(mode_code)}"
+                f"PPMS field setpoint: {target_oe:+g} Oe, {rate_oe_s:g} Oe/s, mode={mode_code}"
             )
             return self.read_environment()
 

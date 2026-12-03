@@ -16,6 +16,8 @@ from transport.ppms.engine.planning import (
     PPMS_SR830_LABELS,
 )
 from transport.ppms.protocol import (
+    PPMS_FIELD_APPROACH_DEFAULT,
+    PPMS_FIELD_END_MODE_DRIVEN,
     PPMS_FIELD_SHUTDOWN_FALLBACK_RATE_OE_S,
     validate_ppms_field_command,
 )
@@ -288,10 +290,12 @@ class PPMSAppState:
                     )
                     _target, rate = validate_ppms_field_command(0.0, rate)
                     approach = (
-                        field_approach_fn() if field_approach_fn is not None else 0
+                        field_approach_fn()
+                        if field_approach_fn is not None
+                        else PPMS_FIELD_APPROACH_DEFAULT
                     )
                     self.ppms_environment_controller.set_field(
-                        0.0, rate, approach, 1
+                        0.0, rate, approach, PPMS_FIELD_END_MODE_DRIVEN
                     )
                 except BaseException as error:
                     errors.append(
