@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-03T11:29:41.208Z",
+  "updatedAt": "2026-12-03T11:29:43.831Z",
   "task": {
     "id": "feat/ppms-preview-refresh-sync",
     "branch": "feat/ppms-preview-refresh-sync",
@@ -46,7 +46,7 @@
       "title": "feat(preview): refresh latest merged PPMS version safely",
       "url": "https://github.com/Jiaze-Li/Transport-all/pull/18",
       "merged": false,
-      "updatedAt": "2026-12-03T09:22:18Z"
+      "updatedAt": "2026-12-03T11:29:30Z"
     },
     "completed": null,
     "outcome": null
