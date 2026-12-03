@@ -114,6 +114,7 @@ class PPMSAppState:
         self.environment_busy = False
         self.scan_running = False
         self.field_ownership = PPMSFieldOwnershipState()
+        self.forced_disconnect_authorized = False
         self.active_scan_mode = ""
         self.zurich_busy = False
         self.zurich_reading = False
@@ -231,6 +232,10 @@ class PPMSAppState:
         if self.field_ownership.release_state == "zero_failed":
             return "PPMS zeroing/Persistent before close failed; check MultiVu"
         return None
+
+    def authorize_forced_disconnect(self) -> None:
+        """Authorize the active shutdown worker to disconnect PPMS without Persistent."""
+        self.forced_disconnect_authorized = True
 
     def force_disconnect_ppms_on_close(
         self, *, log_warning: Callable[[str], None] | None = None
@@ -382,7 +387,11 @@ class PPMSAppState:
                 except BaseException as error:
                     errors.append(str(error))
 
-            if persistent_confirmed_or_na or disconnect_on_unconfirmed_persistent:
+            if (
+                persistent_confirmed_or_na
+                or disconnect_on_unconfirmed_persistent
+                or self.forced_disconnect_authorized
+            ):
                 try:
                     self.ppms_environment_controller.disconnect()
                 except BaseException as error:

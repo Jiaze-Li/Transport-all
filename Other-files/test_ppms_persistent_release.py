@@ -590,10 +590,63 @@ class P1ReviewRegressionTests(unittest.TestCase):
             ui_done.clear()
             shell.request_close()
             self.assertEqual(ask.call_count, 3)
-            self.assertTrue(ui_done.wait(timeout=5.0))
-            ui_callbacks.pop(0)()
-            self.assertEqual(remote.disconnect_calls, 1)
+            self.assertTrue(shell.state.forced_disconnect_authorized)
+            self.assertEqual(remote.disconnect_calls, 0)
             shell.root.destroy.assert_called_once()
+
+    def test_p1_timeout_forced_exit_does_not_block_on_held_controller_lock(self):
+        import transport.ppms.state as state_mod
+        from transport.ppms import app_shell as shell_mod
+        from transport.ppms.controllers.environment import PPMSRemoteReadbackController
+
+        state = PPMSAppState()
+        controller = PPMSRemoteReadbackController(lambda _m: None)
+        backend_stub = mock.Mock(connected=True)
+        backend_stub.read_environment.return_value = env_reading(
+            1000.0, "StableDriven"
+        )
+        controller.active = backend_stub
+        state.ppms_environment_controller = controller
+
+        lock_acquired = threading.Event()
+        release_lock = threading.Event()
+
+        def hung_command():
+            with controller.lock:
+                lock_acquired.set()
+                release_lock.wait(timeout=5.0)
+
+        state.ppms_executor.submit(hung_command)
+        self.assertTrue(lock_acquired.wait(timeout=5.0))
+
+        shell = shell_mod.AppShell.__new__(shell_mod.AppShell)
+        shell.closing = False
+        destroyed = threading.Event()
+        shell.root = mock.Mock()
+        shell.root.destroy.side_effect = destroyed.set
+        shell.state = state
+        shell.post_ui = lambda cb: cb()
+        shell.append_log = mock.Mock()
+        shell.safe_close_hardware = lambda **kw: state.safe_close(
+            close_persist_timeout_s=0.0, **kw
+        )
+
+        with mock.patch.object(state_mod, "PPMS_CLOSE_GIVE_UP_S", 0.05), \
+             mock.patch.object(state_mod, "PPMS_CLOSE_DRAIN_TIMEOUT_S", 0.05), \
+             mock.patch.object(
+                 shell_mod.messagebox, "askyesno", return_value=True
+             ) as ask:
+            shell.request_close()
+            # Window must destroy immediately even though controller.lock is still held
+            self.assertTrue(destroyed.wait(timeout=2.0))
+            self.assertEqual(ask.call_count, 2)
+            self.assertTrue(state.forced_disconnect_authorized)
+            backend_stub.disconnect.assert_not_called()
+
+        # Releasing the lock allows the single shutdown worker to finish and disconnect once
+        release_lock.set()
+        self.assertTrue(state.wait_closed(timeout=5.0))
+        backend_stub.disconnect.assert_called_once()
 
     def test_p1_safe_close_always_rereads_live_hardware_even_after_prior_release(self):
         from transport.ppms.engine.field_lifecycle import PPMSFieldReleaseResult
@@ -683,10 +736,63 @@ class P1ReviewRegressionTests(unittest.TestCase):
             ui_done.clear()
             shell.request_close()
             self.assertEqual(ask.call_count, 3)
-            self.assertTrue(ui_done.wait(timeout=5.0))
-            ui_callbacks.pop(0)()
-            self.assertEqual(remote.disconnect_calls, 1)
+            self.assertTrue(shell.state.forced_disconnect_authorized)
+            self.assertEqual(remote.disconnect_calls, 0)
             shell.root.destroy.assert_called_once()
+
+    def test_p1_timeout_forced_exit_does_not_block_on_held_controller_lock(self):
+        import transport.ppms.state as state_mod
+        from transport.ppms import app_shell as shell_mod
+        from transport.ppms.controllers.environment import PPMSRemoteReadbackController
+
+        state = PPMSAppState()
+        controller = PPMSRemoteReadbackController(lambda _m: None)
+        backend_stub = mock.Mock(connected=True)
+        backend_stub.read_environment.return_value = env_reading(
+            1000.0, "StableDriven"
+        )
+        controller.active = backend_stub
+        state.ppms_environment_controller = controller
+
+        lock_acquired = threading.Event()
+        release_lock = threading.Event()
+
+        def hung_command():
+            with controller.lock:
+                lock_acquired.set()
+                release_lock.wait(timeout=5.0)
+
+        state.ppms_executor.submit(hung_command)
+        self.assertTrue(lock_acquired.wait(timeout=5.0))
+
+        shell = shell_mod.AppShell.__new__(shell_mod.AppShell)
+        shell.closing = False
+        destroyed = threading.Event()
+        shell.root = mock.Mock()
+        shell.root.destroy.side_effect = destroyed.set
+        shell.state = state
+        shell.post_ui = lambda cb: cb()
+        shell.append_log = mock.Mock()
+        shell.safe_close_hardware = lambda **kw: state.safe_close(
+            close_persist_timeout_s=0.0, **kw
+        )
+
+        with mock.patch.object(state_mod, "PPMS_CLOSE_GIVE_UP_S", 0.05), \
+             mock.patch.object(state_mod, "PPMS_CLOSE_DRAIN_TIMEOUT_S", 0.05), \
+             mock.patch.object(
+                 shell_mod.messagebox, "askyesno", return_value=True
+             ) as ask:
+            shell.request_close()
+            # Window must destroy immediately even though controller.lock is still held
+            self.assertTrue(destroyed.wait(timeout=2.0))
+            self.assertEqual(ask.call_count, 2)
+            self.assertTrue(state.forced_disconnect_authorized)
+            backend_stub.disconnect.assert_not_called()
+
+        # Releasing the lock allows the single shutdown worker to finish and disconnect once
+        release_lock.set()
+        self.assertTrue(state.wait_closed(timeout=5.0))
+        backend_stub.disconnect.assert_called_once()
 
     def test_p1_300k_failure_after_zero_does_not_recommand_old_scan_field(self):
         state = PPMSAppState()

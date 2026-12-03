@@ -664,7 +664,12 @@ class AppShell:
                 if not self._prompt_shutdown_timeout_exit():
                     return
                 self.closing = True
-                self._force_disconnect_and_destroy()
+                if hasattr(self.state, "authorize_forced_disconnect"):
+                    self.state.authorize_forced_disconnect()
+                try:
+                    self.root.destroy()
+                except tk.TclError:
+                    pass
                 return
             persist_failure = (
                 self.state.close_persistent_failure_message()
@@ -710,7 +715,12 @@ class AppShell:
                 if not self._prompt_shutdown_timeout_exit():
                     self.closing = False
                     return
-                self._force_disconnect_and_destroy()
+                if hasattr(self.state, "authorize_forced_disconnect"):
+                    self.state.authorize_forced_disconnect()
+                try:
+                    self.root.destroy()
+                except tk.TclError:
+                    pass
                 return
             persist_failure = (
                 self.state.close_persistent_failure_message()
