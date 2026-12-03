@@ -37,6 +37,12 @@ from transport.ppms.engine.errors import (
     PPMSScanCancelled,
     PPMS_FIELD_NOT_ZEROED_TEXT,
 )
+from transport.ppms.engine.field_lifecycle import (
+    PPMS_PERSIST_CLOSE_TIMEOUT_S,
+    PPMS_PERSIST_RELEASE_TIMEOUT_S,
+    finalize_ppms_field_persistent,
+    run_zero_field_and_300k_workflow,
+)
 from transport.ppms.engine.motor import PPMSMotorDebug
 from transport.ppms.engine.planning import (
     K6221_MAX_ABS_CURRENT_A,
@@ -53,6 +59,8 @@ from transport.ppms.engine.planning import (
     validate_ppms_transport_scan_settings,
 )
 from transport.ppms.protocol import (
+    PPMS_FIELD_END_MODE_PERSISTENT,
+    PPMS_FIELD_PERSIST_RELEASE_RATE_OE_S,
     PPMS_FIELD_PERSIST_ZERO_APPROACH,
     PPMS_FIELD_PERSIST_ZERO_RATE_OE_S,
     PPMS_FIELD_RATE_DEFAULT_OE_S,
@@ -1279,14 +1287,16 @@ class PPMSScanRunner:
             )
         try:
             self.state.ppms_environment_controller.set_field(
-                0.0, zero_rate, approach_code, 1
+                0.0, zero_rate, approach_code, PPMS_FIELD_END_MODE_PERSISTENT
             )
         except BaseException as error:
             self._log(
                 sink, f"PPMS: zeroing after the interrupted field scan failed: {error}"
             )
+            self.state.field_ownership.mark_zero_failed()
             self.state.scan_field_note = PPMS_FIELD_NOT_ZEROED_TEXT
             return False
+        self.state.field_ownership.mark_zeroing_requested()
         self.state.scan_field_zero_accepted = True
         self.state.scan_field_note = "field ramping to 0 Oe"
         return True
@@ -1425,6 +1435,7 @@ class PPMSScanRunner:
                     break
                 if command_field:
                     try:
+                        self.state.field_ownership.record_target(float(target))
                         result = self.state.ppms_environment_controller.set_field(
                             target, rate_oe_s, approach_code, 1
                         )
@@ -1884,6 +1895,7 @@ class PPMSScanRunner:
                     lambda: sink.on_persistent_follow_up_ended("The field scan")
                 )
             try:
+                self.state.field_ownership.record_target(float(field))
                 remote.set_field(field, rate, approach, 1)
             except Exception as error:
                 raise PPMSFieldScanError(f"Field set failed: {error}") from error
@@ -1975,6 +1987,7 @@ class PPMSScanRunner:
                             lambda: sink.on_persistent_follow_up_ended("The field scan")
                         )
                     try:
+                        self.state.field_ownership.record_target(float(field_target))
                         remote.set_field(field_target, rate, approach, 1)
                     except Exception as error:
                         raise PPMSFieldScanError(f"Field set failed: {error}") from error
@@ -2079,6 +2092,8 @@ class PPMSScanRunner:
         """Execute a full scan under ScanCloseHandoff, with Tk-independent finalization."""
         self._active_request = request
         self._zurich_configured = False
+        if self.state.field_ownership.owner != "macro":
+            self.state.field_ownership.reset_for_run("scan")
         self.state.zero_persist_completed = False
         self.state.scan_outputs = None
         self.state.close_handoff.begin()
@@ -2125,46 +2140,39 @@ class PPMSScanRunner:
                 and not self.state.closed
                 and self.state.zero_persist_pending
             ):
+                outputs_ok = bool(self.state.scan_outputs) and all(
+                    str(v) in ("zeroed", "not connected")
+                    for v in self.state.scan_outputs.values()
+                )
+                if not outputs_ok:
+                    raise RuntimeError(
+                        "Scan data saved, but outputs were not confirmed off; "
+                        "Zero field + 300 K not started (check 6221/2400)"
+                    )
                 if sink is not None:
                     self.post_ui(
-                        lambda: sink.on_status(
-                            "CSV saved; zeroing field and switching to Persistent…"
-                        )
-                    )
-                    self.post_ui(
-                        lambda: sink.on_persistent_follow_up_ended("Zero + persist")
+                        lambda: sink.on_persistent_follow_up_ended("Zero + 300 K")
                     )
                 remote = self.state.ppms_environment_controller
-                for mode in (1, 0):
-                    if self.state.scan_stop_event.is_set() or self.state.closed:
-                        raise PPMSScanCancelled("Zero/Persistent wrap-up cancelled")
-                    remote.set_field(
-                        0.0,
-                        PPMS_FIELD_PERSIST_ZERO_RATE_OE_S,
-                        PPMS_FIELD_PERSIST_ZERO_APPROACH,
-                        mode,
-                    )
-                    deadline = time.monotonic() + 1800
-                    while True:
-                        if self.state.scan_stop_event.is_set() or self.state.closed:
-                            raise PPMSScanCancelled("Zero/Persistent wrap-up cancelled")
-                        data = remote.read_environment()
-                        if sink is not None:
-                            snap = dict(data)
-                            self.post_ui(
-                                lambda d=snap: sink.on_environment_readback(d)
-                            )
-                        status = str(data.get("field_status", "")).strip().lower()
-                        zero = ppms_field_is_ready(data, 0.0)
-                        if zero and (
-                            mode == 1 or status in ("persistent", "stablepersistent")
-                        ):
-                            break
-                        if time.monotonic() >= deadline:
-                            raise RuntimeError(
-                                "Scan data saved; timed out confirming zero field / Persistent"
-                            )
-                        self.state.scan_stop_event.wait(1.0)
+
+                def publish_status(text: str) -> None:
+                    if sink is not None:
+                        self.post_ui(lambda msg=text: sink.on_status(msg))
+
+                def publish_readback(data: dict[str, object]) -> None:
+                    if sink is not None:
+                        snap = dict(data)
+                        self.post_ui(lambda d=snap: sink.on_environment_readback(d))
+
+                run_zero_field_and_300k_workflow(
+                    remote,
+                    stop_event=self.state.scan_stop_event,
+                    is_closed=lambda: self.state.closed,
+                    ownership=self.state.field_ownership,
+                    on_status=publish_status,
+                    on_readback=publish_readback,
+                    logger=lambda msg: self._log(sink, msg),
+                )
                 self.state.zero_persist_completed = True
         except BaseException as caught:
             error = caught
@@ -2178,7 +2186,7 @@ class PPMSScanRunner:
                 if (
                     request.mode in PPMS_FIELD_COMMANDING_MODES
                     and not self.state.scan_field_zero_accepted
-                    and self.state.ppms_environment_controller.connected
+                    and getattr(self.state.ppms_environment_controller, "connected", False)
                 ):
                     try:
                         self._zero_field_after_interrupted_scan(
@@ -2189,6 +2197,81 @@ class PPMSScanRunner:
                             sink,
                             f"PPMS: zeroing the field before close failed: {zero_error}",
                         )
+
+            ownership = self.state.field_ownership
+            macro_keeps_ownership = bool(
+                ownership.owner == "macro"
+                and error is None
+                and not stopped
+                and not self.state.closed
+                and not self.state.zero_persist_completed
+            )
+            already_finalized = (
+                ownership.last_release_result is not None
+                and ownership.last_release_result.confirmed
+            ) or ownership.release_state == "zero_failed"
+            if (
+                not macro_keeps_ownership
+                and not self.state.zero_persist_completed
+                and not already_finalized
+                and self.state.scan_field_note != PPMS_FIELD_NOT_ZEROED_TEXT
+                and getattr(self.state.ppms_environment_controller, "connected", False)
+            ):
+                if self.state.scan_field_zero_accepted:
+                    release_target = 0.0
+                elif request.mode in PPMS_FIELD_COMMANDING_MODES:
+                    release_target = ownership.last_target_oe
+                else:
+                    release_target = None
+
+                def publish_release_readback(data: dict[str, object]) -> None:
+                    if sink is not None and not self.state.closed:
+                        snap = dict(data)
+                        self.post_ui(lambda d=snap: sink.on_environment_readback(d))
+
+                release_result = finalize_ppms_field_persistent(
+                    self.state.ppms_environment_controller,
+                    intended_target_oe=release_target,
+                    rate_oe_s=PPMS_FIELD_PERSIST_RELEASE_RATE_OE_S,
+                    approach_code=request.approach_code,
+                    timeout_s=(
+                        PPMS_PERSIST_CLOSE_TIMEOUT_S
+                        if self.state.closed
+                        else PPMS_PERSIST_RELEASE_TIMEOUT_S
+                    ),
+                    on_readback=publish_release_readback,
+                    logger=lambda msg: self._log(sink, msg),
+                    already_commanded=self.state.scan_field_zero_accepted,
+                    wait_for_stable=not self.state.scan_field_zero_accepted,
+                )
+                ownership.record_release(release_result)
+                if release_result.outcome == "confirmed_persistent":
+                    if self.state.scan_field_zero_accepted:
+                        self.state.scan_field_note = (
+                            "field zeroed and confirmed Persistent"
+                        )
+                    else:
+                        self.state.scan_field_note = release_result.message
+                elif release_result.outcome not in (
+                    "already_persistent",
+                    "skipped_disconnected",
+                ):
+                    self._log(sink, release_result.message)
+                    if (
+                        self.state.scan_field_note
+                        and self.state.scan_field_note != "field ramping to 0 Oe"
+                    ):
+                        self.state.scan_field_note = (
+                            f"{self.state.scan_field_note}; {release_result.message}"
+                        )
+                    else:
+                        self.state.scan_field_note = release_result.message
+                    if error is None and not stopped and not self.state.closed:
+                        error = RuntimeError(
+                            f"Scan data saved, but Persistent release failed: {release_result.message}"
+                        )
+            if ownership.owner == "scan":
+                ownership.release_owner()
 
             results = self.state.scan_outputs
             field_note = str(self.state.scan_field_note or "")
@@ -2216,6 +2299,8 @@ class PPMSScanRunner:
                 status = f"Failed: {text.rstrip(';') if zero_tail else text}{zero_tail}"
                 if field_note == PPMS_FIELD_NOT_ZEROED_TEXT:
                     status += f"; {PPMS_FIELD_NOT_ZEROED_TEXT}"
+                elif field_note and field_note not in str(error):
+                    status += f"; {field_note}"
             else:
                 extras = []
                 if self.state.closed:
@@ -2224,16 +2309,18 @@ class PPMSScanRunner:
                         stop_reason = "the program closing"
                     else:
                         stop_reason = stop_reason or "the program closing"
-                    if field_mode and field_note:
+                    if (field_mode or field_note) and field_note:
                         extras.append(field_note)
                 elif stopped:
                     outcome, prefix = "stopped", "Stopped; "
-                    if field_mode:
+                    if field_mode or field_note:
                         extras.append(field_note or "field kept at its setpoint")
                 else:
                     outcome, prefix = "completed", "Completed; "
                     if self.state.zero_persist_completed:
-                        extras.append("field zeroed and confirmed Persistent")
+                        extras.append("field zeroed + Persistent, 300 K stable")
+                    elif field_note:
+                        extras.append(field_note)
                 status = (
                     prefix
                     + scan_end_outputs_text(results, ("6221",), check=not extras)

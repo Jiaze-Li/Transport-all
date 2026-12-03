@@ -123,7 +123,7 @@ class ButtonRoleTests(unittest.TestCase):
         "Stop stage": "Danger", "Stop sweep": "Danger", "Stop measurement": "Danger", "Stop Macro": "Danger",
         "Zero": "Danger", "Zero current": "Danger", "Zero field": "Danger", "I off": "Danger",
         "KEPCO Zero / OFF": "Danger", "6221 / 2400 OFF": "Danger", "2400 / 6221 OFF": "Danger",
-        "6221 / 2400 output off now": "Danger", "Zero field + persist after scan": "Danger",
+        "6221 / 2400 output off now": "Danger", "0 Oe + 300 K after scan": "Danger",
         # Neutral: their text toggles, or they are not a start or a stop.
         "Start recording": None, "Stop recording": None, "Enable/zero active path": None,
         "Set motor 0°": None, "Show sent values": None, "Apply output": None, "Connect": None,

@@ -236,7 +236,7 @@ class PersistentSetpointTests(unittest.TestCase):
         outer_hand_off = source.rindex('on_persistent_follow_up_ended("The field scan")', 0, outer_command)
         self.assertLess(source.index('"Scan stopped; the next field was not set"'), outer_hand_off,
                         "a stopped Angle+Field scan ends no follow-up")
-        for method, call in ((PPMSScanRunner.run, 'on_persistent_follow_up_ended("Zero + persist")'),
+        for method, call in ((PPMSScanRunner.run, 'on_persistent_follow_up_ended("Zero + 300 K")'),
                              (PPMSScanRunner._zero_field_after_interrupted_scan, 'on_persistent_follow_up_ended("The scan clean-up")')):
             with self.subTest(name=method.__name__):
                 self.assertIn(call, inspect.getsource(method))
@@ -292,7 +292,7 @@ class PersistentSetpointTests(unittest.TestCase):
         self.press(panel, panel.set_ppms_field, (0, "StablePersistent"))
         panel.thread_log = lambda text: None
         panel.runner._zero_field_after_interrupted_scan(100., 1, sink=panel)
-        panel.state.ppms_environment_controller.set_field.assert_called_with(0., 100., 1, 1)
+        panel.state.ppms_environment_controller.set_field.assert_called_with(0., 100., 1, 0)
         self.assertEqual(panel.ppms_connection_var.get(),
                          "The scan clean-up now sets the field; Persistent no longer followed")
         self.assertIsNone(panel.state.persistent_watch)
@@ -314,7 +314,11 @@ class PersistentSetpointTests(unittest.TestCase):
         panel.runner.nested_scan_worker = Mock()
         panel.state.ppms_environment_controller.connected = True
         panel.state.ppms_environment_controller.read_environment.side_effect = [
-            reading(0, "StableDriven"), reading(0, "StablePersistent")]
+            reading(0, "StableDriven"),
+            reading(0, "StablePersistent"),
+            reading(0, "StablePersistent"),
+            reading(0, "StablePersistent"),
+        ]
         panel.on_scan_finished = Mock(wraps=panel.on_scan_finished)
         panel.runner._zero_outputs_after_scan = lambda sink=None: {"6221": "zeroed"}
         panel.runner.run(
@@ -333,7 +337,7 @@ class PersistentSetpointTests(unittest.TestCase):
         finished = panel.on_scan_finished.call_args.kwargs
         self.assertEqual((finished["outcome"], finished["error"]), ("completed", None))
         self.assertEqual(panel.ppms_connection_var.get(),
-                         "Zero + persist now sets the field; Persistent no longer followed")
+                         "Zero + 300 K now sets the field; Persistent no longer followed")
         self.assertIsNone(panel.state.persistent_watch)
 
     def test_multipyvu_sends_persistent_without_the_follow_up(self):

@@ -95,6 +95,10 @@ class ControlStateTests(unittest.TestCase):
 
     def test_disconnect_ends_not_connected(self):
         panel = self.ready_panel()
+        panel.state.ppms_environment_controller.read_environment.return_value = {
+            "field_oe": 0.0,
+            "field_status": "StablePersistent",
+        }
         panel.disconnect_ppms_environment()
         self.assertEqual(panel.ppms_connection_var.get(), "Not connected")
 
@@ -194,7 +198,7 @@ class ScanEndTests(unittest.TestCase):
     def test_stop_macro_waits_for_its_scan_to_end(self):
         polls, running = [], [True]
         runner = MacroRunner(
-            environment_controller=mock.Mock(), executor=mock.Mock(),
+            environment_controller=mock.Mock(connected=False), executor=mock.Mock(),
             macro_stop_event=threading.Event(), is_closed=lambda: False,
             field_ready_fn=mock.Mock(), stop_scan_fn=mock.Mock(), post_ui=lambda callback: callback())
         sink = mock.Mock()
@@ -339,13 +343,13 @@ class CloseTests(unittest.TestCase):
         shell.root = mock.Mock()
         shell.root.destroy.side_effect = destroyed.set
         shell.post_ui = lambda callback: callback()
-        shell.safe_close_hardware = state.safe_close
+        shell.safe_close_hardware = lambda **kw: state.safe_close(**kw)
         with mock.patch.object(state_mod, "PPMS_CLOSE_GIVE_UP_S", 0.2), \
-                mock.patch.object(app_shell_mod.messagebox, "askyesno", return_value=True), \
-                mock.patch.object(app_shell_mod.messagebox, "showwarning") as warning:
+                mock.patch.object(app_shell_mod.messagebox, "askyesno", return_value=True) as ask:
             shell.request_close()
             self.assertTrue(destroyed.wait(5.0))
-        warning.assert_called_once()
+        self.assertEqual(ask.call_count, 2)
+        self.assertIn("shutdown not finished", ask.call_args_list[1].args[0])
         self.assertFalse(state.wait_closed(0))
         release.set()
         self.assertTrue(state.wait_closed(5.0))

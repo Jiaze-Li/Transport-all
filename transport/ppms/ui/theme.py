@@ -206,6 +206,8 @@ def button_role(text) -> str | None:
     words = re.findall(r"[a-z0-9]+", str(text or "").lower())
     if not words or any(word in words for word in BUTTON_ROLE_NEUTRAL_WORDS):
         return None
+    if words == ["0", "oe", "300", "k", "after", "scan"]:
+        return "Danger"
     if words[0] in ("stop", "zero") or "stop" in words or "off" in words:
         return "Danger"
     if "start" in words:

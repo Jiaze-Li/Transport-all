@@ -434,7 +434,7 @@ class CurrentCallbacks(unittest.TestCase):
             obj.stop_ppms_field_scan()
             self.assertTrue(obj.state.scan_stop_event.is_set())
             obj.runner._zero_field_after_interrupted_scan(scan_rate, 1, sink=obj)
-            obj.state.ppms_environment_controller.set_field.assert_called_once_with(0., 100., 1, 1)
+            obj.state.ppms_environment_controller.set_field.assert_called_once_with(0., 100., 1, 0)
             obj.state.ppms_environment_controller.set_temperature.assert_not_called()
             self.assertEqual(len(obj.state.ppms_environment_controller.mock_calls), 1)
 

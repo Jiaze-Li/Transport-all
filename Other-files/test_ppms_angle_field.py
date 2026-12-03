@@ -396,9 +396,9 @@ class SequenceTests(unittest.TestCase):
         page = AngleFieldPage(self).start()
         log = page.rig.log
         self.assertEqual(page.dialogs, [])
-        self.assertEqual(page.panel.ppms_field_scan_status_var.get(), "Completed; 6221 zeroed")
+        self.assertEqual(page.panel.ppms_field_scan_status_var.get(), "Completed; 6221 zeroed; Field +200 Oe confirmed Persistent (+200 Oe)")
         # Only the outer fields are commanded, Driven, and never 0 Oe.
-        self.assertEqual(page.field_commands(), [(100.0, 1), (200.0, 1)])
+        self.assertEqual(page.field_commands(), [(100.0, 1), (200.0, 1), (200.0, 0)])
         reads = [i for i, entry in enumerate(log) if entry == ("sr830_8?", "SNAP? 1,2,3,4,9")]
         first, second = (log.index(("ppms", "set_field", f, 1)) for f in (100.0, 200.0))
         configure = log.index(("6221", "SOUR:WAVE:INIT"))
@@ -471,7 +471,7 @@ class SequenceTests(unittest.TestCase):
         self.assertEqual(events[0]["settings"]["mode"], "Angle+Field")
         self.assertTrue(events[0]["settings"]["field"]["commanded"])
         self.assertEqual(events[-1]["outcome"], "completed")
-        self.assertEqual(events[-1]["status"], "Completed; 6221 zeroed")
+        self.assertEqual(events[-1]["status"], "Completed; 6221 zeroed; Field +200 Oe confirmed Persistent (+200 Oe)")
         self.assertTrue(panel.macro_runner.scan_result)
         with mock.patch.object(panel_mod.filedialog, "asksaveasfilename", return_value="") as save:
             panel.save_ppms_field_scan_csv()
@@ -483,7 +483,7 @@ class SequenceTests(unittest.TestCase):
         page = AngleFieldPage(self)
         page.panel.ppms_transport_harmonic_a_var.set("1+2")
         page.start()
-        self.assertEqual(page.field_commands(), [(100.0, 1), (200.0, 1), (100.0, 1), (200.0, 1)])
+        self.assertEqual(page.field_commands(), [(100.0, 1), (200.0, 1), (100.0, 1), (200.0, 1), (200.0, 0)])
         self.assertEqual([r["harmonic_pass"] for r in page.rows()], ["1"] * 4 + ["2"] * 4)
         self.assertEqual(page.names().count("field_step"), 4)
 
@@ -499,10 +499,10 @@ class EndingTests(unittest.TestCase):
         page.start()
         panel = page.panel
         self.assertEqual(len(page.rows()), 1)
-        self.assertEqual(page.field_commands(), [(100.0, 1)], "no 0 Oe after Stop")
+        self.assertEqual(page.field_commands(), [(100.0, 1), (100.0, 0)], "kept at 100 Oe and confirmed Persistent after Stop")
         self.assertEqual(page.sent_6221()[-3:], ZERO)
         self.assertEqual(page.rig.source.output, 0)
-        self.assertEqual(panel.ppms_field_scan_status_var.get(), "Stopped; 6221 zeroed; field kept at its setpoint")
+        self.assertEqual(panel.ppms_field_scan_status_var.get(), "Stopped; 6221 zeroed; Field +100 Oe confirmed Persistent (+100 Oe)")
         self.assertEqual(page.dialogs, [])
         self.assertEqual(page.names()[-5:], ["point_saved", "stop_requested", "outputs_zeroed", "plot_snapshots",
                                              "run_finished"])
@@ -514,11 +514,11 @@ class EndingTests(unittest.TestCase):
         page.start()
         panel = page.panel
         self.assertEqual(len(page.rows()), 2, "field 1's sweep")
-        self.assertEqual(page.field_commands(), [(100.0, 1), (200.0, 1)], "the field keeps its setpoint")
+        self.assertEqual(page.field_commands(), [(100.0, 1), (200.0, 1), (200.0, 0)], "the field keeps its setpoint and confirms Persistent")
         self.assertFalse(any(entry[0] == "motor" for entry in page.rig.log[page.rig.log.index(
             ("ppms", "set_field", 200.0, 1)):]), "no angle sweep at the field that was stopped")
         self.assertEqual(page.sent_6221()[-3:], ZERO)
-        self.assertEqual(panel.ppms_field_scan_status_var.get(), "Stopped; 6221 zeroed; field kept at its setpoint")
+        self.assertEqual(panel.ppms_field_scan_status_var.get(), "Stopped; 6221 zeroed; Field +200 Oe confirmed Persistent (+200 Oe)")
         self.assertEqual(page.dialogs, [])
         finished = page.events()[-1]
         self.assertEqual(finished["outcome"], "stopped")
@@ -538,12 +538,12 @@ class EndingTests(unittest.TestCase):
                                           if target == 200.0 else None)
                 page.start()
                 commands = page.field_commands()
-                self.assertEqual(commands.count((0.0, 1)), 1, commands)
-                self.assertEqual(commands[-1], (0.0, 1))
+                self.assertEqual(commands.count((0.0, 0)), 1, commands)
+                self.assertEqual(commands[-1], (0.0, 0))
                 self.assertEqual(page.sent_6221()[-3:], ZERO)
                 self.assertEqual(page.rig.source.output, 0)
                 self.assertEqual(page.panel.ppms_field_scan_status_var.get(),
-                                 "Stopped; 6221 zeroed; field ramping to 0 Oe")
+                                 "Stopped; 6221 zeroed; field zeroed and confirmed Persistent")
                 events = page.events()
                 self.assertEqual(next(e for e in events if e["event"] == "stop_requested")["button"], "I off")
                 self.assertEqual(events[-1]["outcome"], "stopped")
@@ -553,15 +553,15 @@ class EndingTests(unittest.TestCase):
         page.magnet.refuse = 200.0
         page.start()
         panel = page.panel
-        self.assertEqual(page.field_commands(), [(100.0, 1), (200.0, 1), (0.0, 1)])
+        self.assertEqual(page.field_commands(), [(100.0, 1), (200.0, 1), (0.0, 0)])
         self.assertEqual(len(page.rows()), 2)
         self.assertEqual(page.sent_6221()[-3:], ZERO)
         status = panel.ppms_field_scan_status_var.get()
-        self.assertEqual(status, "Failed: Field set failed: MultiVu busy")
+        self.assertEqual(status, "Failed: Field set failed: MultiVu busy; field zeroed and confirmed Persistent")
         self.assertEqual(len(page.dialogs), 1)
         title, text = page.dialogs[0]
         self.assertEqual(title, "PPMS Angle+Field scan")
-        self.assertTrue(text.endswith("At the end: 6221 zeroed; field ramping to 0 Oe"), text)
+        self.assertTrue(text.endswith("At the end: 6221 zeroed; field zeroed and confirmed Persistent"), text)
         events = page.events()
         self.assertEqual(events[-1]["outcome"], "error")
         self.assertEqual(page.names()[-3:], ["outputs_zeroed", "plot_snapshots", "run_finished"])
@@ -575,7 +575,7 @@ class EndingTests(unittest.TestCase):
             page.magnet.refuse = target if target in (200.0, 0.0) else None
         page.magnet.on_set = refuse
         page.start()
-        self.assertEqual(page.field_commands(), [(100.0, 1), (200.0, 1), (0.0, 1)], "0 Oe tried once")
+        self.assertEqual(page.field_commands(), [(100.0, 1), (200.0, 1), (0.0, 0)], "0 Oe tried once")
         status = page.panel.ppms_field_scan_status_var.get()
         self.assertTrue(status.endswith("; field NOT zeroed: check MultiVu"), status)
 
@@ -592,7 +592,7 @@ class EndingTests(unittest.TestCase):
         page.panel._read_ppms_live = drifting
         page.start()
         self.assertEqual(len(page.rows()), 1)
-        self.assertEqual(page.field_commands(), [(100.0, 1), (0.0, 1)], "zeroed once")
+        self.assertEqual(page.field_commands(), [(100.0, 1), (0.0, 0)], "zeroed once")
         self.assertTrue(page.panel.ppms_field_scan_status_var.get().startswith("Failed: PPMS timed out waiting for +100 Oe"))
         self.assertEqual(page.sent_6221()[-3:], ZERO)
 
@@ -607,7 +607,7 @@ class EndingTests(unittest.TestCase):
         page.rig.stop.on_wait = on_wait
         panel.state.closed = False
         page.start()
-        self.assertEqual(page.field_commands().count((0.0, 1)), 1)
+        self.assertEqual(page.field_commands().count((0.0, 0)), 1)
         self.assertEqual(page.rig.source.output, 0)
         events = page.events(next(Path(page.folder.name).iterdir()) / "run1.log")
         self.assertEqual(events[-1]["stop_reason"], "the program closing")
@@ -622,12 +622,12 @@ class EndingTests(unittest.TestCase):
                 page.panel._queue_ppms_zero_persist()
         page.rig.stop.on_wait = on_wait
         page.start()
-        self.assertEqual(page.field_commands(), [(100.0, 1), (200.0, 1), (0.0, 1), (0.0, 0)])
+        self.assertEqual(page.field_commands(), [(100.0, 1), (200.0, 1), (0.0, 0)])
         log = page.rig.log
         self.assertLess(log.index(("6221?", "OUTP?"), log.index(("ppms", "set_field", 200.0, 1))),
-                        log.index(("ppms", "set_field", 0.0, 1)), "the 6221 zeroed first")
+                        log.index(("ppms", "set_field", 0.0, 0)), "the 6221 zeroed first")
         self.assertEqual(page.panel.ppms_field_scan_status_var.get(),
-                         "Completed; 6221 zeroed; field zeroed and confirmed Persistent")
+                         "Completed; 6221 zeroed; field zeroed + Persistent, 300 K stable")
 
 
 class PlotTests_(unittest.TestCase):

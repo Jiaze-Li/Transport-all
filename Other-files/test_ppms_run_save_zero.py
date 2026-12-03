@@ -445,12 +445,18 @@ class FieldScanEndTests(unittest.TestCase):
         runner.nested_scan_worker = lambda *args, **kwargs: order.append("scan")
         runner._zero_outputs_after_scan = lambda sink=None: order.append("6221 zeroed") or {"6221": "zeroed"}
         remote = state.ppms_environment_controller = mock.Mock()
+        remote.connected = True
         remote.set_field.side_effect = lambda *args: order.append(("field", args[3]))
-        remote.read_environment.side_effect = [{'field_oe': 0., 'field_status': 'StableDriven'},
-                                               {'field_oe': 0., 'field_status': 'StablePersistent'}]
+        remote.set_temperature.side_effect = lambda *args: order.append(("temp", args[0]))
+        remote.read_environment.side_effect = [
+            {'field_oe': 500., 'field_status': 'StableDriven', 'temperature_k': 100., 'temperature_status': 'Stable'},
+            {'field_oe': 0., 'field_status': 'StablePersistent', 'temperature_k': 100., 'temperature_status': 'Stable'},
+            {'field_oe': 0., 'field_status': 'StablePersistent', 'temperature_k': 100., 'temperature_status': 'Stable'},
+            {'field_oe': 0., 'field_status': 'StablePersistent', 'temperature_k': 300., 'temperature_status': 'Stable'},
+        ]
         runner.run(ScanRequest(mode="Field", sequence=[], rate_oe_s=100.0, stable_s=0.0, approach_code=1,
                                transport_settings={"harmonic_passes": ({},)}, total_points=0, sr830_tc_code=10))
-        self.assertEqual(order, ["scan", "6221 zeroed", ("field", 1), ("field", 0)])
+        self.assertEqual(order, ["scan", "6221 zeroed", ("field", 0), ("temp", 300.0)])
         self.assertTrue(state.zero_persist_completed)
 
 
@@ -461,6 +467,8 @@ class ZeroPersistButtonTests(unittest.TestCase):
     def test_the_button(self):
         panel, _ttk = build_ppms_panel()
         button = panel.ppms_zero_persist_button
+        self.assertEqual(button.options["text"], "0 Oe + 300 K after scan")
+        self.assertEqual(button.options["width"], 0, "fit button to its label")
         self.assertEqual(button.options["state"], "disabled", "idle: not usable")
         panel._queue_ppms_zero_persist()
         self.assertFalse(panel.state.zero_persist_pending, "nothing queued while idle")
@@ -469,11 +477,11 @@ class ZeroPersistButtonTests(unittest.TestCase):
         self.assertEqual(button.options["state"], "normal")
         panel._queue_ppms_zero_persist()
         self.assertTrue(panel.state.zero_persist_pending)
-        self.assertEqual(button.options["text"], "Queued: zero + persist")
+        self.assertEqual(button.options["text"], "Queued: 0 Oe + 300 K")
         panel._queue_ppms_zero_persist()
         self.assertFalse(panel.state.zero_persist_pending, "a second click cancels")
-        self.assertEqual(button.options["text"], "Zero field + persist after scan")
-        self.assertEqual(panel.ppms_field_scan_status_var.get(), "Zero field + persist after this scan: cancelled")
+        self.assertEqual(button.options["text"], "0 Oe + 300 K after scan")
+        self.assertEqual(panel.ppms_field_scan_status_var.get(), "Zero field + 300 K after this scan: cancelled")
         panel.state.scan_running = False
         panel._update_ppms_control_ui()
         self.assertEqual(button.options["state"], "disabled")

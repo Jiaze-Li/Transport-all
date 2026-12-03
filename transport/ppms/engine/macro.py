@@ -8,6 +8,13 @@ import time
 from typing import Callable, Protocol
 
 from transport.ppms.engine.errors import PPMSScanCancelled
+from transport.ppms.engine.field_lifecycle import (
+    PPMS_PERSIST_CLOSE_TIMEOUT_S,
+    PPMS_PERSIST_RELEASE_TIMEOUT_S,
+    PPMSFieldOwnershipState,
+    PPMSFieldReleaseResult,
+    finalize_ppms_field_persistent,
+)
 from transport.ppms.engine.planning import parse_ppms_macro
 from transport.ppms.protocol import (
     PPMS_TEMPERATURE_DEFAULT_RATE_K_MIN,
@@ -43,6 +50,8 @@ class MacroRunner:
         field_ready_fn: Callable[..., bool],
         stop_scan_fn: Callable[[], None],
         post_ui: Callable[[Callable[[], None]], None],
+        field_ownership: PPMSFieldOwnershipState | None = None,
+        release_field_fn: Callable[[float | None], PPMSFieldReleaseResult] | None = None,
     ) -> None:
         self.environment = environment_controller
         self.executor = executor
@@ -51,6 +60,10 @@ class MacroRunner:
         self.field_ready_fn = field_ready_fn
         self.stop_scan_fn = stop_scan_fn
         self.post_ui = post_ui
+        self.field_ownership = (
+            field_ownership if field_ownership is not None else PPMSFieldOwnershipState()
+        )
+        self.release_field_fn = release_field_fn
         self.running = False
         self.scan_result: bool | None = None
         self._commands = iter(())
@@ -58,6 +71,7 @@ class MacroRunner:
         self._start_scan_cb: Callable[[], bool] | None = None
         self._is_scan_running_cb: Callable[[], bool] | None = None
         self._schedule_poll: Callable[[int, Callable[[], None]], None] | None = None
+        self._field_released: bool = False
 
     @staticmethod
     def validate(text: str) -> list[tuple[int, str, tuple]]:
@@ -75,6 +89,8 @@ class MacroRunner:
         self.running = True
         self.macro_stop_event.clear()
         self.scan_result = None
+        self._field_released = False
+        self.field_ownership.reset_for_run("macro")
         self._commands = iter(commands)
         self._sink = sink
         self._start_scan_cb = start_scan
@@ -91,10 +107,85 @@ class MacroRunner:
                     "Stopping Macro; waiting for the current command to return, remaining commands will not run."
                 )
 
-    def _finish(self, message: str) -> None:
+    def _complete_finish(self, message: str) -> None:
         self.running = False
+        self.field_ownership.release_owner()
         if self._sink is not None:
             self._sink.on_macro_finished(message)
+
+    def _release_field_on_worker(self, target_oe: float | None) -> PPMSFieldReleaseResult:
+        if self.release_field_fn is not None:
+            return self.release_field_fn(target_oe)
+
+        def emit_readback(data: dict[str, object]) -> None:
+            if self._sink is not None and not self.is_closed():
+                snap = dict(data)
+                self.post_ui(lambda d=snap: self._sink.on_macro_readback(d))
+
+        return finalize_ppms_field_persistent(
+            self.environment,
+            intended_target_oe=target_oe,
+            timeout_s=(
+                PPMS_PERSIST_CLOSE_TIMEOUT_S
+                if self.is_closed()
+                else PPMS_PERSIST_RELEASE_TIMEOUT_S
+            ),
+            on_readback=emit_readback,
+            logger=(self._sink.log if self._sink is not None else None),
+        )
+
+    def _finish(self, message: str) -> None:
+        sink = self._sink
+        already_handled = (
+            self._field_released
+            or self.field_ownership.last_release_result is not None
+            or self.field_ownership.release_state == "zero_failed"
+        )
+        should_release = not already_handled and (
+            self.release_field_fn is not None
+            or bool(getattr(self.environment, "connected", False))
+        )
+        if not should_release or self.is_closed():
+            self._complete_finish(message)
+            return
+        self._field_released = True
+        target_oe = self.field_ownership.last_target_oe
+        if sink is not None:
+            sink.on_macro_status("Releasing magnetic field to Persistent…")
+            sink.on_macro_busy(True)
+        try:
+            future = self.executor.submit(self._release_field_on_worker, target_oe)
+        except Exception as error:
+            if sink is not None:
+                sink.on_macro_busy(False)
+            self._complete_finish(
+                f"{message} (Persistent release not started: {error}; check MultiVu)"
+            )
+            return
+
+        def release_done() -> None:
+            if sink is not None:
+                sink.on_macro_busy(False)
+            final_message = message
+            try:
+                result = future.result()
+            except Exception as error:
+                final_message = (
+                    f"{message} (WARNING: Persistent release FAILED: {error}; check MultiVu)"
+                )
+            else:
+                if result is not None:
+                    self.field_ownership.record_release(result)
+                    if result.outcome == "confirmed_persistent":
+                        final_message = f"{message} ({result.message})"
+                    elif result.outcome not in (
+                        "already_persistent",
+                        "skipped_disconnected",
+                    ):
+                        final_message = f"{message} (WARNING: {result.message})"
+            self._complete_finish(final_message)
+
+        future.add_done_callback(lambda _future: self.post_ui(release_done))
 
     def advance(self) -> None:
         sink = self._sink
@@ -196,6 +287,7 @@ class MacroRunner:
             remote.set_temperature(target, rate, approach)
             return
         if op == "FIELD":
+            self.field_ownership.record_target(float(args[0]))
             remote.set_field(*args)
             return
 

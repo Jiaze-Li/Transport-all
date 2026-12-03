@@ -69,6 +69,7 @@ class PPMSScanLayoutGeometryTests(unittest.TestCase):
                                 panel.ppms_field_scan_start_button,
                                 panel.ppms_field_scan_stop_button,
                                 panel.ppms_field_scan_save_button,
+                                panel.ppms_zero_persist_button,
                             ):
                                 self.assertTrue(button.winfo_ismapped(), tag)
                                 self.assertGreaterEqual(button.winfo_width(), button.winfo_reqwidth() - 1, tag)
