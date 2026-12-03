@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-03T13:17:57.959Z",
+  "updatedAt": "2026-12-03T13:26:11.108Z",
   "task": {
     "id": "Transport-PPMS",
     "branch": "Transport-PPMS",
@@ -8,7 +8,7 @@
     "task": "Development branch: Transport-PPMS",
     "started": "2026-11-27T23:24:15+08:00",
     "status": "In progress",
-    "current": "Merge pull request #19 from Jiaze-Li/feat/ppms-unified-environment-commands",
+    "current": "Merge pull request #21 from Jiaze-Li/docs/ppms-preview-scratch-cleanup",
     "next": "改动已并入原仓库并发布到 v1.0；下一步在实验室仪器上做硬件检查。",
     "history": [
       {
@@ -78,6 +78,10 @@
       {
         "at": "2026-12-03T21:17:10+08:00",
         "text": "Merge pull request #18 from Jiaze-Li/feat/ppms-preview-refresh-sync"
+      },
+      {
+        "at": "2026-12-03T21:25:57+08:00",
+        "text": "Merge pull request #19 from Jiaze-Li/feat/ppms-unified-environment-commands"
       }
     ],
     "commits": [
@@ -188,6 +192,12 @@
         "branch": "Transport-PPMS",
         "timestamp": "2026-12-03T21:17:10+08:00",
         "message": "Merge pull request #19 from Jiaze-Li/feat/ppms-unified-environment-commands"
+      },
+      {
+        "sha": "ba71daee98a406f01e395e4dbdacdd6f35e31684",
+        "branch": "Transport-PPMS",
+        "timestamp": "2026-12-03T21:25:57+08:00",
+        "message": "Merge pull request #21 from Jiaze-Li/docs/ppms-preview-scratch-cleanup"
       }
     ],
     "pr": null,
