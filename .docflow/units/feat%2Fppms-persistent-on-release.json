@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-03T14:23:02.041Z",
+  "updatedAt": "2026-12-03T14:38:15.828Z",
   "task": {
     "id": "feat/ppms-persistent-on-release",
     "branch": "feat/ppms-persistent-on-release",
@@ -8,7 +8,7 @@
     "task": "Development branch: feat/ppms-persistent-on-release",
     "started": "2026-12-03T21:01:24+08:00",
     "status": "In progress",
-    "current": "test(ppms): fix Macro poll stepping, 300K reading count, and real close thread in P1 regressions",
+    "current": "fix(ppms): re-read live field on safe_close and keep PPMS connected until forced exit authorized",
     "next": "已修复旧确认失效、退出失败弹窗与完整 Macro 回归测试并通过 CI（HEAD e610680），等待复验后授权 PR #20 进入 Ready 审查。",
     "history": [
       {
@@ -54,6 +54,10 @@
       {
         "at": "2026-12-03T22:19:50+08:00",
         "text": "fix(ppms): invalidate Persistent confirmation on new field target and prompt on exit failure"
+      },
+      {
+        "at": "2026-12-03T22:37:59+08:00",
+        "text": "test(ppms): fix Macro poll stepping, 300K reading count, and real close thread in P1 regressions"
       }
     ],
     "commits": [
@@ -128,6 +132,12 @@
         "branch": "feat/ppms-persistent-on-release",
         "timestamp": "2026-12-03T22:19:50+08:00",
         "message": "test(ppms): fix Macro poll stepping, 300K reading count, and real close thread in P1 regressions"
+      },
+      {
+        "sha": "7fd4563050f805a48832bd0ae9ba9bb08af80ee8",
+        "branch": "feat/ppms-persistent-on-release",
+        "timestamp": "2026-12-03T22:37:59+08:00",
+        "message": "fix(ppms): re-read live field on safe_close and keep PPMS connected until forced exit authorized"
       }
     ],
     "pr": {
