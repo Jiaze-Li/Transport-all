@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-03T02:56:47.503Z",
+  "updatedAt": "2026-12-03T09:22:31.239Z",
   "task": {
     "id": "feat/ppms-preview-refresh-sync",
     "branch": "feat/ppms-preview-refresh-sync",
@@ -8,15 +8,26 @@
     "task": "Development branch: feat/ppms-preview-refresh-sync",
     "started": "2026-12-03T10:56:32+08:00",
     "status": "In progress",
-    "current": "docs(preview): specify explicit safe refresh sync",
+    "current": "feat(preview): safely fast-forward baseline on Refresh Preview",
     "next": "",
-    "history": [],
+    "history": [
+      {
+        "at": "2026-12-03T17:22:05+08:00",
+        "text": "docs(preview): specify explicit safe refresh sync"
+      }
+    ],
     "commits": [
       {
         "sha": "0403334030dea315eb03c3a19578d6ce2524b16f",
         "branch": "feat/ppms-preview-refresh-sync",
         "timestamp": "2026-12-03T10:56:32+08:00",
         "message": "docs(preview): specify explicit safe refresh sync"
+      },
+      {
+        "sha": "7beb3df96a0ef348f812a60b7e5ded0aa7e614d1",
+        "branch": "feat/ppms-preview-refresh-sync",
+        "timestamp": "2026-12-03T17:22:05+08:00",
+        "message": "feat(preview): safely fast-forward baseline on Refresh Preview"
       }
     ],
     "pr": {
