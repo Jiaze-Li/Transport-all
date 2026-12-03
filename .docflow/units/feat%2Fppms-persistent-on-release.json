@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-03T14:44:06.054Z",
+  "updatedAt": "2026-12-03T15:00:40.560Z",
   "task": {
     "id": "feat/ppms-persistent-on-release",
     "branch": "feat/ppms-persistent-on-release",
@@ -8,7 +8,7 @@
     "task": "Development branch: feat/ppms-persistent-on-release",
     "started": "2026-12-03T21:01:24+08:00",
     "status": "In progress",
-    "current": "fix(ppms): preserve zero-arg safe_close_ppms call when default close behavior applies",
+    "current": "fix(ppms): require exit confirmation on close timeout and never exclude invalid readbacks",
     "next": "已修复退出重读实时状态与未确认不主动断连并全量通过 CI（HEAD c432f75），等待复验后授权 PR #20 进入 Ready 审查。",
     "history": [
       {
@@ -62,6 +62,10 @@
       {
         "at": "2026-12-03T22:41:04+08:00",
         "text": "fix(ppms): re-read live field on safe_close and keep PPMS connected until forced exit authorized"
+      },
+      {
+        "at": "2026-12-03T23:00:21+08:00",
+        "text": "fix(ppms): preserve zero-arg safe_close_ppms call when default close behavior applies"
       }
     ],
     "commits": [
@@ -148,6 +152,12 @@
         "branch": "feat/ppms-persistent-on-release",
         "timestamp": "2026-12-03T22:41:04+08:00",
         "message": "fix(ppms): preserve zero-arg safe_close_ppms call when default close behavior applies"
+      },
+      {
+        "sha": "00363a460027145d9b0ba4c403c1305fe69c231a",
+        "branch": "feat/ppms-persistent-on-release",
+        "timestamp": "2026-12-03T23:00:21+08:00",
+        "message": "fix(ppms): require exit confirmation on close timeout and never exclude invalid readbacks"
       }
     ],
     "pr": {
