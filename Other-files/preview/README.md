@@ -18,7 +18,10 @@ This creates `~/Desktop/PPMS Preview.app` (which you can drag to the Dock) and s
 
 Double-clicking **PPMS Preview.app** offers three actions:
 - **Open Preview**: starts Docker Desktop if needed, waits for its engine, automatically builds/rebuilds the image only if `Dockerfile` or `entrypoint.sh` changed, starts the isolated preview if not already current, verifies browser readiness, and opens `http://127.0.0.1:6080/vnc.html?autoconnect=1&resize=scale`. If already healthy and current, it simply opens the browser.
-- **Refresh Preview**: restarts the preview container against the current checkout (automatically rebuilding the image only if build inputs changed) and opens the browser. Never runs `git pull`/`checkout` or discards edits.
+- **Refresh Preview**:
+  - When the selected checkout is the clean, non-detached primary `Transport-PPMS` baseline worktree with no in-progress Git operation and a verified `Jiaze-Li/Transport-all` remote, `refresh` fetches `Transport-PPMS` from that fork on the host, updates strictly by fast-forward (never merge commit, rebase, reset, stash, force, branch switch, or push), restarts the isolated preview from the updated source (re-executing `preview.sh` once if it changed), and opens the browser. If blocked (dirty worktree, ahead/diverged, wrong/unverified remote, fetch failure, or active Git operation), it preserves local files and any running preview and reports the reason through the launcher error alert.
+  - When the selected checkout is a development/PR worktree, a non-`Transport-PPMS` branch, or detached HEAD, `refresh` restarts against the selected local code only without mutating Git or switching checkouts.
+  - `Open Preview`, `Start`, `Stop`, and `Rebuild` never perform remote Git sync. Network access is limited to the host-side `Refresh Preview` sync; the preview container stays `--network none`.
 - **Stop Preview**: stops and removes only `ppms-preview-app`, `ppms-preview-proxy`, and `ppms-preview-sock`, and gracefully quits local Docker Desktop if no other running containers remain (leaving Docker running if other containers exist or status/context is uncertain, and never launching Docker if already stopped).
 
 To switch the permanent desktop launcher to a different worktree without reinstalling `PPMS Preview.app`:
@@ -27,13 +30,20 @@ To switch the permanent desktop launcher to a different worktree without reinsta
 ./Other-files/preview/preview.sh use [path]
 ```
 
+### Preview handoff before human acceptance
+
+For any PR whose acceptance involves interactive or observable Preview behavior:
+1. Select the clean task worktree at the exact submitted PR HEAD with `./Other-files/preview/preview.sh use <task-worktree>` before asking for human acceptance (no merge required to preview a PR).
+2. The user clicks **Refresh Preview** in **PPMS Preview.app** to inspect the PR's revision and acceptance behavior.
+3. After separately authorized merge, retarget the launcher back to the primary `Transport-PPMS` baseline checkout with `./Other-files/preview/preview.sh use <baseline-checkout>` before removing the task worktree.
+
 ### Option B: CLI (implementation & debugging)
 
 ```bash
 # Open (starts Docker/preview if needed, auto-rebuilds on build-input change, opens browser)
 ./Other-files/preview/preview.sh open
 
-# Refresh against current checkout (auto-rebuilds only if build inputs changed)
+# Refresh against current checkout (safe baseline fast-forward or local-only dev refresh)
 ./Other-files/preview/preview.sh refresh
 
 # Start isolated preview (disconnected mock instruments by default, or --mock-connected)

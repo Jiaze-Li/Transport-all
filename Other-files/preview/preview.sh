@@ -18,7 +18,7 @@ Usage: $(basename "$0") <command> [options]
 
 Commands:
   open [--mock-connected]     Start Docker/preview if needed (auto-rebuild on Dockerfile/entrypoint change) and open browser
-  refresh [--mock-connected]  Restart preview against current checkout (auto-rebuild only if build inputs changed) and open browser
+  refresh [--mock-connected]  Safely fast-forward clean primary baseline (local-only on dev worktrees), restart, and open browser
   start [--mock-connected]    Build if needed and start isolated preview
   stop [--quit-idle-docker]   Stop and remove preview containers and socket volume (optionally quit idle Docker Desktop)
   use [path]                  Select the active Transport-PPMS worktree for the desktop launcher (default: current checkout)
@@ -390,6 +390,44 @@ for mod in ("pyvisa", "zhinst", "MultiPyVu", "clr", "pythonnet", "System"):
 '
 }
 
+refresh_preview() {
+    if [[ "${PPMS_PREVIEW_REFRESH_SYNCED:-0}" != "1" ]]; then
+        local sync_json sync_rc sync_status sync_msg
+        set +e
+        sync_json="$(python3 "$SCRIPT_DIR/refresh_sync.py" --repo "$REPO_ROOT" --json)"
+        sync_rc=$?
+        set -e
+
+        if [[ -n "$sync_json" ]]; then
+            sync_status="$(python3 -c 'import json,sys; print(json.load(sys.stdin).get("status") or "")' <<<"$sync_json" 2>/dev/null || true)"
+            sync_msg="$(python3 -c 'import json,sys; print(json.load(sys.stdin).get("message") or "")' <<<"$sync_json" 2>/dev/null || true)"
+        else
+            sync_status=""
+            sync_msg=""
+        fi
+
+        if [[ "$sync_rc" -ne 0 ]]; then
+            if [[ -n "$sync_msg" ]]; then
+                echo "$sync_msg" >&2
+            else
+                echo "Refresh blocked: baseline sync check failed." >&2
+            fi
+            exit 1
+        fi
+
+        if [[ -n "$sync_msg" ]]; then
+            echo "$sync_msg"
+        fi
+
+        if [[ "$sync_status" == "updated" ]]; then
+            PPMS_PREVIEW_REFRESH_SYNCED=1 exec "$REPO_ROOT/Other-files/preview/preview.sh" refresh "$@"
+        fi
+    fi
+
+    start_preview "$@"
+    open_browser
+}
+
 cmd="${1:-}"
 shift || true
 case "$cmd" in
@@ -403,8 +441,7 @@ case "$cmd" in
         open_browser
         ;;
     refresh)
-        start_preview "$@"
-        open_browser
+        refresh_preview "$@"
         ;;
     start)
         start_preview "$@"
