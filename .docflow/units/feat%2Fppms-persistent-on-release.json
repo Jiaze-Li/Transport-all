@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-03T14:10:01.068Z",
+  "updatedAt": "2026-12-03T14:20:03.553Z",
   "task": {
     "id": "feat/ppms-persistent-on-release",
     "branch": "feat/ppms-persistent-on-release",
@@ -8,7 +8,7 @@
     "task": "Development branch: feat/ppms-persistent-on-release",
     "started": "2026-12-03T21:01:24+08:00",
     "status": "In progress",
-    "current": "fix(ppms): invalidate Persistent confirmation on new field target and prompt on exit failure",
+    "current": "test(ppms): fix Macro poll stepping, 300K reading count, and real close thread in P1 regressions",
     "next": "已修复全部 5 项 P1 问题并通过 CI（HEAD 739b10d），等待 PPMS Preview 复验后授权 PR #20 进入 Ready 审查。",
     "history": [
       {
@@ -50,6 +50,10 @@
       {
         "at": "2026-12-03T22:09:41+08:00",
         "text": "fix(ppms): guard _show_later on stub root and key Persistent warning on release_failed"
+      },
+      {
+        "at": "2026-12-03T22:19:50+08:00",
+        "text": "fix(ppms): invalidate Persistent confirmation on new field target and prompt on exit failure"
       }
     ],
     "commits": [
@@ -118,6 +122,12 @@
         "branch": "feat/ppms-persistent-on-release",
         "timestamp": "2026-12-03T22:09:41+08:00",
         "message": "fix(ppms): invalidate Persistent confirmation on new field target and prompt on exit failure"
+      },
+      {
+        "sha": "e610680bb522309003febbd0043035bee630730c",
+        "branch": "feat/ppms-persistent-on-release",
+        "timestamp": "2026-12-03T22:19:50+08:00",
+        "message": "test(ppms): fix Macro poll stepping, 300K reading count, and real close thread in P1 regressions"
       }
     ],
     "pr": {
