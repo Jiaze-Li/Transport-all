@@ -706,7 +706,7 @@ class PPMSPanelView:
         # A short window (a laptop at 125 % scaling) leaves out the grey
         # line under the file name, so the Manual card keeps its rows.
         if callable(getattr(outer, "bind", None)):
-            outer.bind("<Configure>", self._fit_ppms_left_column, add="+")
+            outer.bind("<Configure>", self._ppms_page_changed, add="+")
         self._build_ppms_scan_card(left)
         self._build_ppms_manual_card(left)
         self._build_ppms_instruments_bar(left)
@@ -1634,7 +1634,7 @@ class PPMSPanelView:
                                getattr(self, "ppms_outer_frame", None)):
                     bind = getattr(widget, "bind", None)
                     if callable(bind):
-                        bind("<Configure>", self._replace_ppms_connections, add="+")
+                        bind("<Configure>", self._ppms_page_changed, add="+")
         else:
             panel.place_forget()
             shadow.place_forget()
@@ -1644,6 +1644,23 @@ class PPMSPanelView:
             if show
             else "Compact.TButton",
         )
+
+    def _ppms_page_changed(self, _event=None) -> None:
+        """A size changed: fit the left column and place the open
+        Connections card once, after Tk has finished the change (doing it
+        inside the event would start more of them)."""
+        if getattr(self, "_ppms_relayout_due", False):
+            return
+        try:
+            self._ppms_relayout_due = True
+            self.root.after_idle(self._ppms_relayout)
+        except Exception:
+            self._ppms_relayout_due = False
+
+    def _ppms_relayout(self) -> None:
+        self._ppms_relayout_due = False
+        self._fit_ppms_left_column()
+        self._replace_ppms_connections()
 
     def _fit_ppms_left_column(self, _event=None) -> None:
         line = getattr(self, "ppms_save_preview_label", None)
@@ -1699,7 +1716,8 @@ class PPMSPanelView:
         bar = self.ppms_instruments_bar
         page = self.ppms_outer_frame
         try:
-            panel.update_idletasks()
+            if not panel.winfo_ismapped():
+                panel.update_idletasks()
             right = int(bar.winfo_rootx()) + int(bar.winfo_width()) + self._ppms_px(10)
             room = int(page.winfo_rootx()) + int(page.winfo_width()) - right
             return int(panel.winfo_reqwidth()) <= room
@@ -1707,8 +1725,7 @@ class PPMSPanelView:
             return True
 
     def _ppms_page_resized(self, _event=None) -> None:
-        if getattr(self, "ppms_connections_open", False):
-            self.show_ppms_connections(True)
+        self._ppms_page_changed()
 
     def toggle_ppms_connections(self) -> None:
         self.show_ppms_connections(not self.ppms_connections_open)
