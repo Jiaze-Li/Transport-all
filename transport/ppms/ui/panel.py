@@ -1611,18 +1611,16 @@ class PPMSPanelView:
         shadow = self.ppms_connections_shadow
         bar = self.ppms_instruments_bar
         if show:
-            gap = self._ppms_px(10)
-            offset = self._ppms_px(3)
-            if self._ppms_connections_fit_beside():
-                # Beside the Instruments bar, over the plots.
-                panel.place(in_=bar, relx=1.0, rely=1.0, x=gap, y=0, anchor="sw")
-            else:
-                # A narrow window: over the left column, from the bar up.
-                panel.place(in_=bar, relx=0.0, rely=1.0, x=0, y=0, anchor="sw")
-            shadow.place(in_=panel, relx=0, rely=0, x=offset, y=offset,
-                         relwidth=1.0, relheight=1.0)
-            shadow.lift()
-            panel.lift()
+            self._place_ppms_connections()
+            if not getattr(self, "_ppms_connections_follow", False):
+                # Tk does not move a placed window when an ancestor of the
+                # bar moves or grows, so place it again on every change.
+                self._ppms_connections_follow = True
+                for widget in (bar, getattr(self, "ppms_left_column", None),
+                               getattr(self, "ppms_outer_frame", None)):
+                    bind = getattr(widget, "bind", None)
+                    if callable(bind):
+                        bind("<Configure>", self._replace_ppms_connections, add="+")
         else:
             panel.place_forget()
             shadow.place_forget()
@@ -1632,6 +1630,37 @@ class PPMSPanelView:
             if show
             else "Compact.TButton",
         )
+
+    def _replace_ppms_connections(self, _event=None) -> None:
+        if getattr(self, "ppms_connections_open", False):
+            self._place_ppms_connections()
+
+    def _place_ppms_connections(self) -> None:
+        """Place the open panel at the bottom of the left column: beside the
+        Instruments bar when it fits, else over the left column."""
+        panel = self.ppms_connections_frame
+        shadow = self.ppms_connections_shadow
+        bar = self.ppms_instruments_bar
+        outer = getattr(self, "ppms_outer_frame", None)
+        gap = self._ppms_px(10)
+        offset = self._ppms_px(3)
+        beside = self._ppms_connections_fit_beside()
+        try:
+            # In the page's own coordinates, so the place is exact.
+            x = int(bar.winfo_rootx()) - int(outer.winfo_rootx())
+            y = int(bar.winfo_rooty()) - int(outer.winfo_rooty()) + int(bar.winfo_height())
+            if beside:
+                x += int(bar.winfo_width()) + gap
+            panel.place(in_=outer, x=x, y=y, anchor="sw")
+        except Exception:
+            if beside:
+                panel.place(in_=bar, relx=1.0, rely=1.0, x=gap, y=0, anchor="sw")
+            else:
+                panel.place(in_=bar, relx=0.0, rely=1.0, x=0, y=0, anchor="sw")
+        shadow.place(in_=panel, relx=0, rely=0, x=offset, y=offset,
+                     relwidth=1.0, relheight=1.0)
+        shadow.lift()
+        panel.lift()
 
     def _ppms_connections_fit_beside(self) -> bool:
         """True when the open panel fits between the left column and the
