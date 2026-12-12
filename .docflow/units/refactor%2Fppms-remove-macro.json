@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-12T02:51:13.177Z",
+  "updatedAt": "2026-12-12T02:58:27.815Z",
   "task": {
     "id": "refactor/ppms-remove-macro",
     "branch": "refactor/ppms-remove-macro",
     "title": "refactor/ppms-remove-macro",
     "task": "Development branch: refactor/ppms-remove-macro",
     "started": "2026-12-12T10:10:04+08:00",
-    "status": "In progress",
+    "status": "Completed",
     "current": "test(ppms): remove leftover assertion from removed macro scan test",
     "next": "",
     "history": [
@@ -52,13 +52,15 @@
     ],
     "pr": {
       "number": 24,
-      "state": "open",
+      "state": "closed",
       "title": "refactor(ppms): remove the unused Macro feature",
       "url": "https://github.com/Jiaze-Li/Transport-all/pull/24",
-      "merged": false,
-      "updatedAt": "2026-12-12T02:51:02Z"
+      "merged": true,
+      "mergedAt": "2026-12-12T02:58:10Z",
+      "closedAt": "2026-12-12T02:58:10Z",
+      "updatedAt": "2026-12-12T02:58:11Z"
     },
-    "completed": null,
-    "outcome": null
+    "completed": "2026-12-12T02:58:10Z",
+    "outcome": "Merged"
   }
 }
