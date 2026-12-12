@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-12T02:45:07.415Z",
+  "updatedAt": "2026-12-12T02:58:22.652Z",
   "task": {
     "id": "Transport-PPMS",
     "branch": "Transport-PPMS",
@@ -8,7 +8,7 @@
     "task": "Development branch: Transport-PPMS",
     "started": "2026-11-27T23:24:15+08:00",
     "status": "In progress",
-    "current": "Merge pull request #23 from Jiaze-Li/feat/ppms-persistent-fixed-field",
+    "current": "Merge pull request #24 from Jiaze-Li/refactor/ppms-remove-macro",
     "next": "改动已并入原仓库并发布到 v1.0；下一步在实验室仪器上做硬件检查。",
     "history": [
       {
@@ -94,6 +94,10 @@
       {
         "at": "2026-12-12T10:44:53+08:00",
         "text": "Merge pull request #22 from Jiaze-Li/docs/ppms-preview-auto-retire"
+      },
+      {
+        "at": "2026-12-12T10:58:10+08:00",
+        "text": "Merge pull request #23 from Jiaze-Li/feat/ppms-persistent-fixed-field"
       }
     ],
     "commits": [
@@ -228,6 +232,12 @@
         "branch": "Transport-PPMS",
         "timestamp": "2026-12-12T10:44:53+08:00",
         "message": "Merge pull request #23 from Jiaze-Li/feat/ppms-persistent-fixed-field"
+      },
+      {
+        "sha": "bbb3c605cccea7253dbee329b88843954f02c706",
+        "branch": "Transport-PPMS",
+        "timestamp": "2026-12-12T10:58:10+08:00",
+        "message": "Merge pull request #24 from Jiaze-Li/refactor/ppms-remove-macro"
       }
     ],
     "pr": null,
