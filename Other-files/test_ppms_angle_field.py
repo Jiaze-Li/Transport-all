@@ -593,7 +593,7 @@ class EndingTests(unittest.TestCase):
         page.start()
         self.assertEqual(len(page.rows()), 1)
         self.assertEqual(page.field_commands(), [(100.0, 0), (0.0, 0)], "zeroed once")
-        self.assertTrue(page.panel.ppms_field_scan_status_var.get().startswith("Failed: Field is not confirmed Persistent at +100 Oe"))
+        self.assertTrue(page.panel.ppms_field_scan_status_var.get().startswith("Failed: Field is not stable at +100 Oe"))
         self.assertEqual(page.sent_6221()[-3:], ZERO)
 
     def test_closing_zeroes_the_field_once(self):
@@ -652,9 +652,31 @@ class EndingTests(unittest.TestCase):
         self.assertLess(driven_idx, first_sr830)
         self.assertEqual(len(page.rows()), 4)
 
-    def test_non_persistent_status_during_point_triggers_field_error(self):
-        for bad_status in ("StableDriven", "Switch Transitioning", "Fault"):
-            with self.subTest(bad_status=bad_status):
+    def test_stable_non_persistent_status_during_point_is_accepted(self):
+        for ok_status in ("StableDriven", "Holding"):
+            with self.subTest(ok_status=ok_status):
+                page = AngleFieldPage(self)
+                base_read = page.magnet.read
+
+                def point_read():
+                    data = base_read()
+                    if page.panel.state.scan_rows:
+                        data["field_status"] = ok_status
+                    return data
+
+                page.panel.runner._read_live_override = point_read
+                page.panel._read_ppms_live = point_read
+                page.start()
+                self.assertEqual(len(page.rows()), 4)
+                self.assertEqual(page.field_commands(), [(100.0, 0), (200.0, 0)])
+
+    def test_unstable_or_drifted_field_during_point_triggers_field_error(self):
+        for case, bad_status, bad_field in (
+            ("switch_transitioning", "Switch Transitioning", None),
+            ("fault", "Fault", None),
+            ("drifted", "StablePersistent", 90.0),
+        ):
+            with self.subTest(case=case):
                 page = AngleFieldPage(self)
                 base_read = page.magnet.read
 
@@ -662,6 +684,8 @@ class EndingTests(unittest.TestCase):
                     data = base_read()
                     if page.panel.state.scan_rows:
                         data["field_status"] = bad_status
+                        if bad_field is not None:
+                            data["field_oe"] = bad_field
                     return data
 
                 page.panel.runner._read_live_override = bad_point_read
@@ -670,7 +694,7 @@ class EndingTests(unittest.TestCase):
                 self.assertEqual(len(page.rows()), 1)
                 self.assertEqual(page.field_commands(), [(100.0, 0), (0.0, 0)])
                 self.assertTrue(
-                    page.panel.ppms_field_scan_status_var.get().startswith("Failed: Field is not confirmed Persistent at +100 Oe")
+                    page.panel.ppms_field_scan_status_var.get().startswith("Failed: Field is not stable at +100 Oe")
                 )
 
 

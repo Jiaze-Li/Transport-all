@@ -1428,7 +1428,6 @@ class PPMSScanRunner:
         check_field = (
             transport_settings.get("scan_mode", "Field") in PPMS_FIELD_COMMANDING_MODES
         )
-        require_persistent = transport_settings.get("scan_mode") == "Angle+Field"
         if self.state.last_readback is not None:
             try:
                 last_field = float(self.state.last_readback["field_oe"])
@@ -1462,19 +1461,13 @@ class PPMSScanRunner:
                 timeout_s = distance / rate_oe_s + 180.0
                 deadline = time.monotonic() + timeout_s
                 if check_field and not command_field and not ppms_field_is_ready(
-                    result,
-                    target,
-                    driven=not require_persistent,
-                    persistent=require_persistent,
+                    result, target, driven=command_field
                 ):
                     raise PPMSFieldScanError(
-                        f"Field is not confirmed Persistent at {target:+g} Oe; current {float(result['field_oe']):+.7g} Oe / {result['field_status']}"
+                        f"Field is not stable at {target:+g} Oe; current {float(result['field_oe']):+.7g} Oe / {result['field_status']}"
                     )
                 while check_field and not ppms_field_is_ready(
-                    result,
-                    target,
-                    driven=not require_persistent,
-                    persistent=require_persistent,
+                    result, target, driven=command_field
                 ):
                     if self.state.scan_stop_event.wait(PPMS_SCAN_POLL_S):
                         break
@@ -1512,10 +1505,7 @@ class PPMSScanRunner:
                     break
                 result = self.read_live()
                 if check_field and not ppms_field_is_ready(
-                    result,
-                    target,
-                    driven=not require_persistent,
-                    persistent=require_persistent,
+                    result, target, driven=command_field
                 ):
                     raise PPMSFieldScanError(
                         "Field drifted from the stable target before measurement; acquisition stopped"
@@ -1564,10 +1554,7 @@ class PPMSScanRunner:
                     )
                 result = self.read_live()
                 if check_field and not ppms_field_is_ready(
-                    result,
-                    target,
-                    driven=not require_persistent,
-                    persistent=require_persistent,
+                    result, target, driven=command_field
                 ):
                     raise PPMSFieldScanError(
                         "Field drifted from the target at the end of acquisition; current point not saved"
