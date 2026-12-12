@@ -112,10 +112,14 @@ class CurrentCallbacks(unittest.TestCase):
             for parameter, widgets in obj.ppms_scan_target_widgets.items():
                 for widget in widgets:
                     widget.configure.assert_called_with(state='disabled' if parameter in scanned else 'normal')
+        # Not connected yet: the boxes can still be typed in (user,
+        # 2026-12-12); only the scanned parameter's stays locked.  (Their
+        # Set / On / Move buttons wait for the PPMS: test_ppms_review_regressions.)
         obj._update_ppms_scan_target_widgets(False)
-        for widgets in obj.ppms_scan_target_widgets.values():
+        for parameter, widgets in obj.ppms_scan_target_widgets.items():
             for widget in widgets:
-                widget.configure.assert_called_with(state='disabled')
+                widget.configure.assert_called_with(
+                    state='disabled' if parameter in {'Angle', 'Temperature'} else 'normal')
 
     def test_manual_large_angle_requires_yes_and_small_angle_has_no_dialog(self):
         from transport.ppms.engine.motor import PPMSMotorService

@@ -181,7 +181,33 @@ def screenshot(root, tab, path):
         root.geometry("+0+0")
         root.update()
     page.save(path)
+    print_shot(page, path)
     return str(path)
+
+
+def print_shot(page, path):
+    """Print the screenshot into the job's log on Windows, as base64 JPEG.
+
+    The job's uploaded files cannot always be fetched by whoever reads the
+    log, so the picture travels in the log itself, between SHOT-BEGIN and
+    SHOT-END lines (one base64 chunk per line)."""
+    if sys.platform != "win32":
+        return
+    import base64
+    import io
+
+    picture = page.convert("RGB")
+    if picture.width > 1600:
+        picture = picture.resize(
+            (1600, round(picture.height * 1600 / picture.width))
+        )
+    data = io.BytesIO()
+    picture.save(data, "JPEG", quality=72)
+    text = base64.b64encode(data.getvalue()).decode("ascii")
+    print(f"SHOT-BEGIN {Path(path).name}")
+    for start in range(0, len(text), 3000):
+        print("SHOT " + text[start:start + 3000])
+    print(f"SHOT-END {Path(path).name}", flush=True)
 
 
 def main():

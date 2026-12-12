@@ -7,6 +7,7 @@ import sys
 import threading
 import time
 import tkinter as tk
+import tkinter.font as tkfont
 import traceback
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
@@ -29,6 +30,7 @@ from transport.ppms.ui.theme import (
     apply_look_to_tree,
     calculate_window_layout,
     configure_button_roles,
+    configure_rounded_look,
     configure_tk_font_system,
     create_lamp,
     force_english_input_mode,
@@ -136,7 +138,10 @@ class AppShell:
             self.root
         )
         style = ttk.Style(self.root)
-        if sys.platform == "darwin" and "clam" in style.theme_names():
+        # One flat look on every computer (the 2026-12-12 mockup): clam
+        # draws every colour we give it; Windows' own theme draws grey 3D
+        # buttons and boxes over them.
+        if "clam" in style.theme_names():
             style.theme_use("clam")
         font_family = self.ui_font_family
         font_size = int(getattr(self.root, "_moke_ui_font_size", 10))
@@ -153,7 +158,7 @@ class AppShell:
             "muted": colors["muted"],
             "border": colors["border"],
             "accent": colors["accent"],
-            "accent_soft": "#e8f1f8",
+            "accent_soft": colors["accent_soft"],
             "success": colors["success"],
             "warning": colors["warning"],
             "status": colors["status"],
@@ -233,10 +238,24 @@ class AppShell:
                 lightcolor=palette["surface"],
                 darkcolor=palette["surface"],
             )
+            style.configure(
+                name,
+                bordercolor=colors["field_border"],
+                foreground=palette["text"],
+                arrowcolor=palette["muted"],
+                insertcolor=palette["text"],
+            )
             style.map(
                 name,
                 bordercolor=[("focus", palette["accent"])],
                 lightcolor=[("focus", palette["accent"])],
+                fieldbackground=[
+                    ("disabled", colors["page"]),
+                    ("readonly", palette["surface"]),
+                ],
+                foreground=[("disabled", colors["disabled_text"])],
+                selectbackground=[("readonly", palette["surface"])],
+                selectforeground=[("readonly", palette["text"])],
             )
         style.configure(
             "Horizontal.TProgressbar",
@@ -279,6 +298,7 @@ class AppShell:
         except Exception as error:
             self.ui_button_roles = {}
             print(f"Button styles not made: {error}", file=sys.stderr)
+        self._configure_flat_look(style, palette, font_family, font_size, small_font_size)
         style.configure(
             "Metric.TLabel",
             foreground=palette["text"],
@@ -311,19 +331,328 @@ class AppShell:
             relief="flat",
         )
 
+    def _configure_flat_look(self, style, palette, family, size, small) -> None:
+        """The mockup's details on top of the base styles: rounded white
+        cards, rounded flat buttons, light checkboxes, separators and tabs,
+        and plot titles above their plot cards."""
+        colors = THEME_COLORS
+        px = self._ui_px
+        rounded = configure_rounded_look(
+            self.root, style, card_radius=px(9, 4), button_radius=px(6, 3)
+        )
+        self.ui_rounded_look = rounded
+        # A titled card (a plot, the helium history): the title inside the
+        # white card at its top left.  ttk puts a label that is not outside
+        # over the card's top edge, moved down by its top margin; a margin
+        # of one text line and a little keeps the whole title inside.
+        try:
+            title_font = tkfont.Font(root=self.root, family=family, size=small, weight="bold")
+            line = int(title_font.metrics("linespace"))
+        except (tk.TclError, RuntimeError, TypeError, ValueError):
+            line = px(16)
+        # A card with a title keeps its contents under the title: see
+        # card_title_padding.
+        self.ui_card_title_line = line
+        style.configure(
+            "TLabelframe",
+            background=palette["surface"],
+            labeloutside=False,
+            labelmargins=(px(10), line + px(4), px(10), 0),
+        )
+        style.configure(
+            "TLabelframe.Label",
+            background=palette["surface"],
+            foreground="#3a3f45",
+            font=(family, small, "bold"),
+        )
+        style.configure(
+            "Card.TLabelframe",
+            background=palette["surface"],
+            labeloutside=False,
+            labelmargins=(0, 0, 0, 0),
+        )
+        style.configure(
+            "Card.TLabelframe.Label",
+            background=palette["surface"],
+            foreground=colors["text"],
+            font=(family, size, "bold"),
+        )
+        style.configure(
+            "Strip.TLabelframe",
+            background=palette["surface"],
+            labeloutside=False,
+            labelmargins=(0, 0, 0, 0),
+        )
+        for name in ("TCheckbutton", "TRadiobutton"):
+            style.configure(
+                name, background=palette["surface"], foreground=palette["text"]
+            )
+            style.map(name, background=[("active", palette["surface"])])
+        style.configure(
+            "TLabelframe",
+            background=palette["surface"],
+            bordercolor=palette["border"],
+            lightcolor=palette["surface"],
+            darkcolor=palette["surface"],
+            relief="solid",
+            borderwidth=1,
+        )
+        style.configure(
+            "TLabelframe.Label",
+            background=palette["surface"],
+            foreground=palette["text"],
+            font=(font_family, font_size, "bold"),
+        )
+        style.configure(
+            "TNotebook",
+            background=palette["background"],
+            borderwidth=0,
+            tabmargins=(px(3, 2), px(3, 2), px(3, 2), 0),
+        )
+        style.configure(
+            "TNotebook.Tab",
+            padding=(px(14, 7), px(7, 4)),
+            font=(font_family, font_size),
+            background=colors["tab"],
+            foreground=palette["muted"],
+            bordercolor=palette["border"],
+            lightcolor=colors["tab"],
+        )
+        style.map(
+            "TNotebook.Tab",
+            background=[
+                ("selected", palette["surface"]),
+                ("active", colors["button_active"]),
+            ],
+            foreground=[("selected", palette["accent"])],
+            lightcolor=[("selected", palette["surface"])],
+            font=[("selected", (font_family, font_size, "bold"))],
+        )
+        style.configure(
+            "TButton",
+            background=colors["button"],
+            bordercolor=palette["border"],
+            lightcolor=colors["button"],
+            darkcolor=colors["button"],
+        )
+        style.map(
+            "TButton",
+            background=[
+                ("disabled", colors["button"]),
+                ("pressed", colors["tab"]),
+                ("active", colors["button_active"]),
+            ],
+        )
+        for name in ("TEntry", "TCombobox", "TSpinbox"):
+            style.configure(
+                name,
+                fieldbackground=palette["surface"],
+                bordercolor=palette["border"],
+                lightcolor=palette["surface"],
+                darkcolor=palette["surface"],
+            )
+            style.configure(
+                name,
+                bordercolor=colors["field_border"],
+                foreground=palette["text"],
+                arrowcolor=palette["muted"],
+                insertcolor=palette["text"],
+            )
+            style.map(
+                name,
+                bordercolor=[("focus", palette["accent"])],
+                lightcolor=[("focus", palette["accent"])],
+                fieldbackground=[
+                    ("disabled", colors["page"]),
+                    ("readonly", palette["surface"]),
+                ],
+                foreground=[("disabled", colors["disabled_text"])],
+                selectbackground=[("readonly", palette["surface"])],
+                selectforeground=[("readonly", palette["text"])],
+            )
+        style.configure(
+            "Horizontal.TProgressbar",
+            background=palette["accent"],
+            troughcolor=colors["tab"],
+            bordercolor=palette["border"],
+            lightcolor=palette["accent"],
+            darkcolor=palette["accent"],
+        )
+        style.configure("Overview.TFrame", background=palette["background"])
+        style.configure(
+            "Overview.TLabel",
+            background=palette["background"],
+            foreground=palette["muted"],
+        )
+        style.configure(
+            "Tooltip.TLabel",
+            background=palette["surface"],
+            foreground=palette["text"],
+            relief="solid",
+            borderwidth=1,
+            padding=(6, 4),
+        )
+        style.configure("TButton", padding=(px(9, 5), px(6, 3)))
+        style.configure("Compact.TButton", padding=(px(6, 4), px(5, 3)))
+        style.configure("Inline.TButton", padding=(px(9, 5), px(3, 2)))
+        style.configure("TLabel", padding=(0, px(2, 1)))
+        style.configure("TCombobox", padding=(px(5, 3), px(5, 3)))
+        style.configure("TSpinbox", padding=(px(5, 3), px(5, 3)))
+        style.configure("TEntry", padding=(px(5, 3), px(5, 3)))
+        style.configure("TCheckbutton", padding=(px(4, 2), px(4, 2)))
+        style.configure("TRadiobutton", padding=(px(4, 2), px(4, 2)))
+        style.configure(
+            "Strong.TButton",
+            foreground=palette["accent"],
+            font=(font_family, font_size, "bold"),
+        )
+        try:
+            self.ui_button_roles = configure_button_roles(self.root, style)
+        except Exception as error:
+            self.ui_button_roles = {}
+            print(f"Button styles not made: {error}", file=sys.stderr)
+        self._configure_flat_look(style, palette, font_family, font_size, small_font_size)
+        style.configure(
+            "Metric.TLabel",
+            foreground=palette["text"],
+            font=(font_family, font_size, "bold"),
+        )
+        style.configure(
+            "LargeMetric.TLabel",
+            foreground=palette["text"],
+            font=(font_family, large_font_size, "bold"),
+        )
+        style.configure("Muted.TLabel", foreground=palette["muted"])
+        style.configure("Warning.TLabel", foreground=palette["warning"])
+        style.configure(
+            "Hint.TLabel",
+            background="#fff1a8",
+            foreground="#6f4500",
+            padding=(px(8, 4), px(4, 2)),
+            font=(font_family, font_size, "bold"),
+        )
+        style.configure(
+            "Success.TLabel",
+            foreground=palette["success"],
+            font=(font_family, font_size, "bold"),
+        )
+        style.configure(
+            "Status.TLabel",
+            background=palette["status"],
+            foreground=palette["text"],
+            padding=(px(8, 4), px(4, 2)),
+            relief="flat",
+        )
+
+    def _configure_flat_look(self, style, palette, family, size, small) -> None:
+        """The mockup's details on top of the base styles: rounded white
+        cards, rounded flat buttons, light checkboxes, separators and tabs,
+        and plot titles above their plot cards."""
+        colors = THEME_COLORS
+        px = self._ui_px
+        rounded = configure_rounded_look(
+            self.root, style, card_radius=px(9, 4), button_radius=px(6, 3)
+        )
+        self.ui_rounded_look = rounded
+        style.configure(
+            "TLabelframe",
+            background=palette["background"],
+            labeloutside=True,
+            labelmargins=(px(2), 0, 0, px(3)),
+        )
+        style.configure(
+            "TLabelframe.Label",
+            background=palette["background"],
+            foreground=colors["text"],
+            font=(family, small, "bold"),
+        )
+        style.configure(
+            "Card.TLabelframe", background=palette["surface"], labeloutside=False
+        )
+        style.configure(
+            "Card.TLabelframe.Label",
+            background=palette["surface"],
+            foreground=colors["text"],
+            font=(family, size, "bold"),
+        )
+        for name in ("TCheckbutton", "TRadiobutton"):
+            style.configure(
+                name,
+                indicatorbackground=palette["surface"],
+                indicatorforeground=colors["accent"],
+                upperbordercolor=colors["field_border"],
+                lowerbordercolor=colors["field_border"],
+            )
+            style.map(
+                name,
+                indicatorbackground=[
+                    ("disabled", colors["page"]),
+                    ("pressed", colors["accent_soft"]),
+                ],
+                foreground=[("disabled", colors["disabled_text"])],
+            )
+        style.configure("TSeparator", background=colors["separator"])
+        # The tab row: a white bar, the chosen page in blue, underlined.
+        style.configure(
+            "TNotebook",
+            background=palette["surface"],
+            bordercolor=colors["border"],
+            lightcolor=colors["border"],
+            darkcolor=colors["border"],
+            tabmargins=(px(14), px(2), px(14), 0),
+        )
+        style.configure(
+            "TNotebook.Tab",
+            background=palette["surface"],
+            foreground=colors["muted"],
+            padding=(px(12), px(8)),
+            font=(family, size, "bold"),
+        )
+        style.map(
+            "TNotebook.Tab",
+            background=[("selected", palette["surface"])],
+            foreground=[("selected", colors["accent"]), ("active", colors["text"])],
+            expand=[("selected", (0, 0, 0, 0))],
+        )
+        style.configure(
+            "Horizontal.TProgressbar",
+            troughcolor=colors["tab"],
+            bordercolor=colors["tab"],
+            background=colors["accent"],
+            lightcolor=colors["accent"],
+            darkcolor=colors["accent"],
+            thickness=px(5, 3),
+        )
+        style.configure(
+            "Thin.Horizontal.TProgressbar",
+            troughcolor=colors["tab"],
+            bordercolor=colors["tab"],
+            background=colors["accent"],
+            lightcolor=colors["accent"],
+            darkcolor=colors["accent"],
+            thickness=px(4, 3),
+        )
+
+    def card_title_padding(self) -> tuple[int, int, int, int]:
+        """The padding of a titled card: its contents start under the title.
+
+        ttk draws the card's edge half the title's height above the title
+        (which its top margin pushes down into the card), and puts the
+        contents just inside that edge, so the top padding is one line."""
+        px = self._ui_px
+        line = int(getattr(self, "ui_card_title_line", 0) or px(16))
+        return (px(8), line + px(6), px(8), px(6))
+
     def _apply_commercial_look(self, widget=None) -> None:
         if not isinstance(self.root, tk.Misc):
             return
         style = ttk.Style(self.root)
         apply_look_to_tree(widget or self.root, style)
         if widget is None and self.connection_overview is None:
-            try:
-                self.connection_overview = ConnectionOverview(
-                    self.root, self.notebook, pad=self._ui_px(6, 4)
-                )
-            except Exception as error:
-                self.connection_overview = None
-                print(f"Connection overview not shown: {error}", file=sys.stderr)
+            # The tab row's corner holds the "Safe to control" check now; the
+            # Instruments bar on the Measure page counts the instruments
+            # (2026-12-12 layout), so the overview is not shown.
+            self.connection_overview = False
             self.notebook.bind(
                 "<<NotebookTabChanged>>", self._apply_look_to_shown_page, add="+"
             )
