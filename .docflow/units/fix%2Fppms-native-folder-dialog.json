@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-12T03:22:31.613Z",
+  "updatedAt": "2026-12-12T03:28:26.585Z",
   "task": {
     "id": "fix/ppms-native-folder-dialog",
     "branch": "fix/ppms-native-folder-dialog",
@@ -8,12 +8,16 @@
     "task": "Development branch: fix/ppms-native-folder-dialog",
     "started": "2026-12-12T11:14:56+08:00",
     "status": "In progress",
-    "current": "Use the system's native save dialog for the CSV and log Save as windows",
+    "current": "Use the system's native message boxes instead of the program's English ones",
     "next": "",
     "history": [
       {
         "at": "2026-12-12T11:22:15+08:00",
         "text": "Use the system's native folder dialog when choosing a scan folder"
+      },
+      {
+        "at": "2026-12-12T11:28:14+08:00",
+        "text": "Use the system's native save dialog for the CSV and log Save as windows"
       }
     ],
     "commits": [
@@ -28,6 +32,12 @@
         "branch": "fix/ppms-native-folder-dialog",
         "timestamp": "2026-12-12T11:22:15+08:00",
         "message": "Use the system's native save dialog for the CSV and log Save as windows"
+      },
+      {
+        "sha": "05355e55aa6b082b6c9bbcc9c2c29e4457d1953e",
+        "branch": "fix/ppms-native-folder-dialog",
+        "timestamp": "2026-12-12T11:28:14+08:00",
+        "message": "Use the system's native message boxes instead of the program's English ones"
       }
     ],
     "pr": {
