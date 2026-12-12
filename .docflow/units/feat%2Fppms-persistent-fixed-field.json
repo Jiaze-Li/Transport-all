@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-12T02:30:04.933Z",
+  "updatedAt": "2026-12-12T02:45:05.279Z",
   "task": {
     "id": "feat/ppms-persistent-fixed-field",
     "branch": "feat/ppms-persistent-fixed-field",
     "title": "feat/ppms-persistent-fixed-field",
     "task": "Development branch: feat/ppms-persistent-fixed-field",
     "started": "2026-12-12T10:03:50+08:00",
-    "status": "In progress",
+    "status": "Completed",
     "current": "test(ppms): scope stable non-persistent override to 100 Oe sweep",
     "next": "",
     "history": [
@@ -72,13 +72,15 @@
     ],
     "pr": {
       "number": 23,
-      "state": "open",
+      "state": "closed",
       "title": "feat(ppms): keep magnet Persistent while field is held fixed during scans",
       "url": "https://github.com/Jiaze-Li/Transport-all/pull/23",
-      "merged": false,
-      "updatedAt": "2026-12-12T02:29:43Z"
+      "merged": true,
+      "mergedAt": "2026-12-12T02:44:53Z",
+      "closedAt": "2026-12-12T02:44:53Z",
+      "updatedAt": "2026-12-12T02:44:53Z"
     },
-    "completed": null,
-    "outcome": null
+    "completed": "2026-12-12T02:44:53Z",
+    "outcome": "Merged"
   }
 }
