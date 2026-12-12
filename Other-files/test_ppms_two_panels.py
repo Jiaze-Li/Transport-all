@@ -432,7 +432,7 @@ class TwoPanelTests(unittest.TestCase):
                 for col, ch in enumerate(channels):
                     frame = panel.ppms_harmonic_plot_frames[(order, ch)]
                     if visible:
-                        frame.grid.assert_called_once_with(row=row, column=col, sticky='nsew')
+                        frame.grid.assert_called_once_with(row=row, column=col, sticky='nsew', padx=5, pady=5)
                         title = frame.configure.call_args.kwargs['text']
                         self.assertEqual(PPMS_SR830_LABELS[slot] in title, selected[slot])
                         self.assertEqual('Zurich' in title, selected['zurich'])

@@ -34,7 +34,7 @@ SCREENS = (  # (screen width, height, window width or 0 for the program's own)
     (1920, 1080, 0),
     (1600, 1586, 0),
 )
-PAGES = ("Measure", "Log")
+PAGES = ("Connections", "Measure", "Log")
 
 
 def build(module, screen_w, screen_h, window_w):
@@ -181,7 +181,33 @@ def screenshot(root, tab, path):
         root.geometry("+0+0")
         root.update()
     page.save(path)
+    print_shot(page, path)
     return str(path)
+
+
+def print_shot(page, path):
+    """Print the screenshot into the job's log on Windows, as base64 JPEG.
+
+    The job's uploaded files cannot always be fetched by whoever reads the
+    log, so the picture travels in the log itself, between SHOT-BEGIN and
+    SHOT-END lines (one base64 chunk per line)."""
+    if sys.platform != "win32":
+        return
+    import base64
+    import io
+
+    picture = page.convert("RGB")
+    if picture.width > 1600:
+        picture = picture.resize(
+            (1600, round(picture.height * 1600 / picture.width))
+        )
+    data = io.BytesIO()
+    picture.save(data, "JPEG", quality=72)
+    text = base64.b64encode(data.getvalue()).decode("ascii")
+    print(f"SHOT-BEGIN {Path(path).name}")
+    for start in range(0, len(text), 3000):
+        print("SHOT " + text[start:start + 3000])
+    print(f"SHOT-END {Path(path).name}", flush=True)
 
 
 def main():
@@ -217,18 +243,7 @@ def main():
                     shot = args.shots / f"{name}_{root.winfo_width()}px.png"
                     print(f"       screenshot: {screenshot(root, tab, shot)}")
                     if name == "Measure":
-                        # The Connections panel floats over the page; shoot it open.
-                        panel.show_ppms_connections(True)
-                        for _ in range(3):
-                            root.update()
-                        box = panel.ppms_connections_frame
-                        print(f"       connections {box.winfo_width()}x{box.winfo_height()} px at x="
-                              f"{box.winfo_rootx() - tab.winfo_rootx()}, "
-                              f"clipped {inspect(tab)[0] or 'none'}")
-                        shot = args.shots / f"Measure_connections_{root.winfo_width()}px.png"
-                        print(f"       screenshot: {screenshot(root, tab, shot)}")
-                        panel.show_ppms_connections(False)
-                        root.update()
+                        # Connections is its own page now; its pictures come with the pages.
                         # Every scan mode builds its rows; Field+Temperature is shot.
                         was = panel.ppms_simple_mode.get()
                         for mode in (*panel.ppms_scan_mode_combo.cget("values"), was):

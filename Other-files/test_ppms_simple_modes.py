@@ -99,7 +99,7 @@ class ModeTests(unittest.TestCase):
         self.assertEqual(parents_of(PPMSPanelView._build_ppms_metrics_row)["strip"], "outer")
         self.assertEqual(parents_of(PPMSPanelView._build_ppms_scan_card)["scan"], "left")
         self.assertEqual(parents_of(PPMSPanelView._build_ppms_manual_card)["manual"], "left")
-        self.assertEqual(parents_of(PPMSPanelView._build_ppms_instruments_bar)["bar"], "left")
+        self.assertEqual(parents_of(PPMSPanelView._build_ppms_instruments_bar)["bar"], "master")
         for method in (PPMSPanelView._build_ui, PPMSPanelView._build_ppms_scan_card,
                        PPMSPanelView._build_ppms_manual_card):
             self.assertNotIn("in_=", inspect.getsource(method))

@@ -184,6 +184,41 @@ class ConnectionOverview:
             self.tooltip = None
 
 
+def attach_tooltip(widget, text: str) -> None:
+    """A small note under the widget while the pointer is on it."""
+    if not isinstance(widget, tk.Widget):
+        return
+    shown = {"tip": None}
+
+    def hide(_event=None) -> None:
+        tip, shown["tip"] = shown["tip"], None
+        if tip is not None:
+            try:
+                tip.destroy()
+            except tk.TclError:
+                pass
+
+    def show(_event=None) -> None:
+        hide()
+        try:
+            tip = tk.Toplevel(widget)
+            tip.wm_overrideredirect(True)
+            ttk.Label(
+                tip, text=text, style="Tooltip.TLabel", justify="left", wraplength=360
+            ).pack()
+            tip.update_idletasks()
+            x = widget.winfo_rootx() + widget.winfo_width() - tip.winfo_reqwidth()
+            y = widget.winfo_rooty() + widget.winfo_height() + 4
+            tip.wm_geometry(f"+{max(0, x)}+{y}")
+            shown["tip"] = tip
+        except tk.TclError:
+            shown["tip"] = None
+
+    widget.bind("<Enter>", show, add="+")
+    widget.bind("<Leave>", hide, add="+")
+    widget.bind("<ButtonPress>", hide, add="+")
+
+
 def create_zurich_chooser(
     parent, variable, *, match_chars: int | None = None, width: int = 16
 ):

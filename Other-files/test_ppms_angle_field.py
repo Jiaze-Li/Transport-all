@@ -483,7 +483,9 @@ class SequenceTests(unittest.TestCase):
         clean = page.rows(page.clean_csv())
         self.assertEqual([(float(r["measured_angle_deg"]), float(r["target_field_oe"])) for r in clean],
                          [(26.0, 100.0), (27.0, 100.0), (26.0, 200.0), (27.0, 200.0)])
-        self.assertNotIn("target_temperature_k", clean[0])
+        # The three targets SpinLab reads are in every mode (user, 2026-12-12).
+        for name in ("harmonic_pass", "target_temperature_k", "target_angle_deg"):
+            self.assertIn(name, clean[0])
         self.assertEqual(events[0]["settings"]["mode"], "Angle+Field")
         self.assertTrue(events[0]["settings"]["field"]["commanded"])
         self.assertEqual(events[-1]["outcome"], "completed")

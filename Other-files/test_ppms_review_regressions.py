@@ -79,8 +79,7 @@ class ControlStateTests(unittest.TestCase):
     def test_start_waits_for_every_instrument_the_scan_needs(self):
         """(2026-12-12 layout) Start stays greyed while an instrument the
         chosen scan needs is not connected: the PPMS, the 6221 and each
-        lock-in ticked Measure; the Instruments bar names them and the
-        Connections panel opens by itself."""
+        lock-in ticked Measure; the Instruments bar names them."""
         panel = self.ready_panel()
         panel._update_ppms_control_ui()
         start = panel.ppms_field_scan_start_button
@@ -91,8 +90,6 @@ class ControlStateTests(unittest.TestCase):
         panel._update_ppms_control_ui()
         self.assertEqual(start.options["state"], "disabled")
         self.assertEqual(panel.ppms_instruments_note_var.get(), "Needed for this scan: SR830-1 not connected")
-        self.assertTrue(panel.ppms_connections_open, "the panel opens by itself")
-        self.assertEqual(panel.ppms_connections_button.options["text"], "Connections ▴")
         panel.state.ppms_instrument_controllers["830_a"].connect("GPIB0::8::INSTR")
         panel._update_ppms_control_ui()
         self.assertEqual(start.options["state"], "normal")

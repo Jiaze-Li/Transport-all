@@ -67,7 +67,6 @@ class PPMSScanLayoutGeometryTests(unittest.TestCase):
                             self.assertTrue(scan.winfo_ismapped(), tag)
                             self.assertTrue(panel.ppms_metrics_frame.winfo_ismapped(), tag)
                             self.assertTrue(panel.ppms_manual_card.winfo_ismapped(), tag)
-                            self.assertTrue(panel.ppms_instruments_bar.winfo_ismapped(), tag)
                             self.assertTrue(panel.ppms_plot_frame.winfo_ismapped(), tag)
                             self.assert_siblings_disjoint(outer, f"outer {tag}")
                             self.assert_siblings_disjoint(left, f"left {tag}")
@@ -86,30 +85,32 @@ class PPMSScanLayoutGeometryTests(unittest.TestCase):
                                     _rect(scan)[2] >= _rect(button)[2] and _rect(scan)[3] >= _rect(button)[3],
                                     f"button clipped by scan frame: {tag}",
                                 )
-                            # The Connections panel floats beside the left
-                            # column when it fits there, and over it in a
-                            # narrow window; either way all of it is inside
-                            # the page.
+                            if mode != MODES[0]:
+                                continue
+                            # Connections is a page of its own (2026-12-12),
+                            # the first tab; all of its card is on the page.
                             panel.show_ppms_connections(True)
                             for _ in range(3):
                                 root.update()
+                            page = panel.ppms_connections_window
                             box = panel.ppms_connections_frame
+                            self.assertEqual(str(app.notebook.select()), str(page), tag)
+                            self.assertEqual(app.notebook.index(page), 0, tag)
                             self.assertTrue(box.winfo_ismapped(), tag)
-                            page = _rect(outer)
-                            shown = _rect(box)
-                            self.assertTrue(
-                                page[0] <= shown[0] and shown[2] <= page[2] + 1
-                                and page[1] <= shown[1] and shown[3] <= page[3] + 1,
-                                f"connections {shown} outside the page {page}: {tag}",
-                            )
                             self.assertGreaterEqual(box.winfo_width(), box.winfo_reqwidth() - 1, tag)
-                            beside = not _overlap(shown, _rect(left))
-                            room = page[2] - _rect(left)[2]
-                            if room > box.winfo_reqwidth() + 40:
-                                self.assertTrue(beside, f"connections over the left column: {tag}")
+                            # Instruments and Safe to control are on this
+                            # page too, under the table or beside it.
+                            for part in (panel.ppms_instruments_bar, panel.ppms_safety_card):
+                                self.assertTrue(part.winfo_ismapped(), tag)
+                            shown = (panel.ppms_safety_check if connected
+                                     else panel.ppms_safety_wait_label)
+                            self.assertTrue(shown.winfo_ismapped(), tag)
+                            self.assertTrue(panel.ppms_connections_open, tag)
                             panel.show_ppms_connections(False)
-                            root.update()
-                            self.assertFalse(panel.ppms_connections_frame.winfo_ismapped(), tag)
+                            for _ in range(3):
+                                root.update()
+                            self.assertEqual(str(app.notebook.select()), str(app.ppms_panel_tab), tag)
+                            self.assertFalse(panel.ppms_connections_open, tag)
             finally:
                 try:
                     root.destroy()
