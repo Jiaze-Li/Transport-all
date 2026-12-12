@@ -243,14 +243,14 @@ def main():
                     shot = args.shots / f"{name}_{root.winfo_width()}px.png"
                     print(f"       screenshot: {screenshot(root, tab, shot)}")
                     if name == "Measure":
-                        # The Connections panel floats over the page; shoot it open.
+                        # Connections opens as its own small window; shoot it open.
                         panel.show_ppms_connections(True)
                         for _ in range(3):
                             root.update()
-                        box = panel.ppms_connections_frame
-                        print(f"       connections {box.winfo_width()}x{box.winfo_height()} px at x="
-                              f"{box.winfo_rootx() - tab.winfo_rootx()}, "
-                              f"clipped {inspect(tab)[0] or 'none'}")
+                        box = panel.ppms_connections_window
+                        print(f"       connections window {box.winfo_width()}x{box.winfo_height()} px at "
+                              f"{box.winfo_rootx()},{box.winfo_rooty()}, "
+                              f"clipped {inspect(box)[0] or 'none'}")
                         shot = args.shots / f"Measure_connections_{root.winfo_width()}px.png"
                         print(f"       screenshot: {screenshot(root, tab, shot)}")
                         panel.show_ppms_connections(False)

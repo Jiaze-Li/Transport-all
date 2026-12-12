@@ -86,35 +86,32 @@ class PPMSScanLayoutGeometryTests(unittest.TestCase):
                                     _rect(scan)[2] >= _rect(button)[2] and _rect(scan)[3] >= _rect(button)[3],
                                     f"button clipped by scan frame: {tag}",
                                 )
-                            # The Connections panel floats beside the left
-                            # column when it fits there, and over it in a
-                            # narrow window; either way all of it is inside
-                            # the page.
+                            # Connections opens as its own small window
+                            # (2026-12-12): the page does not move, and
+                            # all of the window is on the screen.
+                            before = (_rect(left), _rect(panel.ppms_plot_frame))
                             panel.show_ppms_connections(True)
                             for _ in range(3):
                                 root.update()
+                            window = panel.ppms_connections_window
                             box = panel.ppms_connections_frame
-                            self.assertTrue(box.winfo_ismapped(), tag)
-                            page = _rect(outer)
-                            shown = _rect(box)
-                            self.assertTrue(
-                                page[0] <= shown[0] and shown[2] <= page[2] + 1
-                                and page[1] <= shown[1] and shown[3] <= page[3] + 1,
-                                f"connections {shown} outside the page {page}: {tag}",
+                            self.assertIsInstance(window, tk.Toplevel, tag)
+                            self.assertTrue(window.winfo_ismapped(), tag)
+                            self.assertEqual(
+                                (_rect(left), _rect(panel.ppms_plot_frame)), before,
+                                f"the page moved when Connections opened: {tag}",
                             )
                             self.assertGreaterEqual(box.winfo_width(), box.winfo_reqwidth() - 1, tag)
-                            beside = not _overlap(shown, _rect(left))
-                            room = page[2] - _rect(left)[2]
-                            if room > box.winfo_reqwidth() + 40:
-                                self.assertTrue(
-                                    beside,
-                                    f"connections over the left column: {tag}; panel {shown}, "
-                                    f"left {_rect(left)}, bar {_rect(panel.ppms_instruments_bar)}, "
-                                    f"page {page}, req {box.winfo_reqwidth()}",
-                                )
+                            shown = _rect(window)
+                            self.assertTrue(
+                                shown[0] >= 0 and shown[1] >= 0
+                                and shown[2] <= window.winfo_screenwidth() + 1
+                                and shown[3] <= window.winfo_screenheight() + 1,
+                                f"connections window {shown} off the screen: {tag}",
+                            )
                             panel.show_ppms_connections(False)
                             root.update()
-                            self.assertFalse(panel.ppms_connections_frame.winfo_ismapped(), tag)
+                            self.assertFalse(panel.ppms_connections_window.winfo_ismapped(), tag)
             finally:
                 try:
                     root.destroy()

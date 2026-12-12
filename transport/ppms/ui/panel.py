@@ -125,6 +125,7 @@ from transport.ppms.ui.theme import (
     PPMS_PLOT_ROW_MIN_HEIGHT_PX,
     THEME_COLORS,
     _PROGRAM_FILE,
+    apply_look_to_tree,
     draw_nonlocal_series,
     save_scan_plot_snapshots,
     shade_color,
@@ -630,7 +631,6 @@ class PPMSPanelView:
             foreground=colors["muted"],
             font=(family, max(size - 1, 8)),
         )
-        style.configure("PPMSShadow.TFrame", background="#d5d9de")
         style.configure(
             "PPMSTopBar.TCheckbutton",
             background=surface,
@@ -710,6 +710,11 @@ class PPMSPanelView:
         self._build_ppms_scan_card(left)
         self._build_ppms_manual_card(left)
         self._build_ppms_instruments_bar(left)
+        # A scan mode with more rows changes the cards' size, not the
+        # window's: fit the left column then too.
+        for card in (self.ppms_scan_card, self.ppms_manual_card):
+            if callable(getattr(card, "bind", None)):
+                card.bind("<Configure>", self._ppms_page_changed, add="+")
 
         # The plots fill the rest, the full height, with no header: each
         # plot is its own white card with its title inside.
@@ -1352,18 +1357,43 @@ class PPMSPanelView:
         refresh()
         return shown
 
+    def _make_ppms_connections_window(self, outer):
+        """Connections opens as its own small window (Jack, 2026-12-12: a
+        pop-up instead of a card floating over the page), so the page's
+        layout never changes when it opens or closes.  Hidden until shown;
+        its close button hides it again."""
+        root = getattr(self, "root", None)
+        if not isinstance(root, tk.Misc):
+            # Stand-in widgets in the tests have no real window.
+            return ttk.Frame(outer)
+        window = tk.Toplevel(root)
+        window.withdraw()
+        window.title("Connections")
+        window.resizable(False, False)
+        window.configure(background=THEME_COLORS["page"])
+        try:
+            window.transient(root)
+        except tk.TclError:
+            pass
+        window.protocol("WM_DELETE_WINDOW", lambda: self.show_ppms_connections(False))
+        window.columnconfigure(0, weight=1)
+        window.rowconfigure(0, weight=1)
+        return window
+
     def _build_ppms_connections_panel(self, outer) -> None:
-        """The floating Connections card (2026-12-12 mockup): a header with
+        """The Connections window (2026-12-12 mockup's card): a header with
         Connect all, a caption, one line per instrument, the shared lock-in
         settings in a footer, and the one error line."""
-        shadow = ttk.Frame(outer, style="PPMSShadow.TFrame")
+        window = self._make_ppms_connections_window(outer)
         panel = ttk.LabelFrame(
-            outer,
+            window,
             text="",
             style="Card.TLabelframe",
             padding=(self._ppms_px(16), self._ppms_px(12)),
         )
-        self.ppms_connections_shadow = shadow
+        panel.grid(row=0, column=0, sticky="nsew",
+                   padx=self._ppms_px(10), pady=self._ppms_px(10))
+        self.ppms_connections_window = window
         self.ppms_connections_frame = panel
         panel.columnconfigure(0, minsize=self._ppms_px(104))
         panel.columnconfigure(1, weight=1)
@@ -1623,27 +1653,24 @@ class PPMSPanelView:
         self.ppms_connections_error_var.set("")
 
     def show_ppms_connections(self, show: bool) -> None:
-        panel = getattr(self, "ppms_connections_frame", None)
-        if panel is None:
+        window = getattr(self, "ppms_connections_window", None)
+        if window is None:
             return
         self.ppms_connections_open = bool(show)
-        shadow = self.ppms_connections_shadow
-        bar = self.ppms_instruments_bar
-        if show:
-            self._place_ppms_connections()
-            if not getattr(self, "_ppms_connections_follow", False):
-                # Tk does not move a placed window when an ancestor of the
-                # bar moves or grows, so place it again on every change.
-                self._ppms_connections_follow = True
-                for widget in (bar, getattr(self, "ppms_left_column", None),
-                               getattr(self, "ppms_outer_frame", None)):
-                    bind = getattr(widget, "bind", None)
-                    if callable(bind):
-                        bind("<Configure>", self._ppms_page_changed, add="+")
-        else:
-            self._ppms_connections_at = None
-            panel.place_forget()
-            shadow.place_forget()
+        if isinstance(window, tk.Toplevel):
+            try:
+                if show:
+                    first = not window.winfo_ismapped()
+                    if first:
+                        self._place_ppms_connections_window(window)
+                    window.deiconify()
+                    window.lift()
+                    if first:
+                        apply_look_to_tree(window, ttk.Style(window))
+                else:
+                    window.withdraw()
+            except tk.TclError:
+                pass
         self.ppms_connections_button.configure(
             text="Connections ▴" if show else "Connections ▸",
             style=self._ppms_style("Accent.Compact.TButton", "Compact.TButton")
@@ -1651,10 +1678,20 @@ class PPMSPanelView:
             else "Compact.TButton",
         )
 
+    def _place_ppms_connections_window(self, window) -> None:
+        """Over the middle of the program's window, a little above centre."""
+        root = self.root
+        window.update_idletasks()
+        width, height = window.winfo_reqwidth(), window.winfo_reqheight()
+        x = root.winfo_rootx() + (root.winfo_width() - width) // 2
+        y = root.winfo_rooty() + (root.winfo_height() - height) // 3
+        x = min(x, window.winfo_screenwidth() - width)
+        y = min(y, window.winfo_screenheight() - height)
+        window.geometry(f"+{max(0, x)}+{max(0, y)}")
+
     def _ppms_page_changed(self, _event=None) -> None:
-        """A size changed: fit the left column and place the open
-        Connections card once, after Tk has finished the change (doing it
-        inside the event would start more of them)."""
+        """A size changed: fit the left column once, after Tk has finished
+        the change (doing it inside the event would start more of them)."""
         if getattr(self, "_ppms_relayout_due", False):
             return
         try:
@@ -1666,7 +1703,6 @@ class PPMSPanelView:
     def _ppms_relayout(self) -> None:
         self._ppms_relayout_due = False
         self._fit_ppms_left_column()
-        self._replace_ppms_connections()
 
     def _fit_ppms_left_column(self, _event=None) -> None:
         """A window too short for the left column (a laptop at 125 %
@@ -1709,55 +1745,6 @@ class PPMSPanelView:
                     caption.grid() if show_captions else caption.grid_remove()
         except Exception:
             return
-
-    def _replace_ppms_connections(self, _event=None) -> None:
-        if getattr(self, "ppms_connections_open", False):
-            self._place_ppms_connections()
-
-    def _place_ppms_connections(self) -> None:
-        """Place the open panel at the bottom of the left column: beside the
-        Instruments bar when it fits, else over the left column."""
-        panel = self.ppms_connections_frame
-        shadow = self.ppms_connections_shadow
-        bar = self.ppms_instruments_bar
-        outer = getattr(self, "ppms_outer_frame", None)
-        gap = self._ppms_px(10)
-        offset = self._ppms_px(3)
-        beside = self._ppms_connections_fit_beside()
-        try:
-            # In the page's own coordinates, so the place is exact.
-            x = int(bar.winfo_rootx()) - int(outer.winfo_rootx())
-            y = int(bar.winfo_rooty()) - int(outer.winfo_rooty()) + int(bar.winfo_height())
-            if beside:
-                x += int(bar.winfo_width()) + gap
-            if getattr(self, "_ppms_connections_at", None) == (x, y) and panel.winfo_ismapped():
-                return
-            self._ppms_connections_at = (x, y)
-            panel.place(in_=outer, x=x, y=y, anchor="sw")
-        except Exception:
-            if beside:
-                panel.place(in_=bar, relx=1.0, rely=1.0, x=gap, y=0, anchor="sw")
-            else:
-                panel.place(in_=bar, relx=0.0, rely=1.0, x=0, y=0, anchor="sw")
-        shadow.place(in_=panel, relx=0, rely=0, x=offset, y=offset,
-                     relwidth=1.0, relheight=1.0)
-        shadow.lift()
-        panel.lift()
-
-    def _ppms_connections_fit_beside(self) -> bool:
-        """True when the open panel fits between the left column and the
-        window's right edge."""
-        panel = self.ppms_connections_frame
-        bar = self.ppms_instruments_bar
-        page = self.ppms_outer_frame
-        try:
-            if not panel.winfo_ismapped():
-                panel.update_idletasks()
-            right = int(bar.winfo_rootx()) + int(bar.winfo_width()) + self._ppms_px(10)
-            room = int(page.winfo_rootx()) + int(page.winfo_width()) - right
-            return int(panel.winfo_reqwidth()) <= room
-        except Exception:
-            return True
 
     def _ppms_page_resized(self, _event=None) -> None:
         self._ppms_page_changed()
