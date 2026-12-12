@@ -509,37 +509,107 @@ class NestedTests(unittest.TestCase):
                 return False
         obj.state.scan_stop_event = Stop()
 
-    def test_field_temperature_waits_after_each_temperature(self):
-        """User, 2026-11-23: "Add a time input in the PPMS Field+Temperature
-        scan mode which delay the time after reach the temperature": after
-        each temperature is stable, Wait s, then that temperature's field
-        sweep."""
-        obj, motor, settings, events = self.harness()
-        settings.update(nested=dict(angle=(26.,), temperature=(300., 295.)), currents=(.001,),
-                        scan_mode="Field+Temperature", temperature_delay_s=120.0)
+    def wait_order(self, obj, motor, settings, events, start_k=300., passes=1):
+        """Run the scan (``passes`` times on one runner, as the harmonic
+        passes do) from ``start_k`` and return its temperature sets, waits
+        and field sweeps in order."""
+        obj.state.ppms_environment_controller.active['temp'] = start_k
         self.recording_stop(obj, events)
-        logged = []
-        obj.shell.thread_log = logged.append
-        obj.thread_log = logged.append
         set_temperature = obj.state.ppms_environment_controller.set_temperature
         obj.state.ppms_environment_controller.set_temperature = lambda target, *args: (
             set_temperature(target, *args), events.append(('temperature', target)))
-        self.run_worker(obj, motor, settings)
-        order = [e for e in events if e[0] in ('temperature', 'delay', 'plane')]
-        self.assertEqual(order, [('temperature', 300.), ('delay', 120.0), ('plane', 26., 300.),
+        for _ in range(passes):
+            self.run_worker(obj, motor, settings)
+        return [e for e in events if e[0] in ('temperature', 'delay', 'plane')]
+
+    def test_field_temperature_waits_after_each_temperature_change(self):
+        """User, 2026-11-23: "Add a time input in the PPMS Field+Temperature
+        scan mode which delay the time after reach the temperature". User,
+        2026-12-12: "改成如果变了温度，才hold，原理是变温后要过一段时间让
+        chamber温度均匀": Wait s only after the temperature changed."""
+        obj, motor, settings, events = self.harness()
+        settings.update(nested=dict(angle=(26.,), temperature=(300., 295.)), currents=(.001,),
+                        scan_mode="Field+Temperature", temperature_delay_s=120.0)
+        logged = []
+        obj.shell.thread_log = logged.append
+        obj.thread_log = logged.append
+        # Already at 300 K: no wait there; 295 K is a change and waits.
+        order = self.wait_order(obj, motor, settings, events)
+        self.assertEqual(order, [('temperature', 300.), ('plane', 26., 300.),
                                  ('temperature', 295.), ('delay', 120.0), ('plane', 26., 295.)])
-        self.assertIn("Temperature 300 K reached; waiting 120 s before the scan at it", logged)
+        self.assertIn("Temperature 300 K unchanged; no wait before the scan at it", logged)
+        self.assertIn("Temperature 295 K reached; waiting 120 s before the scan at it", logged)
         # No wait without the box (and in every other mode).
         obj, motor, settings, events = self.harness()
-        settings.update(nested=dict(angle=(26.,), temperature=(300.,)), currents=(.001,), scan_mode="Field+Temperature")
-        self.recording_stop(obj, events)
-        self.run_worker(obj, motor, settings)
-        self.assertNotIn('delay', [e[0] for e in events])
+        settings.update(nested=dict(angle=(26.,), temperature=(310., 300.)), currents=(.001,), scan_mode="Field+Temperature")
+        self.assertNotIn('delay', [e[0] for e in self.wait_order(obj, motor, settings, events)])
+
+    def test_first_temperature_waits_only_when_the_chamber_must_change(self):
+        for start_k, waits in ((310., True), (300.4, False), (299.6, False), (299.4, True), (300.6, True)):
+            obj, motor, settings, events = self.harness()
+            settings.update(nested=dict(angle=(26.,), temperature=(300.,)), currents=(.001,),
+                            scan_mode="Field+Temperature", temperature_delay_s=60.0)
+            order = self.wait_order(obj, motor, settings, events, start_k=start_k)
+            self.assertEqual(('delay', 60.0) in order, waits, start_k)
+
+    def test_any_new_setpoint_waits_however_small(self):
+        obj, motor, settings, events = self.harness()
+        settings.update(nested=dict(angle=(26.,), temperature=(300., 300.05, 300.05)), currents=(.001,),
+                        scan_mode="Field+Temperature", temperature_delay_s=60.0)
+        order = self.wait_order(obj, motor, settings, events)
+        self.assertEqual(order, [('temperature', 300.), ('plane', 26., 300.),
+                                 ('temperature', 300.05), ('delay', 60.0), ('plane', 26., 300.05),
+                                 ('temperature', 300.05), ('plane', 26., 300.05)])
+
+    def test_repeated_passes_wait_only_where_the_temperature_changes(self):
+        # One temperature: only the first pass waits (the ramp from 310 K).
+        obj, motor, settings, events = self.harness()
+        settings.update(nested=dict(angle=(26.,), temperature=(300.,)), currents=(.001,),
+                        scan_mode="Field+Temperature", temperature_delay_s=60.0)
+        order = self.wait_order(obj, motor, settings, events, start_k=310., passes=2)
+        self.assertEqual([e for e in order if e[0] == 'delay'], [('delay', 60.0)])
+        # Two temperatures: the second pass goes back from 295 K to 300 K.
+        obj, motor, settings, events = self.harness()
+        settings.update(nested=dict(angle=(26.,), temperature=(300., 295.)), currents=(.001,),
+                        scan_mode="Field+Temperature", temperature_delay_s=60.0)
+        order = self.wait_order(obj, motor, settings, events, passes=2)
+        self.assertEqual([e[0] for e in order],
+                         ['temperature', 'plane', 'temperature', 'delay', 'plane',
+                          'temperature', 'delay', 'plane', 'temperature', 'delay', 'plane'])
+
+    def test_angle_temperature_waits_once_per_temperature_change(self):
+        obj, motor, settings, events = self.harness()
+        settings.update(scan_mode="Angle+Temperature", temperature_delay_s=60.0,
+                        nested=dict(angle=(26., 27.), temperature=(300., 301.)))
+        order = self.wait_order(obj, motor, settings, events)
+        self.assertEqual(order, [('temperature', 300.), ('plane', 26., 300.), ('plane', 27., 300.),
+                                 ('temperature', 301.), ('delay', 60.0), ('plane', 26., 301.),
+                                 ('plane', 27., 301.)])
+
+    def test_a_new_run_forgets_the_last_temperature(self):
+        obj, _motor, _settings, _events = self.harness()
+        self.assertIsNone(obj.runner._temperature_held_at)
+        obj.runner._temperature_held_at = 295.
+        seen = []
+
+        class Started(Exception):
+            pass
+
+        def reset_for_run(_owner):
+            seen.append(obj.runner._temperature_held_at)
+            raise Started
+
+        obj.state.field_ownership.reset_for_run = reset_for_run
+        with self.assertRaises(Started):
+            obj.runner.run(types.SimpleNamespace())
+        self.assertEqual(seen, [None])
 
     def test_stop_during_the_wait_after_a_temperature(self):
         obj, motor, settings, events = self.harness()
         settings.update(nested=dict(angle=(26.,), temperature=(300., 295.)), currents=(.001,),
                         scan_mode="Field+Temperature", temperature_delay_s=120.0)
+        # From 310 K, so the first temperature is a change and waits.
+        obj.state.ppms_environment_controller.active['temp'] = 310.
         self.recording_stop(obj, events, stop_on_delay=True)
         from transport.ppms.engine.errors import PPMSScanCancelled
         with self.assertRaises(PPMSScanCancelled):
