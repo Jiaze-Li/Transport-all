@@ -1,0 +1,39 @@
+# One-off: pictures of the remembered settings and presets, step by step,
+# on the Windows runner (preview mode, no instruments).
+name: PPMS settings pictures
+
+on:
+  push:
+    branches: ["shots/**"]
+
+env:
+  PYTHONIOENCODING: utf-8
+  PYTHONUTF8: "1"
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Screen like the lab PC
+        continue-on-error: true
+        shell: pwsh
+        run: Set-DisplayResolution -Width 2560 -Height 1440 -Force
+      - name: Python packages
+        run: python -m pip install numpy pillow pyvisa
+      - name: First start (save presets, edit, close)
+        run: python Other-files/ci/ppms_settings_shots.py --session 1 --dir settings-test --shots shots
+      - name: Second start (restored)
+        run: python Other-files/ci/ppms_settings_shots.py --session 2 --dir settings-test --shots shots
+      - uses: actions/upload-artifact@v4
+        if: success() || failure()
+        with:
+          name: settings-shots
+          path: |
+            shots
+            settings-test
+          if-no-files-found: ignore
