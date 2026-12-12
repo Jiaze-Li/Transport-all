@@ -14,6 +14,7 @@ from tkinter import filedialog, messagebox, ttk
 from typing import Callable
 
 from transport.ppms.output import append_equipment_log, ppms_is_equipment_message
+from transport.ppms.settings import PPMSSettingsStore
 from transport.ppms.state import PPMSAppState
 from transport.ppms.ui.dialogs import ConnectionOverview
 from transport.ppms.ui.panel import PPMSPanelView
@@ -36,6 +37,7 @@ from transport.ppms.ui.theme import (
     force_english_input_mode,
     geometry_string,
     lamp_state,
+    program_directory,
     set_lamp,
 )
 
@@ -43,9 +45,14 @@ from transport.ppms.ui.theme import (
 class AppShell:
     """Tk shell and composition root for Transport_PPMS."""
 
-    def __init__(self, root: tk.Tk, *, preview_config=None) -> None:
+    def __init__(self, root: tk.Tk, *, preview_config=None, settings_dir=None) -> None:
         self.root = root
         self.preview_config = preview_config
+        # The remembered settings and presets (transport/ppms/settings.py);
+        # None (tests, the layout checks) remembers nothing.
+        self.settings_store = (
+            PPMSSettingsStore(Path(settings_dir)) if settings_dir is not None else None
+        )
         if preview_config is not None:
             self.root.title(
                 f"[PREVIEW — MOCK / NO INSTRUMENTS] {MAIN_WINDOW_TITLE} (rev {preview_config.source_revision})"
@@ -873,6 +880,16 @@ class AppShell:
         )
         if not confirmed:
             return
+        panel = getattr(self, "ppms_panel", None)
+        save_settings = getattr(panel, "save_ppms_last_settings", None)
+        settings_error = save_settings() if callable(save_settings) else None
+        if settings_error:
+            messagebox.showwarning(
+                "PPMS settings not saved",
+                f"{settings_error}\n\nThe program closes anyway; next time it "
+                "starts with the settings saved before.",
+                parent=self.root,
+            )
         self.closing = True
         self.state.scan_stop_event.set()
 
@@ -929,7 +946,9 @@ def maximize_main_window(root: tk.Tk) -> None:
 
 def main() -> None:
     root = tk.Tk()
-    app = AppShell(root)
+    # The last settings and the presets live beside the program, as the
+    # helium history does.
+    app = AppShell(root, settings_dir=program_directory())
     root.after_idle(lambda: maximize_main_window(root))
     try:
         root.mainloop()

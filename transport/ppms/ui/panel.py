@@ -11,7 +11,7 @@ import threading
 import time
 import tkinter as tk
 from pathlib import Path
-from tkinter import filedialog, font as tkfont, messagebox, ttk
+from tkinter import filedialog, font as tkfont, messagebox, simpledialog, ttk
 
 from transport.core.scan_sequences import ppms_scan_axis
 from transport.ppms.controllers.environment import (
@@ -112,6 +112,12 @@ from transport.ppms.protocol import (
     validate_ppms_temperature_command,
 )
 from transport.ppms.state import PPMS_DEFAULT_RESOURCES, PPMSAppState
+from transport.ppms.settings import (
+    PPMSSettingsStore,
+    PRESET_NAME_MAX_CHARS,
+    SettingsError,
+    validate_preset_name,
+)
 from transport.ppms.ui.dialogs import (
     ask_scan_start,
     begin_scan_run,
@@ -121,6 +127,7 @@ from transport.ppms.ui.dialogs import (
     widget_idle_state,
 )
 from transport.ppms.ui.theme import (
+    APP_VERSION,
     BUTTON_BASE_STYLES,
     PPMS_METER_COLORS,
     PPMS_PLOT_ROW_MIN_HEIGHT_PX,
@@ -179,7 +186,7 @@ PPMS_SCAN_ROW_NAMES = {
 # Every name the label column of the Scan and Manual cards shows; the
 # column is as wide as the widest of them, so the rows line up.
 PPMS_ROW_LABELS = (
-    "Each point", "Folder", "File name", "Temp", "Field", "Current", "Angle",
+    "Preset", "Each point", "Folder", "File name", "Temp", "Field", "Current", "Angle",
     "Temp (K)", "Freq (Hz)", "Field (Oe)",
     *(name for name, _caption in PPMS_SCAN_ROW_NAMES.values()),
 )
@@ -387,6 +394,8 @@ class PPMSPanelView:
         self._build_ui()
         self._build_zurich_ui()
         self._ui_built = True
+        self._watch_ppms_preset_fields()
+        self.restore_ppms_last_settings()
         self._update_ppms_control_ui()
         self._refresh_ppms2_plot_layout()
         self._redraw_ppms_transport_plot()
@@ -879,15 +888,17 @@ class PPMSPanelView:
         self.ppms_control_widgets.append(mode)
         self.ppms_scan_mode_combo = mode
 
+        self._build_ppms_preset_row(scan, 1)
+
         for column, text in enumerate(("Start", "End", "Step", "Wait (s)"), 1):
             ttk.Label(scan, text=text, style="PPMSCaption.TLabel").grid(
-                row=1, column=column, sticky="w", padx=2
+                row=2, column=column, sticky="w", padx=2
             )
         self.ppms_scan_row_name_var, self.ppms_scan_row_caption_var = (
-            self._ppms_row_name(scan, 2, "Field (Oe)", "sweep")
+            self._ppms_row_name(scan, 3, "Field (Oe)", "sweep")
         )
         for column, var in enumerate(self.ppms_simple_range, 1):
-            widget = self._ppms_scan_entry(scan, 2, column, var)
+            widget = self._ppms_scan_entry(scan, 3, column, var)
         self.ppms_scan_step_entry = widget
 
         # The outer loops: one row each, shown only in the modes that have
@@ -934,18 +945,18 @@ class PPMSPanelView:
 
         for column, text in enumerate(("Settle (s)", "Acquire (s)"), 1):
             ttk.Label(scan, text=text, style="PPMSCaption.TLabel").grid(
-                row=4, column=column, sticky="w", padx=2, pady=(4, 0)
+                row=5, column=column, sticky="w", padx=2, pady=(4, 0)
             )
         ttk.Label(scan, text="Each point", style="PPMSRowName.TLabel").grid(
-            row=5, column=0, sticky="w"
+            row=6, column=0, sticky="w"
         )
-        self._ppms_scan_entry(scan, 5, 1, self.ppms_field_scan_stable_var)
-        self._ppms_scan_entry(scan, 5, 2, self.ppms_acquisition_time_var)
+        self._ppms_scan_entry(scan, 6, 1, self.ppms_field_scan_stable_var)
+        self._ppms_scan_entry(scan, 6, 2, self.ppms_acquisition_time_var)
 
         self._build_ppms_save_box(scan)
 
         actions = ttk.Frame(scan)
-        actions.grid(row=7, column=0, columnspan=5, sticky="ew", pady=(self._ppms_px(8), 0))
+        actions.grid(row=8, column=0, columnspan=5, sticky="ew", pady=(self._ppms_px(8), 0))
         actions.columnconfigure(0, weight=5, uniform="ppms_scan_actions")
         actions.columnconfigure(1, weight=7, uniform="ppms_scan_actions")
         # One red button: Start when idle, Stop while a scan runs (two
@@ -997,7 +1008,7 @@ class PPMSPanelView:
                 (field_range_frame, ("Angle+Field",)),
             ):
                 if selected in modes:
-                    frame.grid(row=3, column=0, columnspan=5, sticky="ew")
+                    frame.grid(row=4, column=0, columnspan=5, sticky="ew")
                 else:
                     frame.grid_remove()
             values = defaults[selected]
@@ -1021,7 +1032,7 @@ class PPMSPanelView:
 
     def _build_ppms_save_box(self, scan) -> None:
         box = ttk.Frame(scan, style="PPMSSave.TFrame", padding=self._ppms_px(6))
-        box.grid(row=6, column=0, columnspan=5, sticky="ew", pady=(self._ppms_px(6), 0))
+        box.grid(row=7, column=0, columnspan=5, sticky="ew", pady=(self._ppms_px(6), 0))
         box.columnconfigure(0, minsize=max(1, self._ppms_label_px() - self._ppms_px(6)))
         box.columnconfigure(1, weight=1)
         ttk.Label(box, text="Folder", style="PPMSSaveName.TLabel").grid(
@@ -1061,6 +1072,420 @@ class PPMSPanelView:
         self.ppms_save_folder_var.trace_add("write", refresh)
         self.ppms_file_name_var.trace_add("write", refresh)
         refresh()
+
+    # --- Remembered settings and presets (user, 2026-12-12: fewer boxes to
+    # type again on each start and for repeated experiments) ---
+    #
+    # Two kinds of remembered values, both only ever filled into the boxes
+    # (nothing is connected, set or started by them):
+    #
+    # - the last settings: every box the user types or picks on the
+    #   Connections and Measure pages, saved when the program closes and
+    #   when a scan starts, filled in again on the next start;
+    # - presets: the Scan card and Manual card values (what a scan does),
+    #   saved under a name only by Save…, filled in by choosing the name.
+    #   Changing a box afterwards marks the name "(edited)"; the preset
+    #   changes only by Save… with that name, which asks first.
+    #
+    # Not remembered: "Safe to control" (confirmed again each time), the
+    # "After scan: 0 Oe, 300 K" toggle (an action at the end of a scan),
+    # and every reading and status.
+
+    def _ppms_preset_fields(self) -> list[tuple[str, object, str, tuple]]:
+        """(key, variable, kind, choices) of the values a preset holds, in
+        the order they are filled in: the mode first (it resets the sweep
+        row), a target before its rate (a low target resets the rate)."""
+        fields = [("scan.mode", self.ppms_simple_mode, "str", tuple(PPMS_SCAN_MODES))]
+        for name, variables in (
+            ("scan.sweep", self.ppms_simple_range),
+            ("scan.outer_temperature", self.ppms_temperature_scan_range),
+            ("scan.outer_frequency", self.ppms_frequency_scan_range),
+            ("scan.outer_field", self.ppms_outer_field_scan_range),
+        ):
+            for part, variable in zip(("start", "end", "step"), variables):
+                fields.append((f"{name}.{part}", variable, "str", ()))
+        fields += [
+            ("scan.outer_temperature.wait_s", self.ppms_temperature_delay_var, "str", ()),
+            ("scan.settle_s", self.ppms_field_scan_stable_var, "str", ()),
+            ("scan.acquire_s", self.ppms_acquisition_time_var, "str", ()),
+            ("manual.temperature.target_k", self.ppms_temperature_target_var, "str", ()),
+            ("manual.temperature.rate_k_min", self.ppms_temperature_rate_var, "str", ()),
+            ("manual.field.target_oe", self.ppms_field_target_var, "str", ()),
+            ("manual.field.rate_oe_s", self.ppms_field_rate_var, "str", ()),
+            ("manual.current.amp_ma", self.ppms_transport_current_var, "str", ()),
+            ("manual.current.frequency_hz", self.ppms_transport_frequency_var, "str", ()),
+            ("manual.angle.target_deg", self.ppms_motor_target_var, "str", ()),
+            ("manual.angle.decel", self.ppms_motor_speed_var, "str", ()),
+        ]
+        return fields
+
+    def _ppms_last_fields(self) -> list[tuple[str, object, str, tuple]]:
+        """(key, variable, kind, choices) of the last settings: the PPMS
+        link first (the backend resets the port), then the preset's
+        values, the save box, the instruments and the lock-ins."""
+        fields = [
+            (
+                "connections.ppms_backend",
+                self.ppms_backend_var,
+                "str",
+                (PPMS_QDINSTRUMENT_BACKEND, PPMS_MULTIPYVU_BACKEND),
+            ),
+            ("connections.ppms_host", self.ppms_host_var, "str", ()),
+            ("connections.ppms_port", self.ppms_port_var, "port", ()),
+            *self._ppms_preset_fields(),
+            ("save.folder", self.ppms_save_folder_var, "str", ()),
+            ("save.file_name", self.ppms_file_name_var, "str", ()),
+            ("connections.6221_max_v", self.ppms_transport_compliance_var, "str", ()),
+        ]
+        for key, variable in self.ppms_resource_vars.items():
+            choices = PPMS_SR830_RESOURCE_OPTIONS if key in PPMS_SR830_KEYS else ()
+            fields.append((f"connections.resource.{key}", variable, "str", tuple(choices)))
+        harmonics = tuple(str(choice) for choice in PPMS_HARMONIC_CHOICES)
+        for key in PPMS_SR830_KEYS:
+            variable = self._ppms_harmonic_var(key)
+            if variable is not None:
+                fields.append((f"lockin.{key}.harmonic", variable, "str", harmonics))
+        for key, variable in self.ppms_lockin_selection.items():
+            fields.append((f"lockin.{key}.measure", variable, "bool", ()))
+        time_constant = getattr(self, "ppms_sr830_time_constant_var", None)
+        if time_constant is not None:
+            fields.append(
+                (
+                    "lockin.sr830_tc",
+                    time_constant,
+                    "str",
+                    tuple(STFMR_LOCKIN_SR830_TIME_CONSTANTS),
+                )
+            )
+        fields += [
+            ("zurich.device", self.zurich_resource, "str", ()),
+            (
+                "zurich.reference",
+                self.zurich_reference,
+                "str",
+                tuple(NONLOCAL_MFLI_REFERENCE_INPUTS),
+            ),
+            ("zurich.harmonic", self.zurich_harmonic, "str", ("1", "2", "3", "1+2", "1+2+3")),
+            ("zurich.tc_s", self.zurich_timeconstant, "str", ()),
+        ]
+        return fields
+
+    @staticmethod
+    def _ppms_read_field(variable, kind: str):
+        """The variable's value as saved; None when it cannot be read (a
+        port box holding text)."""
+        try:
+            value = variable.get()
+        except (tk.TclError, ValueError, TypeError):
+            return None
+        if kind == "bool":
+            return bool(value)
+        if kind == "port":
+            try:
+                return int(value)
+            except (TypeError, ValueError):
+                return None
+        return str(value)
+
+    @staticmethod
+    def _ppms_accepts(value, kind: str, choices: tuple) -> bool:
+        """Whether a remembered value may go into a box of this kind."""
+        if kind == "bool":
+            return isinstance(value, bool)
+        if kind == "port":
+            return (
+                isinstance(value, int)
+                and not isinstance(value, bool)
+                and 1 <= value <= 65535
+            )
+        if not isinstance(value, str):
+            return False
+        return not choices or value in choices
+
+    def _ppms_values(self, fields) -> dict[str, object]:
+        values = {}
+        for key, variable, kind, _choices in fields:
+            value = self._ppms_read_field(variable, kind)
+            if value is not None:
+                values[key] = value
+        return values
+
+    def _ppms_fill_values(self, fields, values: dict) -> list[str]:
+        """Put the remembered values into their boxes; return the keys
+        filled.  A value of the wrong kind, or not one of its box's
+        choices, is skipped (its box keeps what it shows)."""
+        filled = []
+        self._ppms_filling_values = True
+        try:
+            for key, variable, kind, choices in fields:
+                if key not in values:
+                    continue
+                value = values[key]
+                if not self._ppms_accepts(value, kind, choices):
+                    continue
+                variable.set(value)
+                filled.append(key)
+                if key == "connections.ppms_backend":
+                    self._on_ppms_backend_changed()
+                elif key == "scan.mode":
+                    # The mode's own rows and defaults first; the
+                    # remembered row values follow.
+                    change_mode = getattr(self, "ppms_change_scan_mode", None)
+                    if callable(change_mode):
+                        change_mode()
+        finally:
+            self._ppms_filling_values = False
+        if "scan.acquire_s" in filled:
+            mode = str(self.ppms_simple_mode.get())
+            default = f"{PPMS_TEMPERATURE_ACQUISITION_S if mode == 'Temperature' else PPMS_ACQUISITION_S:g}"
+            self.ppms_acquisition_default_shown = (
+                default
+                if str(self.ppms_acquisition_time_var.get()).strip() == default
+                else None
+            )
+        if "lockin.sr830_tc" in filled:
+            # Nothing is connected yet at start; Connect sets this choice.
+            if not any(
+                getattr(self.state.ppms_instrument_controllers.get(key), "connected", False)
+                for key in PPMS_SR830_KEYS
+            ):
+                self.ppms_sr830_time_constant_applied = str(
+                    self.ppms_sr830_time_constant_var.get()
+                )
+        if any(key.startswith("lockin.") for key in filled):
+            self._on_ppms_measure_changed()
+        self._refresh_ppms_preset_shown()
+        return filled
+
+    # --- the Preset row of the Scan card ---
+
+    def _build_ppms_preset_row(self, scan, row: int) -> None:
+        self.ppms_preset_selected: str | None = None
+        self.ppms_preset_shown_var = tk.StringVar(value="")
+        ttk.Label(scan, text="Preset", style="PPMSRowName.TLabel").grid(
+            row=row, column=0, sticky="w", pady=(0, self._ppms_px(6))
+        )
+        combo = ttk.Combobox(
+            scan,
+            textvariable=self.ppms_preset_shown_var,
+            values=tuple(self._ppms_preset_names()),
+            state="readonly",
+            width=10,
+        )
+        combo.grid(
+            row=row, column=1, columnspan=2, sticky="ew", padx=2,
+            pady=(0, self._ppms_px(6)),
+        )
+        combo.bind("<<ComboboxSelected>>", self._on_ppms_preset_chosen)
+        for sequence in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
+            combo.bind(sequence, lambda _event: "break")
+        attach_tooltip(
+            combo,
+            "Saved Scan and Manual values: choose one to fill in the boxes "
+            "(nothing is set or started)",
+        )
+        self.ppms_control_widgets.append(combo)
+        self.ppms_preset_combo = combo
+        save = ttk.Button(
+            scan, text="Save…", style="Compact.TButton", command=self.save_ppms_preset
+        )
+        save.grid(row=row, column=3, sticky="ew", padx=2, pady=(0, self._ppms_px(6)))
+        delete = ttk.Button(
+            scan, text="Delete", style="Compact.TButton", command=self.delete_ppms_preset
+        )
+        delete.grid(row=row, column=4, sticky="ew", padx=2, pady=(0, self._ppms_px(6)))
+        self.ppms_preset_save_button = save
+        self.ppms_preset_delete_button = delete
+        # Locked while a scan runs, like the boxes, but usable before
+        # anything is connected.
+        self.ppms_control_widgets += [save, delete]
+        self.ppms_editable_buttons = getattr(self, "ppms_editable_buttons", [])
+        self.ppms_editable_buttons += [save, delete]
+
+    def _ppms_settings_store(self) -> PPMSSettingsStore | None:
+        store = getattr(getattr(self, "shell", None), "settings_store", None)
+        return store if isinstance(store, PPMSSettingsStore) else None
+
+    def _ppms_preset_names(self) -> list[str]:
+        store = self._ppms_settings_store()
+        return store.preset_names() if store is not None else []
+
+    def _ppms_preset_edited(self, name: str) -> bool:
+        store = self._ppms_settings_store()
+        saved = store.presets.get(name) if store is not None else None
+        if saved is None:
+            return True
+        current = self._ppms_values(self._ppms_preset_fields())
+        return any(
+            key in current and str(current[key]).strip() != str(value).strip()
+            for key, value in saved.items()
+        )
+
+    def _refresh_ppms_preset_shown(self, *_args) -> None:
+        """The Preset box: the preset's name, "(edited)" after a box was
+        changed, empty when none was chosen or it was deleted."""
+        if getattr(self, "_ppms_filling_values", False):
+            return
+        shown = getattr(self, "ppms_preset_shown_var", None)
+        if shown is None:
+            return
+        names = self._ppms_preset_names()
+        combo = getattr(self, "ppms_preset_combo", None)
+        if combo is not None:
+            combo.configure(values=tuple(names))
+        name = getattr(self, "ppms_preset_selected", None)
+        if name not in names:
+            self.ppms_preset_selected = name = None
+        text = "" if name is None else (
+            f"{name} (edited)" if self._ppms_preset_edited(name) else name
+        )
+        if shown.get() != text:
+            shown.set(text)
+
+    def _watch_ppms_preset_fields(self) -> None:
+        if getattr(self, "ppms_preset_shown_var", None) is None:
+            return  # a page built without its Scan card (tests)
+        for _key, variable, _kind, _choices in self._ppms_preset_fields():
+            variable.trace_add("write", self._refresh_ppms_preset_shown)
+
+    def _on_ppms_preset_chosen(self, _event=None) -> None:
+        store = self._ppms_settings_store()
+        name = str(self.ppms_preset_shown_var.get())
+        values = store.presets.get(name) if store is not None else None
+        if values is None or self.state.scan_running:
+            self._refresh_ppms_preset_shown()
+            return
+        self.ppms_preset_selected = name
+        filled = self._ppms_fill_values(self._ppms_preset_fields(), values)
+        self.shell.thread_log(
+            f"PPMS preset {name!r} filled in ({len(filled)} values; nothing was set or started)"
+        )
+
+    def save_ppms_preset(self) -> None:
+        title = "Save preset"
+        store = self._ppms_settings_store()
+        if store is None:
+            messagebox.showerror(
+                title, "Presets cannot be saved in this window.", parent=self.root
+            )
+            return
+        typed = simpledialog.askstring(
+            title,
+            "Name for the current Scan and Manual values\n"
+            f"(at most {PRESET_NAME_MAX_CHARS} characters):",
+            initialvalue=getattr(self, "ppms_preset_selected", None) or "",
+            parent=self.root,
+        )
+        if typed is None:
+            return
+        try:
+            name = validate_preset_name(typed)
+        except ValueError as error:
+            messagebox.showerror(title, str(error), parent=self.root)
+            return
+        values = self._ppms_values(self._ppms_preset_fields())
+        if name in store.presets:
+            if store.presets[name] == values:
+                self.ppms_preset_selected = name
+                self._refresh_ppms_preset_shown()
+                return
+            if not messagebox.askyesno(
+                "Replace preset",
+                f"A preset named “{name}” already exists.\n\n"
+                "Replace its values with the ones shown now?",
+                icon="warning",
+                default="no",
+                parent=self.root,
+            ):
+                return
+        try:
+            name = store.save_preset(name, values)
+        except SettingsError as error:
+            self.shell.thread_log(f"PPMS preset {name!r} not saved: {error}")
+            messagebox.showerror("Preset not saved", str(error), parent=self.root)
+            return
+        self.ppms_preset_selected = name
+        self._refresh_ppms_preset_shown()
+        self.shell.thread_log(
+            f"PPMS preset {name!r} saved to {store.presets_file.path}"
+        )
+
+    def delete_ppms_preset(self) -> None:
+        title = "Delete preset"
+        store = self._ppms_settings_store()
+        name = getattr(self, "ppms_preset_selected", None)
+        if store is None or name is None or name not in store.presets:
+            messagebox.showinfo(
+                title, "Choose the preset to delete first.", parent=self.root
+            )
+            return
+        if not messagebox.askyesno(
+            title,
+            f"Delete the preset “{name}”?\n\nThe boxes keep what they show.",
+            icon="warning",
+            default="no",
+            parent=self.root,
+        ):
+            return
+        try:
+            store.delete_preset(name)
+        except SettingsError as error:
+            self.shell.thread_log(f"PPMS preset {name!r} not deleted: {error}")
+            messagebox.showerror("Preset not deleted", str(error), parent=self.root)
+            return
+        self.ppms_preset_selected = None
+        self._refresh_ppms_preset_shown()
+        self.shell.thread_log(f"PPMS preset {name!r} deleted")
+
+    # --- the last settings ---
+
+    def restore_ppms_last_settings(self) -> None:
+        """Fill in the boxes from the last settings (at start).  Problems
+        reading the files are shown once the window is up."""
+        store = self._ppms_settings_store()
+        if store is None or getattr(self, "ppms_preset_shown_var", None) is None:
+            return
+        values = store.load()
+        filled = self._ppms_fill_values(self._ppms_last_fields(), values)
+        name = values.get("preset.selected")
+        if isinstance(name, str) and name in store.presets:
+            self.ppms_preset_selected = name
+        self._refresh_ppms_preset_shown()
+        if filled:
+            self.shell.thread_log(
+                f"PPMS: {len(filled)} settings from the last session filled in from "
+                f"{store.last_file.path} (nothing connected or started)"
+            )
+        for warning in store.warnings:
+            self.shell.thread_log(f"PPMS settings warning: {warning}")
+        if store.warnings:
+            text = "\n\n".join(store.warnings)
+            try:
+                # Once the window is up.
+                self.root.after(
+                    800,
+                    lambda: messagebox.showwarning("PPMS settings", text, parent=self.root),
+                )
+            except (tk.TclError, AttributeError):
+                pass
+
+    def save_ppms_last_settings(self) -> str | None:
+        """Save the boxes as the last settings; the error text if that
+        failed (also in the log), None when saved or there is nowhere to
+        save."""
+        store = self._ppms_settings_store()
+        if store is None:
+            return None
+        values = self._ppms_values(self._ppms_last_fields())
+        name = getattr(self, "ppms_preset_selected", None)
+        if name:
+            values["preset.selected"] = name
+        try:
+            store.save_last(values, app_version=APP_VERSION)
+        except SettingsError as error:
+            self.shell.thread_log(f"PPMS settings not saved: {error}")
+            return str(error)
+        return None
 
     def _ppms_chosen_folder(self) -> str:
         folder = getattr(self, "ppms_save_folder_var", None)
@@ -2260,8 +2685,10 @@ class PPMSPanelView:
         # safety check.  Everything is locked while a scan runs.
         editable = not scanning
         for widget in self.ppms_control_widgets:
-            acts = type(widget).__name__ == "Button" and widget is not getattr(
-                self, "ppms_save_folder_button", None
+            acts = (
+                type(widget).__name__ == "Button"
+                and widget is not getattr(self, "ppms_save_folder_button", None)
+                and widget not in getattr(self, "ppms_editable_buttons", ())
             )
             on = enabled if acts else editable
             if isinstance(widget, ttk.Combobox) or type(widget).__name__ == "Combobox":
@@ -4967,6 +5394,19 @@ class PPMSPanelView:
             return
         self.state.run_recorder = recorder
         self.state.run_folder = recorder.directory
+        # The settings of a scan that starts are the last settings, in case
+        # the program does not close normally (user, 2026-12-12).
+        settings_error = self.save_ppms_last_settings()
+        if settings_error and settings_error != getattr(self, "_ppms_settings_error_shown", None):
+            self._ppms_settings_error_shown = settings_error
+            self._show_later(
+                lambda: messagebox.showwarning(
+                    "PPMS settings not saved",
+                    f"{settings_error}\n\nThe scan goes on; the boxes will not be "
+                    "filled in from this scan next time.",
+                    parent=self.root,
+                )
+            )
         self.shell.thread_log(
             f"PPMS {mode} scan; run folder: {recorder.directory} ({ppms_run_files_text(recorder)})"
         )

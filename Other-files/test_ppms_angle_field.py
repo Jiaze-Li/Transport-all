@@ -249,7 +249,7 @@ class ModeRegistrationTests(unittest.TestCase):
         self.assertIs(temperature_frame.master, panel.ppms_scan_mode_combo.master)
         panel.ppms_simple_mode.set("Angle+Field")
         change_mode()
-        self.assertEqual(frame.grid_options["row"], 3)
+        self.assertEqual(frame.grid_options["row"], 4)
         self.assertEqual(frame.grid_options["sticky"], "ew")
         self.assertIsNone(temperature_frame.grid_options)
         self.assertIsNone(panel.ppms_frequency_range_frame.grid_options)
@@ -264,7 +264,7 @@ class ModeRegistrationTests(unittest.TestCase):
                 self.assertIsNone(frame.grid_options)
         panel.ppms_simple_mode.set("Angle+Temperature")
         change_mode()
-        self.assertEqual(temperature_frame.grid_options["row"], 3)
+        self.assertEqual(temperature_frame.grid_options["row"], 4)
 
 def launcher(test, main_row=("0", "10", "5"), outer=("0", "2000", "1000"), rate="100", confirm=True,
              readback=None):
