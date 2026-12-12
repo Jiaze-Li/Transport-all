@@ -1395,7 +1395,7 @@ class PPMSPanelView:
         self.ppms_connections_frame = panel
         panel.columnconfigure(0, minsize=self._ppms_px(104))
         panel.columnconfigure(1, weight=1)
-        panel.columnconfigure(2, minsize=self._ppms_px(104))
+        panel.columnconfigure(2, minsize=self._ppms_px(124))
         panel.columnconfigure(3, minsize=self._ppms_px(84))
         self.ppms_instruments_frame = panel
         labels = {
@@ -1661,10 +1661,14 @@ class PPMSPanelView:
                     first = not window.winfo_ismapped()
                     if first:
                         self._place_ppms_connections_window(window)
+                    if not getattr(self, "_ppms_connections_styled", False):
+                        # Once: restyling sets ttk styles, and each style
+                        # change makes Tk lay out every widget of the
+                        # program again (seconds, if done on every open).
+                        self._ppms_connections_styled = True
+                        apply_look_to_tree(window, ttk.Style(window))
                     window.deiconify()
                     window.lift()
-                    if first:
-                        apply_look_to_tree(window, ttk.Style(window))
                 else:
                     window.withdraw()
             except tk.TclError:
