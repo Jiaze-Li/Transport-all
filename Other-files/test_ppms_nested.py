@@ -545,7 +545,7 @@ class NestedTests(unittest.TestCase):
         self.assertNotIn('delay', [e[0] for e in self.wait_order(obj, motor, settings, events)])
 
     def test_first_temperature_waits_only_when_the_chamber_must_change(self):
-        for start_k, waits in ((310., True), (300.05, False), (299.95, False), (299.8, True)):
+        for start_k, waits in ((310., True), (300.4, False), (299.6, False), (299.4, True), (300.6, True)):
             obj, motor, settings, events = self.harness()
             settings.update(nested=dict(angle=(26.,), temperature=(300.,)), currents=(.001,),
                             scan_mode="Field+Temperature", temperature_delay_s=60.0)
