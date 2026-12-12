@@ -13,7 +13,7 @@ from tkinter import filedialog, messagebox, ttk
 from typing import Callable
 
 from transport.ppms.state import PPMSAppState
-from transport.ppms.ui.dialogs import ConnectionOverview, use_english_tk_dialogs
+from transport.ppms.ui.dialogs import ConnectionOverview
 from transport.ppms.ui.panel import PPMSPanelView
 from transport.ppms.ui.theme import (
     APP_VERSION,
@@ -133,7 +133,6 @@ class AppShell:
         self.ui_font_family, self.mono_font_family = configure_tk_font_system(
             self.root
         )
-        use_english_tk_dialogs(self.root)
         style = ttk.Style(self.root)
         if sys.platform == "darwin" and "clam" in style.theme_names():
             style.theme_use("clam")
