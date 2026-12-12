@@ -198,16 +198,12 @@ class PPMSWorkerTests(NoWindows):
         state = self.state = dict(angle=26., field=0., temp=300.)
         log = self.log
 
-        state["field_status"] = "StableDriven"
-
         def read_live():
-            return dict(field_oe=state["field"], field_status=state["field_status"],
+            return dict(field_oe=state["field"], field_status="StableDriven",
                         temperature_k=state["temp"], temperature_status="Stable")
 
-        def set_field(target, *args):
-            mode = int(args[2]) if len(args) >= 3 else 1
+        def set_field(target, *_args):
             state["field"] = target
-            state["field_status"] = "StablePersistent" if mode == 0 else "StableDriven"
             log.append(("field", target))
             return read_live()
 
@@ -215,8 +211,7 @@ class PPMSWorkerTests(NoWindows):
             state["temp"] = target
             log.append(("temperature", target))
         obj.state.ppms_environment_controller = types.SimpleNamespace(
-            backend=PPMS_QDINSTRUMENT_BACKEND, active=state, connected=True,
-            read_environment=read_live, set_field=set_field,
+            backend=PPMS_QDINSTRUMENT_BACKEND, active=state, set_field=set_field,
             set_temperature=set_temperature)
         obj.shell = types.SimpleNamespace(closing=False, post_ui=lambda cb: None, thread_log=mock.Mock())
         obj.thread_log = obj.shell.thread_log

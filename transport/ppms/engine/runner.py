@@ -1780,41 +1780,6 @@ class PPMSScanRunner:
                 return
             if stop.is_set() or self.state.closed:
                 raise PPMSScanCancelled("Scan stopped")
-            if settings.get("scan_mode") == "Field+Temperature":
-                intended_target = self.state.field_ownership.last_target_oe
-                if intended_target is None:
-                    raise PPMSFieldScanError(
-                        "Cannot enter Persistent before temperature change: no intended field target recorded"
-                    )
-                if sink is not None:
-                    self.post_ui(
-                        lambda t=intended_target: sink.on_status(
-                            f"Confirming Persistent at {t:g} Oe before temperature change…"
-                        )
-                    )
-
-                def publish_persist_readback(data: dict[str, object]) -> None:
-                    if sink is not None and not self.state.closed:
-                        snap = dict(data)
-                        self.post_ui(lambda d=snap: sink.on_environment_readback(d))
-
-                persist_result = finalize_ppms_field_persistent(
-                    remote,
-                    intended_target_oe=intended_target,
-                    rate_oe_s=rate,
-                    approach_code=approach,
-                    timeout_s=PPMS_PERSIST_RELEASE_TIMEOUT_S,
-                    abort_event=stop,
-                    on_readback=publish_persist_readback,
-                    logger=lambda msg: self._log(sink, msg),
-                )
-                if stop.is_set() or self.state.closed:
-                    raise PPMSScanCancelled("Scan stopped")
-                if not persist_result.confirmed:
-                    raise PPMSFieldScanError(
-                        persist_result.message
-                        or f"Failed to confirm Persistent at {intended_target:g} Oe before temperature change"
-                    )
             accepted = {"near", "stable", "stableat target", "stableattarget"}
             current = float(self.read_live()["temperature_k"])
             typed_rate = float(settings["temperature_rate"])

@@ -274,24 +274,13 @@ class NestedTests(unittest.TestCase):
         obj._apply_ppms_environment_readback = lambda _data: None
         obj.ppms_angle_live_var = types.SimpleNamespace(set=lambda value: None)
         obj.on_status = lambda _text: None
-        state = dict(angle=26., field=0., temp=300., field_status='StableDriven')
+        state = dict(angle=26., field=0., temp=300.)
         events = []
-        remote = types.SimpleNamespace(active=state, connected=True)
-
-        def set_field(target, *args):
-            mode = int(args[2]) if len(args) >= 3 else 1
-            state.update(
-                field=target,
-                field_status='StablePersistent' if mode == 0 else 'StableDriven',
-            )
-            events.append(('field', target))
-            events.append(('field_mode', target, mode))
-
-        remote.set_field = set_field
+        remote = types.SimpleNamespace(active=state)
+        remote.set_field = lambda target, *args: (state.update(field=target), events.append(('field', target)))
         remote.set_temperature = lambda target, *args: state.update(temp=target)
         obj.state.ppms_environment_controller = remote
-        read_live = lambda: dict(field_oe=state['field'], temperature_k=state['temp'], field_status=state['field_status'], temperature_status='Stable')
-        remote.read_environment = read_live
+        read_live = lambda: dict(field_oe=state['field'], temperature_k=state['temp'], field_status='StableDriven', temperature_status='Stable')
         obj.runner = PPMSScanRunner(obj.state, post_ui=lambda callback: callback(), read_live_fn=read_live)
         # read_back: the PPMS scans read OUTP? back after the off (2026-10-18).
         obj.runner._stop_transport_source = lambda **_options: events.append(('off',))
@@ -507,77 +496,12 @@ class NestedTests(unittest.TestCase):
         self.assertEqual(captured, [(i, t, b) for i, t in enumerate((300,295,290), 1) for b in (-100,0,100)])
         self.assertNotIn(('off',), events)
 
-    def test_field_temperature_confirms_persistent_before_each_temperature_and_resumes_driven(self):
-        obj, motor, settings, events = self.harness()
-        settings.update(nested=dict(angle=(26.,), temperature=(300., 295.)),
-                        currents=(.001,), scan_mode="Field+Temperature")
-        sequence = ((1, 1, 2, -100.), (1, 2, 2, 100.))
-        remote = obj.state.ppms_environment_controller
-        orig_set_temp = remote.set_temperature
-
-        def track_temp(target, *args):
-            events.append(('temperature', target, remote.read_environment()['field_status']))
-            return orig_set_temp(target, *args)
-
-        remote.set_temperature = track_temp
-
-        def run_sweep(seq, rate, stable, approach, config, sink=None):
-            for _li, _pi, _ppl, target in seq:
-                remote.set_field(target, rate, approach, 1)
-                obj.state.field_ownership.record_target(float(target))
-            events.append(('sweep', seq[0][3], seq[-1][3]))
-
-        obj.runner.field_scan_worker = run_sweep
-        clock = iter(range(10000))
-        with patch.object(runner_mod, 'PPMSMotorDebug', motor), patch.object(runner_mod.time, 'monotonic', lambda: next(clock)):
-            obj.runner.nested_scan_worker(sequence, 100., 0., 1, settings, sink=obj)
-
-        self.assertEqual(
-            [e for e in events if e[0] in ('field_mode', 'temperature', 'sweep')],
-            [
-                ('field_mode', -100.0, 1),
-                ('field_mode', -100.0, 0),
-                ('temperature', 300.0, 'StablePersistent'),
-                ('field_mode', -100.0, 1),
-                ('field_mode', 100.0, 1),
-                ('sweep', -100.0, 100.0),
-                ('field_mode', 100.0, 0),
-                ('temperature', 295.0, 'StablePersistent'),
-                ('field_mode', -100.0, 1),
-                ('field_mode', 100.0, 1),
-                ('sweep', -100.0, 100.0),
-            ],
-        )
-
-    def test_field_temperature_persistent_failure_stops_via_field_error(self):
-        from transport.ppms.engine.errors import PPMSFieldScanError
-        obj, motor, settings, events = self.harness()
-        settings.update(nested=dict(angle=(26.,), temperature=(300.,)),
-                        currents=(.001,), scan_mode="Field+Temperature")
-        remote = obj.state.ppms_environment_controller
-        orig_set_field = remote.set_field
-
-        def refuse_persistent(target, rate, approach, mode):
-            if mode == 0:
-                raise RuntimeError("switch heater fault")
-            return orig_set_field(target, rate, approach, mode)
-
-        remote.set_field = refuse_persistent
-        remote.set_temperature = lambda target, *args: events.append(('temperature', target))
-        obj.runner._field_error_after_zero = lambda error, rate, approach, sink: (events.append(('field_error',)), error)[1]
-        clock = iter(range(10000))
-        with patch.object(runner_mod, 'PPMSMotorDebug', motor), patch.object(runner_mod.time, 'monotonic', lambda: next(clock)):
-            with self.assertRaises(PPMSFieldScanError):
-                obj.runner.nested_scan_worker(((1, 1, 1, 100.),), 100., 0., 1, settings, sink=obj)
-        self.assertIn(('field_error',), events)
-        self.assertFalse(any(e[0] == 'temperature' for e in events))
-
     def recording_stop(self, obj, events, stop_on_delay=False):
         """The scan's stop event, recording each wait of a second or more
         (the Wait s delay; the readback polls wait 0.5 s)."""
         class Stop(threading.Event):
             def wait(inner, timeout=None):
-                if timeout is not None and timeout > 1:
+                if timeout is not None and timeout >= 1:
                     events.append(('delay', timeout))
                     if stop_on_delay:
                         inner.set()
