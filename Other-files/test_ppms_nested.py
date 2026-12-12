@@ -608,6 +608,8 @@ class NestedTests(unittest.TestCase):
         obj, motor, settings, events = self.harness()
         settings.update(nested=dict(angle=(26.,), temperature=(300., 295.)), currents=(.001,),
                         scan_mode="Field+Temperature", temperature_delay_s=120.0)
+        # From 310 K, so the first temperature is a change and waits.
+        obj.state.ppms_environment_controller.active['temp'] = 310.
         self.recording_stop(obj, events, stop_on_delay=True)
         from transport.ppms.engine.errors import PPMSScanCancelled
         with self.assertRaises(PPMSScanCancelled):
