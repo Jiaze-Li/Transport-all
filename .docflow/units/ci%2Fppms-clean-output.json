@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-12T08:07:27.723Z",
+  "updatedAt": "2026-12-12T08:07:43.748Z",
   "task": {
     "id": "ci/ppms-clean-output",
     "branch": "ci/ppms-clean-output",
@@ -8,12 +8,16 @@
     "task": "Development branch: ci/ppms-clean-output",
     "started": "2026-12-12T08:03:15Z",
     "status": "In progress",
-    "current": "PPMS clean output: fix the log formatter override, a missing recorder, test fixes",
+    "current": "Merge PR #26's latest (0.5 K hold threshold) into the clean-output branch",
     "next": "",
     "history": [
       {
         "at": "2026-12-12T08:07:12Z",
         "text": "PPMS: clean run output (core-column CSV, details/, plain-text log)"
+      },
+      {
+        "at": "2026-12-12T08:07:30Z",
+        "text": "PPMS clean output: fix the log formatter override, a missing recorder, test fixes"
       }
     ],
     "commits": [
@@ -28,6 +32,12 @@
         "branch": "ci/ppms-clean-output",
         "timestamp": "2026-12-12T08:07:12Z",
         "message": "PPMS clean output: fix the log formatter override, a missing recorder, test fixes"
+      },
+      {
+        "sha": "aab98d2cf4cafe7a18b7346ba858f57aaafad0bf",
+        "branch": "ci/ppms-clean-output",
+        "timestamp": "2026-12-12T08:07:30Z",
+        "message": "Merge PR #26's latest (0.5 K hold threshold) into the clean-output branch"
       }
     ],
     "pr": {
