@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-12T02:27:15.834Z",
+  "updatedAt": "2026-12-12T02:29:51.496Z",
   "task": {
     "id": "feat/ppms-persistent-fixed-field",
     "branch": "feat/ppms-persistent-fixed-field",
@@ -8,7 +8,7 @@
     "task": "Development branch: feat/ppms-persistent-fixed-field",
     "started": "2026-12-12T10:03:50+08:00",
     "status": "In progress",
-    "current": "fix(ppms): verify general field stability on Angle+Field per-point checks",
+    "current": "test(ppms): scope stable non-persistent override to 100 Oe sweep",
     "next": "",
     "history": [
       {
@@ -26,6 +26,10 @@
       {
         "at": "2026-12-12T10:26:43+08:00",
         "text": "revert(ppms): keep Field+Temperature Driven throughout"
+      },
+      {
+        "at": "2026-12-12T10:29:30+08:00",
+        "text": "fix(ppms): verify general field stability on Angle+Field per-point checks"
       }
     ],
     "commits": [
@@ -58,6 +62,12 @@
         "branch": "feat/ppms-persistent-fixed-field",
         "timestamp": "2026-12-12T10:26:43+08:00",
         "message": "fix(ppms): verify general field stability on Angle+Field per-point checks"
+      },
+      {
+        "sha": "e8c0b3b9769a4788035f99d7be56613654c13617",
+        "branch": "feat/ppms-persistent-fixed-field",
+        "timestamp": "2026-12-12T10:29:30+08:00",
+        "message": "test(ppms): scope stable non-persistent override to 100 Oe sweep"
       }
     ],
     "pr": {
