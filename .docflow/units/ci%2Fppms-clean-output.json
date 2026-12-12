@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-12T08:03:54.513Z",
+  "updatedAt": "2026-12-12T08:07:24.916Z",
   "task": {
     "id": "ci/ppms-clean-output",
     "branch": "ci/ppms-clean-output",
@@ -8,15 +8,26 @@
     "task": "Development branch: ci/ppms-clean-output",
     "started": "2026-12-12T08:03:15Z",
     "status": "In progress",
-    "current": "PPMS: clean run output (core-column CSV, details/, plain-text log)",
+    "current": "PPMS clean output: fix the log formatter override, a missing recorder, test fixes",
     "next": "",
-    "history": [],
+    "history": [
+      {
+        "at": "2026-12-12T08:07:12Z",
+        "text": "PPMS: clean run output (core-column CSV, details/, plain-text log)"
+      }
+    ],
     "commits": [
       {
         "sha": "805dabdbebe1a19646d02f628a10267669da0665",
         "branch": "ci/ppms-clean-output",
         "timestamp": "2026-12-12T08:03:15Z",
         "message": "PPMS: clean run output (core-column CSV, details/, plain-text log)"
+      },
+      {
+        "sha": "536098232cd40a31ee9a4b9694e444e5bdd7622c",
+        "branch": "ci/ppms-clean-output",
+        "timestamp": "2026-12-12T08:07:12Z",
+        "message": "PPMS clean output: fix the log formatter override, a missing recorder, test fixes"
       }
     ],
     "pr": {
