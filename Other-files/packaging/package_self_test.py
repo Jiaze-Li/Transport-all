@@ -81,7 +81,7 @@ if "--package-self-test" in sys.argv:
 #     Transport_PPMS.exe --ui-shots <folder>
 # opens the program as usual, with no instrument connected and nothing sent
 # to one, shows four states one after another (idle, Connections open,
-# Field+Temperature, After scan on), saves a picture of the screen for each
+# Field+Temperature, After scan on, made-up example readings), saves a picture of the screen for each
 # into <folder> (beside the .exe when not given) and closes the program.
 if "--ui-shots" in sys.argv:
     import os
@@ -160,6 +160,58 @@ if "--ui-shots" in sys.argv:
             panel.ppms_simple_mode.set(name)
             panel.ppms_scan_mode_combo.event_generate("<<ComboboxSelected>>")
 
+        def example_readings():
+            """Made-up readings and scan points, for this picture only: no
+            instrument is attached, and nothing here is saved or sent."""
+            import math
+
+            panel.ppms_temperature_var.set("250.9 K")
+            panel.ppms_temperature_status_var.set("Status: Stable")
+            panel.ppms_field_var.set("-6000 Oe")
+            panel.ppms_field_status_var.set("Status: StablePersistent")
+            panel.ppms_current_live_var.set("ON 1.000 mA RMS / 317.3 Hz")
+            panel.ppms_angle_live_var.set("45.00° / At target")
+            panel.ppms_helium_live_var.set("72.30%")
+            panel.ppms_pressure_live_var.set("4.2 Torr")
+            panel.ppms_scan_count_var.set("12 / 42")
+            panel.ppms_field_scan_eta_var.set("Remaining: about 18 min")
+            panel.ppms_field_scan_progress.configure(maximum=42, value=12)
+            rows = []
+            addresses = {"830_a": 8, "830_b": 9, "830_c": 10}
+            for index, temperature in enumerate((300.0, 280.0), start=1):
+                points = 21 if index == 1 else 6
+                for point in range(points):
+                    field = -15000.0 + 1500.0 * point
+                    row = {
+                        "measured_field_oe": field,
+                        "target_temperature_k": temperature,
+                        "temperature_index": index,
+                        "loop": 1,
+                    }
+                    shift = 0.15 * (index - 1)
+                    for order, (meter, address) in enumerate(addresses.items(), start=1):
+                        size = (2.0e-6, 4.0e-8, 1.5e-8)[order - 1] * (1.0 - shift)
+                        shape = (
+                            math.tanh(field / 3000.0)
+                            if order != 2
+                            else field / 15000.0 * math.exp(-(field / 9000.0) ** 2) * 2.0
+                        )
+                        x = size * shape + size * 0.05
+                        y = 0.2 * size * math.cos(field / 7000.0)
+                        prefix = f"sr830_{address}_"
+                        row[prefix + "harmonic"] = order
+                        row[prefix + "x_v"] = x
+                        row[prefix + "y_v"] = y
+                        row[prefix + "theta_deg"] = math.degrees(math.atan2(y, x))
+                    rows.append(row)
+            panel.ppms_plot_addresses = dict(addresses)
+            panel.state.scan_rows = rows
+            panel.ppms_plot_axis = "field"
+            try:
+                panel._redraw_ppms_transport_plot()
+            except Exception:
+                _notes.append("example plot: " + traceback.format_exc())
+
         try:
             settle(6000)
             # Connections opens by itself when an instrument is not
@@ -173,6 +225,9 @@ if "--ui-shots" in sys.argv:
             grab("3_field_temperature")
             panel.ppms_after_scan_var.set(True)
             grab("4_after_scan_on")
+            panel.ppms_after_scan_var.set(False)
+            example_readings()
+            grab("5_example_readings")
         finally:
             app.safe_close_hardware()
             root.destroy()
