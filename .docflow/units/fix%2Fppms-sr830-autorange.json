@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-12T06:45:06.702Z",
+  "updatedAt": "2026-12-12T06:45:07.636Z",
   "task": {
     "id": "fix/ppms-sr830-autorange",
     "branch": "fix/ppms-sr830-autorange",
@@ -46,7 +46,7 @@
       "title": "Use smaller SR830 ranges and ignore range-change transients",
       "url": "https://github.com/Jiaze-Li/Transport-all/pull/26",
       "merged": false,
-      "updatedAt": "2026-12-12T06:34:03Z"
+      "updatedAt": "2026-12-12T06:44:55Z"
     },
     "completed": null,
     "outcome": null
