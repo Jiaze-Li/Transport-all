@@ -710,11 +710,6 @@ class PPMSPanelView:
         self._build_ppms_scan_card(left)
         self._build_ppms_manual_card(left)
         self._build_ppms_instruments_bar(left)
-        # A scan mode with more rows changes the cards' size, not the
-        # window's: fit the left column then too.
-        for card in (self.ppms_scan_card, self.ppms_manual_card):
-            if callable(getattr(card, "bind", None)):
-                card.bind("<Configure>", self._ppms_page_changed, add="+")
 
         # The plots fill the rest, the full height, with no header: each
         # plot is its own white card with its title inside.
@@ -1006,6 +1001,9 @@ class PPMSPanelView:
             self.ppms_scan_row_caption_var.set(caption)
             self._apply_ppms_mode_acquisition_default(self.ppms_simple_mode.get())
             self._update_ppms_control_ui()
+            # A mode with more rows needs more height, though the window
+            # keeps its size: fit the left column again.
+            self._ppms_page_changed()
             if not self.state.scan_rows:
                 self.ppms_plot_axis = PPMS_SCAN_PLOT_AXES[selected]
                 self._redraw_ppms_transport_plot()
