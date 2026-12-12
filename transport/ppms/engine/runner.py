@@ -116,7 +116,7 @@ PPMS_TEMPERATURE_DELAY_S = 0.0
 # 温度，才hold", so the chamber evens out). A new setpoint always counts; at a
 # run's first temperature the chamber counts as unchanged when its reading
 # was already within this of the target.
-PPMS_TEMPERATURE_UNCHANGED_K = 0.1
+PPMS_TEMPERATURE_UNCHANGED_K = 0.5  # user, 2026-12-12: "0.5吧"
 PPMS_SCAN_POLL_S = 0.5
 PPMS_PERSISTENT_CONFIRM_S = 10.0
 PPMS_PERSISTENT_MARGIN_S = 1800.0
