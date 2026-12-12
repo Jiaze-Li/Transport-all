@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-12T02:04:09.010Z",
+  "task": {
+    "id": "feat/ppms-persistent-fixed-field",
+    "branch": "feat/ppms-persistent-fixed-field",
+    "title": "feat/ppms-persistent-fixed-field",
+    "task": "Development branch: feat/ppms-persistent-fixed-field",
+    "started": "2026-12-12T10:03:50+08:00",
+    "status": "In progress",
+    "current": "docs(ppms): plan Persistent while field is held fixed during scans",
+    "next": "",
+    "history": [],
+    "commits": [
+      {
+        "sha": "5fd8b37b1919bcfa9819d9df9a8e153ce7e2ebd7",
+        "branch": "feat/ppms-persistent-fixed-field",
+        "timestamp": "2026-12-12T10:03:50+08:00",
+        "message": "docs(ppms): plan Persistent while field is held fixed during scans"
+      }
+    ],
+    "pr": null,
+    "completed": null,
+    "outcome": null
+  }
+}
