@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-12T06:04:00.466Z",
+  "task": {
+    "id": "fix/ppms-sr830-autorange",
+    "branch": "fix/ppms-sr830-autorange",
+    "title": "fix/ppms-sr830-autorange",
+    "task": "Development branch: fix/ppms-sr830-autorange",
+    "started": "2026-12-12T14:03:42+08:00",
+    "status": "In progress",
+    "current": "Plan faster SR830 down-ranging that ignores range-change transients",
+    "next": "",
+    "history": [],
+    "commits": [
+      {
+        "sha": "c262f4659553e40a36336ae9c9300d18f2b99531",
+        "branch": "fix/ppms-sr830-autorange",
+        "timestamp": "2026-12-12T14:03:42+08:00",
+        "message": "Plan faster SR830 down-ranging that ignores range-change transients"
+      }
+    ],
+    "pr": null,
+    "completed": null,
+    "outcome": null
+  }
+}
