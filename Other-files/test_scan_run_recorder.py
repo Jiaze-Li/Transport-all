@@ -117,12 +117,12 @@ class RecorderFileTests(Folder):
         old.append_row({"a": 1})
         old.close("completed")
         kept = {p.name: p.read_bytes() for p in old.directory.iterdir()}
-        (self.folder / "B1_01").write_text("a file of that name", encoding="utf-8")
+        (self.folder / "B1_2").write_text("a file of that name", encoding="utf-8")
         recorder = self.recorder("B1")
-        self.assertEqual(recorder.directory, self.folder / "B1_02")
-        self.assertEqual(sorted(p.name for p in recorder.directory.iterdir()), ["B1_02.csv", "B1_02.log"])
+        self.assertEqual(recorder.directory, self.folder / "B1_3")
+        self.assertEqual(sorted(p.name for p in recorder.directory.iterdir()), ["B1_3.csv", "B1_3.log"])
         self.assertEqual({p.name: p.read_bytes() for p in old.directory.iterdir()}, kept)
-        self.assertEqual((self.folder / "B1_01").read_text(encoding="utf-8"), "a file of that name")
+        self.assertEqual((self.folder / "B1_2").read_text(encoding="utf-8"), "a file of that name")
 
     def test_files_that_cannot_be_made_start_nothing(self):
         with self.assertRaises(OSError):
@@ -382,13 +382,35 @@ class BeginScanRunTests(Folder):
                                               parent="root")
                 self.assertEqual(list(self.folder.iterdir()), [])
 
+    def test_the_page_folder_and_name_skip_both_dialogs(self):
+        # The PPMS Scan card holds the folder and the file name (2026-12-12
+        # layout): Start asks neither; no folder yet: the picker, then the
+        # name from the card.
+        with mock.patch.object(app.filedialog, "askdirectory") as directory, \
+                mock.patch.object(app.simpledialog, "askstring") as ask, \
+                mock.patch.object(app.messagebox, "showerror") as error:
+            recorder = app.begin_scan_run("root", "PPMS", "PPMS run folder", None, {"mode": "Field"},
+                                          folder=str(self.folder), name="B7")
+            self.addCleanup(recorder.close, "test")
+            directory.assert_not_called()
+            ask.assert_not_called()
+            error.assert_not_called()
+            self.assertEqual(recorder.directory, self.folder / "B7")
+            directory.return_value = str(self.folder)
+            second = app.begin_scan_run("root", "PPMS", "PPMS run folder", None, {"mode": "Field"},
+                                        folder=None, name="B7")
+            self.addCleanup(second.close, "test")
+            directory.assert_called_once()
+            ask.assert_not_called()
+            self.assertEqual(second.directory, self.folder / "B7_2")
+
     def test_a_name_in_use_gets_a_suffix(self):
         (self.folder / "B1").mkdir()
         (self.folder / "B1" / "B1.csv").write_text("an earlier run", encoding="utf-8")
         recorder, _calls, error = self.begin(self.folder, "B1")
         error.assert_not_called()
-        self.assertEqual(recorder.directory, self.folder / "B1_01")
-        self.assertEqual(sorted(p.name for p in recorder.directory.iterdir()), ["B1_01.csv", "details"])
+        self.assertEqual(recorder.directory, self.folder / "B1_2")
+        self.assertEqual(sorted(p.name for p in recorder.directory.iterdir()), ["B1_2.csv", "details"])
         self.assertEqual(sorted(p.name for p in (self.folder / "B1").iterdir()), ["B1.csv"])
         self.assertEqual((self.folder / "B1" / "B1.csv").read_text(encoding="utf-8"), "an earlier run")
 

@@ -1063,7 +1063,9 @@ class PlotTests(unittest.TestCase):
         self.assertEqual(x_label, "Applied AC current (mA RMS)")
         self.assertEqual(sorted(series), ["SR830-1 11 Hz L1", "SR830-1 13 Hz L1", "SR830-1 7 Hz L1"])
         self.assertEqual(series["SR830-1 7 Hz L1"], [(0.5, 3.5e-6), (1.0, 7e-6)])
-        self.assertEqual(options["series_labels"]["SR830-1 7 Hz L1"], "SR830-1 7 Hz L1")
+        # More than one frequency: a short legend of them on the X plot.
+        self.assertEqual(options["series_labels"]["SR830-1 7 Hz L1"], "7 Hz")
+        self.assertIs(options["show_legend"], True)
         colors = options["series_colors"]
         base = PPMS_METER_COLORS["830_a"]
         self.assertEqual(colors["SR830-1 7 Hz L1"], shade_color(base, 0.0))   # lightest, lowest

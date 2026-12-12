@@ -32,6 +32,11 @@ PPMS_EQUIPMENT_LOG_FILENAME = "PPMS_equipment_log.txt"
 # script that read those columns reads these.  "time" is the local time the
 # point was saved (only in the clean CSV).
 PPMS_CLEAN_LEADING_COLUMNS = ("time", "elapsed_s", "loop", "point")
+# Always in the clean CSV, in every scan mode (user, 2026-12-12): the
+# harmonic pass, the target temperature and the target angle of each point.
+# SpinLab's 3-omega reading of the clean CSV needs all three; a cell is
+# blank where the run had none.
+PPMS_CLEAN_TARGET_COLUMNS = ("harmonic_pass", "target_temperature_k", "target_angle_deg")
 # The outer target of a two-variable scan: the measured value is too noisy to
 # tell its curves apart (Frequency+Current has its exact frequency column).
 PPMS_CLEAN_OUTER_TARGET_COLUMNS = {
@@ -48,18 +53,16 @@ def ppms_clean_columns(row: dict, mode: str | None = None, harmonic_passes: int 
     """The clean CSV's header for a run whose first full row is ``row``.
 
     - time, elapsed_s, loop, point
-    - harmonic_pass, when the run has more than one pass
-    - the outer target, for the two-variable modes above
+    - harmonic_pass, target_temperature_k, target_angle_deg, in every mode
+    - target_field_oe, in Angle+Field (its outer target)
     - measured_field_oe, temperature_k
     - measured_angle_deg, when the motor was read
     - 6221_current_rms_ma, 6221_frequency_hz
     - X and Y of each SR830, then of each Zurich demod that is enabled
     """
-    columns = list(PPMS_CLEAN_LEADING_COLUMNS)
-    if int(harmonic_passes or 1) > 1:
-        columns.append("harmonic_pass")
+    columns = list(PPMS_CLEAN_LEADING_COLUMNS) + list(PPMS_CLEAN_TARGET_COLUMNS)
     outer = PPMS_CLEAN_OUTER_TARGET_COLUMNS.get(str(mode or ""))
-    if outer is not None:
+    if outer is not None and outer not in columns:
         columns.append(outer)
     columns += ["measured_field_oe", "temperature_k"]
     if row.get("measured_angle_deg", "") != "":

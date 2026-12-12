@@ -34,7 +34,7 @@ SCREENS = (  # (screen width, height, window width or 0 for the program's own)
     (1920, 1080, 0),
     (1600, 1586, 0),
 )
-PAGES = ("PPMS", "Log")
+PAGES = ("Connections", "Measure", "Log")
 
 
 def build(module, screen_w, screen_h, window_w):
@@ -181,7 +181,64 @@ def screenshot(root, tab, path):
         root.geometry("+0+0")
         root.update()
     page.save(path)
+    print_shot(page, path)
     return str(path)
+
+
+def print_shot(page, path):
+    """Print the screenshot into the job's log on Windows, as base64 JPEG.
+
+    The job's uploaded files cannot always be fetched by whoever reads the
+    log, so the picture travels in the log itself, between SHOT-BEGIN and
+    SHOT-END lines (one base64 chunk per line)."""
+    if sys.platform != "win32":
+        return
+    import base64
+    import io
+
+    picture = page.convert("RGB")
+    if picture.width > 1600:
+        picture = picture.resize(
+            (1600, round(picture.height * 1600 / picture.width))
+        )
+    data = io.BytesIO()
+    picture.save(data, "JPEG", quality=72)
+    text = base64.b64encode(data.getvalue()).decode("ascii")
+    print(f"SHOT-BEGIN {Path(path).name}")
+    for start in range(0, len(text), 3000):
+        print("SHOT " + text[start:start + 3000])
+    print(f"SHOT-END {Path(path).name}", flush=True)
+
+
+def preset_shot(root, app, tab, path):
+    """The Measure page with the preset "30-70 K, 15 kOe" chosen."""
+    import tempfile
+
+    from transport.ppms.settings import PPMSSettingsStore
+
+    panel = app.ppms_panel
+    with tempfile.TemporaryDirectory() as folder:
+        app.settings_store = PPMSSettingsStore(Path(folder))
+        try:
+            for var, text in zip(panel.ppms_simple_range, ("-15000", "15000", "1000")):
+                var.set(text)
+            for var, text in zip(panel.ppms_temperature_scan_range, ("30", "70", "10")):
+                var.set(text)
+            name = app.settings_store.save_preset(
+                "30-70 K, 15 kOe", panel._ppms_values(panel._ppms_preset_fields())
+            )
+            app.settings_store.save_preset("Field only, 0-9 T", {"scan.mode": "Field"})
+            panel.ppms_preset_selected = name
+            panel._refresh_ppms_preset_shown()
+            for _ in range(3):
+                root.update()
+            if panel.ppms_preset_shown_var.get() != name:
+                raise RuntimeError(f"the Preset box shows {panel.ppms_preset_shown_var.get()!r}")
+            return screenshot(root, tab, path)
+        finally:
+            app.settings_store = None
+            panel.ppms_preset_selected = None
+            panel._refresh_ppms_preset_shown()
 
 
 def main():
@@ -216,7 +273,8 @@ def main():
                     args.shots.mkdir(parents=True, exist_ok=True)
                     shot = args.shots / f"{name}_{root.winfo_width()}px.png"
                     print(f"       screenshot: {screenshot(root, tab, shot)}")
-                    if name == "PPMS":
+                    if name == "Measure":
+                        # Connections is its own page now; its pictures come with the pages.
                         # Every scan mode builds its rows; Field+Temperature is shot.
                         was = panel.ppms_simple_mode.get()
                         for mode in (*panel.ppms_scan_mode_combo.cget("values"), was):
@@ -224,8 +282,12 @@ def main():
                             panel.ppms_scan_mode_combo.event_generate("<<ComboboxSelected>>")
                             root.update()
                             if mode == "Field+Temperature":
-                                shot = args.shots / f"PPMS_Field-Temperature-mode_{root.winfo_width()}px.png"
+                                shot = args.shots / f"Measure_Field-Temperature-mode_{root.winfo_width()}px.png"
                                 print(f"       screenshot: {screenshot(root, tab, shot)}")
+                                # The Preset row with a preset chosen (2026-12-12),
+                                # saved to a folder of its own for the picture.
+                                shot = args.shots / f"Measure_preset-chosen_{root.winfo_width()}px.png"
+                                print(f"       screenshot: {preset_shot(root, app, tab, shot)}")
             shown = app.log_text.get("1.0", "end")
             if "PPMS checks: the log page shows this line" not in shown:
                 failed.append("the log page did not take a line")

@@ -147,6 +147,21 @@ One rule since 2026-11-28 (the same on the four programs):
 - Save CSV as suggests `<name>_copy.csv` in the run folder.
 - The program log is suggested as `Transport_PPMS_log_<date>_<time>.txt`.
 - `PPMS_He_history.csv`, beside the program, is not a run's file and is as it was.
+- Since 2026-12-12 two settings files sit beside the program too
+  (`transport/ppms/settings.py`); neither starts or sets anything:
+  - `PPMS_last_settings.json`: every box typed or picked on the Connections
+    and Measure pages (addresses, Measure ticks, lock-in choices, the Scan and
+    Manual boxes, folder and file name). Written when the program closes and
+    when a scan starts; filled in again at the next start.
+  - `PPMS_presets.json`: named presets of the Scan and Manual boxes, from the
+    Preset row of the Scan card (Save…, Delete, choose to fill in). A box
+    changed after choosing a preset shows "(edited)"; the preset changes only
+    by Save… with its name, which asks before replacing it.
+  - Not remembered: "Safe to control", the "After scan: 0 Oe, 300 K" toggle,
+    readings and connection states.
+  - Every write replaces the file in one step and a failed write is shown; a
+    file that cannot be read is kept as `<name>.bad-<time>` and reported; a
+    file from a newer program version is left as it is and not written.
 - The names of the full CSV's columns are unchanged.
 
 ## Tests

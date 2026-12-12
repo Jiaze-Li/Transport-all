@@ -83,6 +83,9 @@ class Page:
             if recorder is not None:
                 self.recorders.append(recorder)
             return recorder
+        # The Scan card holds the file name (2026-12-12 layout); the folder
+        # is asked for while the card has none.
+        self.panel.ppms_file_name_var.set(name)
         with mock.patch.object(runner_mod.time, "monotonic", self.rig.clock), \
                 mock.patch.object(panel_mod, "begin_scan_run", begin_and_keep), \
                 mock.patch.object(runner_mod.time, "sleep", lambda _s: None), \
@@ -148,10 +151,11 @@ class RunFolderAndZeroTests(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in (panel.state.run_folder / "details").iterdir()),
                          ["run1.log", "run1_full.csv"])
         clean = page.header(page.clean_csv())
-        self.assertEqual(clean[:9], ["time", "elapsed_s", "loop", "point", "measured_field_oe", "temperature_k",
-                                     "measured_angle_deg", "6221_current_rms_ma", "6221_frequency_hz"])
+        self.assertEqual(clean[:12], ["time", "elapsed_s", "loop", "point", "harmonic_pass", "target_temperature_k",
+                                      "target_angle_deg", "measured_field_oe", "temperature_k",
+                                      "measured_angle_deg", "6221_current_rms_ma", "6221_frequency_hz"])
         # Then X and Y of each SR830, in pairs, and nothing else.
-        pairs = clean[9:]
+        pairs = clean[12:]
         self.assertTrue(pairs and len(pairs) % 2 == 0, clean)
         for x, y in zip(pairs[::2], pairs[1::2]):
             self.assertTrue(x.startswith("sr830_") and x.endswith("_x_v"), clean)
@@ -159,7 +163,7 @@ class RunFolderAndZeroTests(unittest.TestCase):
         self.assertEqual([float(r["6221_current_rms_ma"]) for r in page.rows(page.clean_csv())], [0.5, 1.0])
         # The same readings as the full CSV's.
         rows = page.rows()
-        self.assertEqual([r[clean[9]] for r in page.rows(page.clean_csv())], [r[clean[9]] for r in rows])
+        self.assertEqual([r[clean[12]] for r in page.rows(page.clean_csv())], [r[clean[12]] for r in rows])
         self.assertEqual([float(r["6221_current_rms_ma"]) for r in rows], [0.5, 1.0])
         # The 6221 zeroed and read back last, after the last point.
         self.assertEqual(page.sent_6221()[-3:], ZERO)
@@ -310,7 +314,7 @@ class RunFolderAndZeroTests(unittest.TestCase):
         self.assertEqual(len(page.rows()), 1, "the point read before the check was saved")
 
     def test_a_cancelled_name_makes_nothing_and_touches_no_output(self):
-        for kwargs in (dict(name=None), dict(folder=False), dict(answer=False)):
+        for kwargs in (dict(name="no/path"), dict(folder=False), dict(answer=False)):
             with self.subTest(**kwargs):
                 page = Page(self).start(**kwargs)
                 self.assertEqual(list(Path(page.folder.name).iterdir()), [])
@@ -324,13 +328,19 @@ class RunFolderAndZeroTests(unittest.TestCase):
             page.panel.save_ppms_field_scan_csv()
         self.assertEqual(save.call_args.kwargs["initialdir"], str(page.panel.state.run_folder))
 
-    def test_a_second_scan_gets_its_own_folder_and_the_dialog_opens_beside_the_last(self):
+    def test_a_second_scan_gets_its_own_folder_in_the_same_place(self):
+        # The card keeps the folder chosen for the first run: the second
+        # Start asks nothing and adds _2 to the name in use (user,
+        # 2026-12-12 layout: "Adds _2 if it exists").
         page = Page(self).start()
         first = page.panel.state.run_folder
+        self.assertEqual(page.panel.ppms_save_folder_var.get(), str(first.parent))
         page.start()
-        self.assertEqual(page.panel.state.run_folder, first.parent / "run1_01")
-        self.assertEqual(page.directory.call_args.kwargs["initialdir"], str(first.parent))
+        self.assertEqual(page.panel.state.run_folder, first.parent / "run1_2")
+        page.directory.assert_not_called()
         self.assertTrue((first / "run1.csv").is_file(), "nothing overwritten")
+        page.start()
+        self.assertEqual(page.panel.state.run_folder, first.parent / "run1_3")
 
     def test_the_start_reads_the_sr830_tc_choice_for_the_worker(self):
         page = Page(self)
@@ -500,30 +510,33 @@ class FieldScanEndTests(unittest.TestCase):
 
 
 class ZeroPersistButtonTests(unittest.TestCase):
-    """P5: queued only while a scan runs; a second click cancels; Start
-    clears it."""
+    """The checkbox "After scan: 0 Oe, 300 K" (2026-12-12 layout, in place
+    of the toggle button): ticked before Start it is taken by that scan;
+    changed during a scan it queues or cancels at once; the run's end
+    unticks it."""
 
-    def test_the_button(self):
+    def test_the_checkbox(self):
         panel, _ttk = build_ppms_panel()
-        button = panel.ppms_zero_persist_button
-        self.assertEqual(button.options["text"], "0 Oe + 300 K after scan")
-        self.assertEqual(button.options["width"], 0, "fit button to its label")
-        self.assertEqual(button.options["state"], "disabled", "idle: not usable")
+        box = panel.ppms_zero_persist_button
+        self.assertEqual(box.kind, "Checkbutton")
+        self.assertEqual(box.options["text"], "After scan: 0 Oe, 300 K")
+        self.assertIs(box.options["variable"], panel.ppms_after_scan_var)
+        self.assertEqual(box.options["state"], "normal", "can be ticked before a scan")
+        panel.ppms_after_scan_var.set(True)
         panel._queue_ppms_zero_persist()
         self.assertFalse(panel.state.zero_persist_pending, "nothing queued while idle")
         panel.state.scan_running = True
         panel._update_ppms_control_ui()
-        self.assertEqual(button.options["state"], "normal")
+        self.assertEqual(box.options["state"], "normal")
         panel._queue_ppms_zero_persist()
         self.assertTrue(panel.state.zero_persist_pending)
-        self.assertEqual(button.options["text"], "Queued: 0 Oe + 300 K")
+        panel.ppms_after_scan_var.set(False)
         panel._queue_ppms_zero_persist()
-        self.assertFalse(panel.state.zero_persist_pending, "a second click cancels")
-        self.assertEqual(button.options["text"], "0 Oe + 300 K after scan")
+        self.assertFalse(panel.state.zero_persist_pending, "unticking cancels")
         self.assertEqual(panel.ppms_field_scan_status_var.get(), "Zero field + 300 K after this scan: cancelled")
-        panel.state.scan_running = False
-        panel._update_ppms_control_ui()
-        self.assertEqual(button.options["state"], "disabled")
+        panel.ppms_after_scan_var.set(True)
+        panel.on_zero_persist_button_reset()
+        self.assertFalse(panel.ppms_after_scan_var.get(), "the run's end unticks it")
 
     def test_start_clears_one_queued_before(self):
         page = Page(self)

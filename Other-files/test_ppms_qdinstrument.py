@@ -284,5 +284,26 @@ class PPMSQDInstrumentTests(unittest.TestCase):
         self.assertEqual(dispatched, [])
 
 
+
+class EndpointCheckTests(unittest.TestCase):
+    """A wrong PPMS IP fails within a few seconds with a plain message
+    (user, 2026-12-12: the program seemed to hang)."""
+
+    def test_an_unreachable_address_fails_fast_and_says_so(self):
+        calls = []
+
+        def refuse(address, timeout):
+            calls.append((address, timeout))
+            raise TimeoutError("timed out")
+        with self.assertRaisesRegex(RuntimeError, r"^Cannot reach the PPMS at 192\.168\.1\.9:11000 within 3 s; check the PPMS IP"):
+            qd_mod.check_ppms_endpoint("192.168.1.9", 11000, connect=refuse)
+        self.assertEqual(calls, [(("192.168.1.9", 11000), 3.0)])
+
+    def test_a_reachable_address_is_closed_again(self):
+        closed = []
+        qd_mod.check_ppms_endpoint("10.0.0.2", 11000, connect=lambda address, timeout: types.SimpleNamespace(close=lambda: closed.append(address)))
+        self.assertEqual(closed, [("10.0.0.2", 11000)])
+
+
 if __name__ == "__main__":
     unittest.main()

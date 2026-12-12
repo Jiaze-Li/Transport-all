@@ -52,7 +52,7 @@ class PPMSPreviewGuiTests(unittest.TestCase):
                 self.assertTrue(ctx["preview_mode"])
                 self.assertTrue(ctx["mock_connected"])
                 self.assertEqual(ctx["scan_mode"], "Temperature")
-                self.assertEqual(ctx["current_tab"], "PPMS")
+                self.assertEqual(ctx["current_tab"], "Measure")
                 self.assertTrue(ctx["visible_selections"]["acquisition_s"])
                 self.assertEqual(
                     ctx["visible_selections"]["scan_mode"], "Temperature"

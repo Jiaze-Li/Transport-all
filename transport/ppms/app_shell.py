@@ -7,12 +7,14 @@ import sys
 import threading
 import time
 import tkinter as tk
+import tkinter.font as tkfont
 import traceback
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 from typing import Callable
 
 from transport.ppms.output import append_equipment_log, ppms_is_equipment_message
+from transport.ppms.settings import PPMSSettingsStore
 from transport.ppms.state import PPMSAppState
 from transport.ppms.ui.dialogs import ConnectionOverview
 from transport.ppms.ui.panel import PPMSPanelView
@@ -29,11 +31,13 @@ from transport.ppms.ui.theme import (
     apply_look_to_tree,
     calculate_window_layout,
     configure_button_roles,
+    configure_rounded_look,
     configure_tk_font_system,
     create_lamp,
     force_english_input_mode,
     geometry_string,
     lamp_state,
+    program_directory,
     set_lamp,
 )
 
@@ -41,9 +45,14 @@ from transport.ppms.ui.theme import (
 class AppShell:
     """Tk shell and composition root for Transport_PPMS."""
 
-    def __init__(self, root: tk.Tk, *, preview_config=None) -> None:
+    def __init__(self, root: tk.Tk, *, preview_config=None, settings_dir=None) -> None:
         self.root = root
         self.preview_config = preview_config
+        # The remembered settings and presets (transport/ppms/settings.py);
+        # None (tests, the layout checks) remembers nothing.
+        self.settings_store = (
+            PPMSSettingsStore(Path(settings_dir)) if settings_dir is not None else None
+        )
         if preview_config is not None:
             self.root.title(
                 f"[PREVIEW — MOCK / NO INSTRUMENTS] {MAIN_WINDOW_TITLE} (rev {preview_config.source_revision})"
@@ -136,7 +145,10 @@ class AppShell:
             self.root
         )
         style = ttk.Style(self.root)
-        if sys.platform == "darwin" and "clam" in style.theme_names():
+        # One flat look on every computer (the 2026-12-12 mockup): clam
+        # draws every colour we give it; Windows' own theme draws grey 3D
+        # buttons and boxes over them.
+        if "clam" in style.theme_names():
             style.theme_use("clam")
         font_family = self.ui_font_family
         font_size = int(getattr(self.root, "_moke_ui_font_size", 10))
@@ -153,7 +165,7 @@ class AppShell:
             "muted": colors["muted"],
             "border": colors["border"],
             "accent": colors["accent"],
-            "accent_soft": "#e8f1f8",
+            "accent_soft": colors["accent_soft"],
             "success": colors["success"],
             "warning": colors["warning"],
             "status": colors["status"],
@@ -233,10 +245,24 @@ class AppShell:
                 lightcolor=palette["surface"],
                 darkcolor=palette["surface"],
             )
+            style.configure(
+                name,
+                bordercolor=colors["field_border"],
+                foreground=palette["text"],
+                arrowcolor=palette["muted"],
+                insertcolor=palette["text"],
+            )
             style.map(
                 name,
                 bordercolor=[("focus", palette["accent"])],
                 lightcolor=[("focus", palette["accent"])],
+                fieldbackground=[
+                    ("disabled", colors["page"]),
+                    ("readonly", palette["surface"]),
+                ],
+                foreground=[("disabled", colors["disabled_text"])],
+                selectbackground=[("readonly", palette["surface"])],
+                selectforeground=[("readonly", palette["text"])],
             )
         style.configure(
             "Horizontal.TProgressbar",
@@ -279,6 +305,7 @@ class AppShell:
         except Exception as error:
             self.ui_button_roles = {}
             print(f"Button styles not made: {error}", file=sys.stderr)
+        self._configure_flat_look(style, palette, font_family, font_size, small_font_size)
         style.configure(
             "Metric.TLabel",
             foreground=palette["text"],
@@ -311,19 +338,145 @@ class AppShell:
             relief="flat",
         )
 
+    def _configure_flat_look(self, style, palette, family, size, small) -> None:
+        """The mockup's details on top of the base styles: rounded white
+        cards, rounded flat buttons, light checkboxes, separators and tabs,
+        and plot titles above their plot cards."""
+        colors = THEME_COLORS
+        px = self._ui_px
+        rounded = configure_rounded_look(
+            self.root, style, card_radius=px(9, 4), button_radius=px(6, 3)
+        )
+        self.ui_rounded_look = rounded
+        # A titled card (a plot, the helium history): the title inside the
+        # white card at its top left.  ttk puts a label that is not outside
+        # over the card's top edge, moved down by its top margin; a margin
+        # of one text line and a little keeps the whole title inside.
+        try:
+            title_font = tkfont.Font(root=self.root, family=family, size=small, weight="bold")
+            line = int(title_font.metrics("linespace"))
+        except (tk.TclError, RuntimeError, TypeError, ValueError):
+            line = px(16)
+        # A card with a title keeps its contents under the title: see
+        # card_title_padding.
+        self.ui_card_title_line = line
+        # The card is its rounded white picture; what ttk paints around it
+        # (the corners, the room it keeps for a label) is the page's grey,
+        # so no white strip shows above a card (2026-12-12 real window).
+        style.configure(
+            "TLabelframe",
+            background=palette["background"],
+            labeloutside=False,
+            labelmargins=(px(10), line + px(4), px(10), 0),
+        )
+        style.configure(
+            "TLabelframe.Label",
+            background=palette["surface"],
+            foreground="#3a3f45",
+            font=(family, small, "bold"),
+        )
+        style.configure(
+            "Card.TLabelframe",
+            background=palette["background"],
+            labeloutside=False,
+            labelmargins=(0, 0, 0, 0),
+        )
+        # A card or band with no title keeps no room for one.
+        for name in ("Card.TLabelframe.Label", "Strip.TLabelframe.Label"):
+            try:
+                style.layout(name, [])
+            except Exception:
+                pass
+        style.configure(
+            "Card.TLabelframe.Label",
+            background=palette["surface"],
+            foreground=colors["text"],
+            font=(family, size, "bold"),
+        )
+        style.configure(
+            "Strip.TLabelframe",
+            background=palette["surface"],
+            labeloutside=False,
+            labelmargins=(0, 0, 0, 0),
+        )
+        for name in ("TCheckbutton", "TRadiobutton"):
+            style.configure(
+                name,
+                indicatorbackground=palette["surface"],
+                indicatorforeground=colors["accent"],
+                upperbordercolor=colors["field_border"],
+                lowerbordercolor=colors["field_border"],
+            )
+            style.map(
+                name,
+                indicatorbackground=[
+                    ("disabled", colors["page"]),
+                    ("pressed", colors["accent_soft"]),
+                ],
+                foreground=[("disabled", colors["disabled_text"])],
+            )
+        style.configure("TSeparator", background=colors["separator"])
+        # The tab row: a white bar, the chosen page in blue, underlined.
+        style.configure(
+            "TNotebook",
+            background=palette["surface"],
+            bordercolor=colors["border"],
+            lightcolor=colors["border"],
+            darkcolor=colors["border"],
+            tabmargins=(px(14), px(2), px(14), 0),
+        )
+        style.configure(
+            "TNotebook.Tab",
+            background=palette["surface"],
+            foreground=colors["muted"],
+            padding=(px(12), px(8)),
+            font=(family, size, "bold"),
+        )
+        style.map(
+            "TNotebook.Tab",
+            background=[("selected", palette["surface"])],
+            foreground=[("selected", colors["accent"]), ("active", colors["text"])],
+            expand=[("selected", (0, 0, 0, 0))],
+        )
+        style.configure(
+            "Horizontal.TProgressbar",
+            troughcolor=colors["tab"],
+            bordercolor=colors["tab"],
+            background=colors["accent"],
+            lightcolor=colors["accent"],
+            darkcolor=colors["accent"],
+            thickness=px(5, 3),
+        )
+        style.configure(
+            "Thin.Horizontal.TProgressbar",
+            troughcolor=colors["tab"],
+            bordercolor=colors["tab"],
+            background=colors["accent"],
+            lightcolor=colors["accent"],
+            darkcolor=colors["accent"],
+            thickness=px(4, 3),
+        )
+
+    def card_title_padding(self) -> tuple[int, int, int, int]:
+        """The padding of a titled card: its contents start under the title.
+
+        ttk draws the card's edge half the title's height above the title
+        (which its top margin pushes down into the card), and puts the
+        contents just inside that edge, so the top padding is one line."""
+        px = self._ui_px
+        line = int(getattr(self, "ui_card_title_line", 0) or px(16))
+        return (px(8), line + px(6), px(8), px(6))
+
     def _apply_commercial_look(self, widget=None) -> None:
         if not isinstance(self.root, tk.Misc):
             return
         style = ttk.Style(self.root)
         apply_look_to_tree(widget or self.root, style)
         if widget is None and self.connection_overview is None:
-            try:
-                self.connection_overview = ConnectionOverview(
-                    self.root, self.notebook, pad=self._ui_px(6, 4)
-                )
-            except Exception as error:
-                self.connection_overview = None
-                print(f"Connection overview not shown: {error}", file=sys.stderr)
+            # The tab row's corner holds the "Safe to control" check now; the
+            # Instruments bar on the Measure page counts the instruments
+            # (2026-12-12 layout), so the overview is not shown.
+            self.connection_overview = False
             self.notebook.bind(
                 "<<NotebookTabChanged>>", self._apply_look_to_shown_page, add="+"
             )
@@ -422,13 +575,19 @@ class AppShell:
             self.root, padding=(notebook_pad, notebook_pad, notebook_pad, 0)
         )
         self.notebook.grid(row=notebook_row, column=0, sticky="nsew")
+        # Connections first, then Measure and Log (Jack, 2026-12-12: connect
+        # first, then measure).  The program opens on Measure.
+        self.connections_tab = ttk.Frame(self.notebook)
+        self.notebook.add(self.connections_tab, text="Connections")
+        self.connections_tab.columnconfigure(0, weight=1)
         self.ppms_panel_tab = ttk.Frame(self.notebook)
-        self.notebook.add(self.ppms_panel_tab, text="PPMS")
+        self.notebook.add(self.ppms_panel_tab, text="Measure")
         self.log_tab = ttk.Frame(self.notebook)
         self.notebook.add(self.log_tab, text="Log")
         self.log_tab.rowconfigure(0, weight=1)
         self.log_tab.columnconfigure(0, weight=1)
         self.ppms_panel = PPMSPanelView(self, self.ppms_panel_tab, self.state)
+        self.notebook.select(self.ppms_panel_tab)
 
         self.led_log_frame = ttk.LabelFrame(
             self.log_tab,
@@ -721,6 +880,16 @@ class AppShell:
         )
         if not confirmed:
             return
+        panel = getattr(self, "ppms_panel", None)
+        save_settings = getattr(panel, "save_ppms_last_settings", None)
+        settings_error = save_settings() if callable(save_settings) else None
+        if settings_error:
+            messagebox.showwarning(
+                "PPMS settings not saved",
+                f"{settings_error}\n\nThe program closes anyway; next time it "
+                "starts with the settings saved before.",
+                parent=self.root,
+            )
         self.closing = True
         self.state.scan_stop_event.set()
 
@@ -777,7 +946,9 @@ def maximize_main_window(root: tk.Tk) -> None:
 
 def main() -> None:
     root = tk.Tk()
-    app = AppShell(root)
+    # The last settings and the presets live beside the program, as the
+    # helium history does.
+    app = AppShell(root, settings_dir=program_directory())
     root.after_idle(lambda: maximize_main_window(root))
     try:
         root.mainloop()

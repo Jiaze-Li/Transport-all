@@ -92,8 +92,9 @@ class NestedTests(unittest.TestCase):
         }
         obj.ppms_plot_addresses = {"830_a": 8, "830_b": 10}
         obj.ppms_plot_axis = "field"
-        for field, unit, expected in ((999, "Oe", 999), (1000, "T", .1),
-                                      (-1000, "T", -.1), (-30000, "T", -3), (10, "Oe", 10)):
+        # Oe at every size, like the field boxes (user, 2026-12-12).
+        for field, unit, expected in ((999, "Oe", 999), (1000, "Oe", 1000),
+                                      (-1000, "Oe", -1000), (-30000, "Oe", -30000), (10, "Oe", 10)):
             row = {"measured_field_oe": field, "sr830_8_harmonic": 1, "sr830_10_harmonic": 2}
             for address in (8, 10):
                 row.update({f"sr830_{address}_{suffix}": 1 for suffix in ("x_v", "y_v", "theta_deg", "r_v")})

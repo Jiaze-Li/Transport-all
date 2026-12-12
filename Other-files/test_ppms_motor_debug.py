@@ -82,6 +82,25 @@ class MotorTests(unittest.TestCase):
         self.assertEqual("AtTarget", self.motor.read()["status"])
         self.assertEqual(self.writes, [])
 
+    def test_routine_reads_log_only_a_changed_angle_or_status(self):
+        # The live readings read the rotator every second; a line for each read
+        # looked like the rotator moving (user, 2026-12-12).
+        for _ in range(3):
+            self.motor.read()
+        self.angle = 26.5
+        self.motor.read()
+        self.motor.read()
+        rotator = [line for line in self.logs if "rotator" in line]
+        self.assertEqual(rotator, ["PPMS rotator reading: angle=25.004000 deg; status=AtTarget",
+                                   "PPMS rotator reading: angle=26.500000 deg; status=AtTarget"])
+        self.assertFalse([line for line in self.logs if "GetPPMSItem" in line])
+
+    def test_a_failed_item_read_is_logged_by_name(self):
+        self.get.invoke = lambda arguments: 1
+        with self.assertRaises(RuntimeError):
+            self.motor._read_item(3)
+        self.assertEqual(self.logs, ["PPMS read of rotator angle (GetPPMSItem 3) failed: return=1"])
+
     def test_index_during_move_does_not_resend(self):
         readings = [dict(angle_deg=25.3, status='AtIndexSwitch'),
                     dict(angle_deg=25.4, status='Moving'),

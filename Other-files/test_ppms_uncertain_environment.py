@@ -38,7 +38,8 @@ class UncertainEnvironment(unittest.TestCase):
             self.assertIn("confirming by readback", data["command_verification"])
             data = {value_key: target, status_key: "Stable"}
             obj._verify_environment_command(data)
-            self.assertIn("readback now confirms", data["command_verification"])
+            self.assertIn("reached and stable", data["command_verification"])
+            self.assertIn("readback confirms", obj.logger.call_args.args[0])
             obj._invoke_typed_command.assert_called_once()
             self.assertIsNone(obj.pending_environment_command)
 
@@ -47,7 +48,7 @@ class UncertainEnvironment(unittest.TestCase):
         obj.pending_environment_command = ("SetTemperature", 140, time.monotonic()-1)
         data = dict(temperature_k=300, temperature_status="Stable")
         obj._verify_environment_command(data)
-        self.assertIn("timed out", data["command_verification"])
+        self.assertIn("not confirmed", data["command_verification"])
 
 
 if __name__ == '__main__':

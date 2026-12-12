@@ -66,10 +66,54 @@ class MotorReadbackTests(unittest.TestCase):
 
 class ControlStateTests(unittest.TestCase):
     def ready_panel(self):
+        """Connected and confirmed, with the 6221 connected and no lock-in
+        ticked Measure: every instrument the scan needs is there."""
         panel, _ttk = build_ppms_panel()
         panel.state.ppms_environment_controller = mock.Mock(connected=True, backend="fake")
+        panel.state.ppms_instrument_controllers["6221"] = mock.Mock(connected=True)
+        for selected in panel.ppms_lockin_selection.values():
+            selected.set(False)
         panel.ppms_control_safety_var.set(True)
         return panel
+
+    def test_start_waits_for_every_instrument_the_scan_needs(self):
+        """(2026-12-12 layout) Start stays greyed while an instrument the
+        chosen scan needs is not connected: the PPMS, the 6221 and each
+        lock-in ticked Measure; the Instruments bar names them."""
+        panel = self.ready_panel()
+        panel._update_ppms_control_ui()
+        start = panel.ppms_field_scan_start_button
+        self.assertEqual(start.options["state"], "normal")
+        self.assertEqual(panel.ppms_instruments_note_var.get(), "2400, SR830-1, SR830-2, SR830-3, Zurich not connected")
+        panel.show_ppms_connections(False)
+        panel.ppms_lockin_selection["830_a"].set(True)
+        panel._update_ppms_control_ui()
+        self.assertEqual(start.options["state"], "disabled")
+        self.assertEqual(panel.ppms_instruments_note_var.get(), "Needed for this scan: SR830-1 not connected")
+        panel.state.ppms_instrument_controllers["830_a"].connect("GPIB0::8::INSTR")
+        panel._update_ppms_control_ui()
+        self.assertEqual(start.options["state"], "normal")
+        panel.state.ppms_instrument_controllers["6221"].connected = False
+        panel._update_ppms_control_ui()
+        self.assertEqual(start.options["state"], "disabled")
+        self.assertEqual(panel.ppms_instruments_note_var.get(), "Needed for this scan: 6221 not connected")
+
+    def test_one_red_button_and_manual_locked_while_scanning(self):
+        panel = self.ready_panel()
+        panel.state.scan_running = True
+        panel._update_ppms_control_ui()
+        self.assertIsNone(panel.ppms_field_scan_start_button.grid_options, "Start hidden")
+        self.assertIsNotNone(panel.ppms_field_scan_stop_button.grid_options, "Stop shown")
+        self.assertEqual(panel.ppms_field_scan_stop_button.options["state"], "normal")
+        self.assertEqual(panel.ppms_zero_persist_button.options["state"], "normal")
+        self.assertEqual(panel.ppms_manual_note_var.get(), "Locked while scan runs")
+        for widget in panel.ppms_control_widgets:
+            self.assertIn(widget.options["state"], ("disabled",), widget.options.get("text"))
+        panel.state.scan_running = False
+        panel._update_ppms_control_ui()
+        self.assertIsNone(panel.ppms_field_scan_stop_button.grid_options, "Stop hidden")
+        self.assertIsNotNone(panel.ppms_field_scan_start_button.grid_options, "Start shown")
+        self.assertEqual(panel.ppms_manual_note_var.get(), "")
 
     def test_controls_are_greyed_at_start_up(self):
         panel, _ttk = build_ppms_panel()

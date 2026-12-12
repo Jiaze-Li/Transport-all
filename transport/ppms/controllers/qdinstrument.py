@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import os
+import socket
 import sys
 import threading
 import time
@@ -33,6 +34,28 @@ if not getattr(sys, "frozen", False) and {
 
 class QDCommandUncertain(RuntimeError):
     """Raised when QDInstrument returns code 1 (command may have taken effect)."""
+
+
+PPMS_ENDPOINT_CHECK_TIMEOUT_S = 3.0
+
+
+def check_ppms_endpoint(host: str, port: int, timeout_s: float = PPMS_ENDPOINT_CHECK_TIMEOUT_S,
+                        connect=socket.create_connection) -> None:
+    """A quick TCP check of the MultiVu server before the QDInstrument DLL
+    tries it: with a wrong IP the DLL waits on Windows' own TCP timeout (about
+    20 s or more), which looked like the program hanging (user, 2026-12-12).
+    Raises a short, plain error within ``timeout_s``."""
+    try:
+        connection = connect((host, int(port)), timeout=timeout_s)
+    except OSError as error:
+        raise RuntimeError(
+            f"Cannot reach the PPMS at {host}:{port} within {timeout_s:g} s; "
+            f"check the PPMS IP and port, and that MultiVu's remote server is running ({error})"
+        ) from error
+    try:
+        connection.close()
+    except OSError:
+        pass
 
 
 class PPMSQDInstrumentReadbackController:
@@ -467,6 +490,7 @@ class PPMSQDInstrumentReadbackController:
                 raise RuntimeError(
                     "The QDInstrument remote interface can only be loaded on Windows"
                 )
+            check_ppms_endpoint(host, port)
             try:
                 import clr
             except ImportError as error:
@@ -554,22 +578,27 @@ class PPMSQDInstrumentReadbackController:
                 PPMS_FIELD_TOLERANCE_OE, abs(target) * PPMS_FIELD_RELATIVE_TOLERANCE
             )
         )
+        # Short lines for the status bar (user, 2026-12-12); the detail of an
+        # uncertain reply confirmed by readback goes to the program log.
+        unit = "K" if temperature else "Oe"
         if stable and abs(measured - target) <= tolerance:
-            text = (
-                f"{label} reply uncertain; readback now confirms the target {target:g} "
-                "was reached and is stable (rate not confirmed by readback)"
-            )
+            text = f"{label} {target:g} {unit} reached and stable"
+            logger = getattr(self, "logger", None)
+            if callable(logger):
+                logger(
+                    f"{kind} replied uncertain (return 1); readback confirms {target:g} {unit} "
+                    "reached and stable; the rate is not confirmed by readback"
+                )
             self.pending_environment_command = None
         elif time.monotonic() >= deadline:
             text = (
-                f"{label} readback confirmation timed out; current {measured:g}, "
-                f"target {target:g}, please check MultiVu; not resent"
+                f"{label} not confirmed: now {measured:g} {unit}, target {target:g} {unit}; "
+                "check MultiVu (not resent)"
             )
             self.pending_environment_command = None
         else:
             text = (
-                f"{label} reply uncertain, confirming by readback; target {target:g}, "
-                f"current {measured:g}; not resent"
+                f"{label} {target:g} {unit} set; confirming by readback (now {measured:g} {unit})"
             )
         self.environment_command_status = text
         data["command_verification"] = text

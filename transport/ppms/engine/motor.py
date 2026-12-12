@@ -10,6 +10,16 @@ from transport.ppms.controllers.environment import PPMS_QDINSTRUMENT_BACKEND
 from transport.ppms.engine.errors import PPMSScanCancelled
 
 
+# GetPPMSItem channels this program reads, by name for the log.
+PPMS_ITEM_NAMES = {0: "rotator status", 3: "rotator angle", 19: "chamber pressure"}
+
+# The live readings read the rotator every second, and a line for each read
+# made the log look as if the rotator moved (user, 2026-12-12: "我现在是field
+# temperature，为什么看log在转角").  Only a changed angle or status is logged
+# now; the last one logged is kept on the QDInstrument controller.
+_LAST_LOGGED_ROTATOR = "_ppms_last_logged_rotator"
+
+
 class PPMSMotorDebug:
     """Low-level QDInstrument reflection wrapper for the PPMS Horizontal Rotator."""
 
@@ -90,10 +100,16 @@ class PPMSMotorDebug:
             arguments[1] = System.Double(0)
             arguments[2] = System.Boolean(True)
             result = method.Invoke(self.controller.instrument, arguments)
-            self.controller.logger(
-                f"PPMS motor GetPPMSItem({channel}): return={result!r}; value={arguments[1]!r}"
-            )
-            self._check_return(method, result)
+            # A routine read: logged only when it fails (the value is shown
+            # in the live readings).
+            try:
+                self._check_return(method, result)
+            except Exception:
+                name = PPMS_ITEM_NAMES.get(int(channel), "item")
+                self.controller.logger(
+                    f"PPMS read of {name} (GetPPMSItem {channel}) failed: return={result!r}"
+                )
+                raise
             value = float(arguments[1])
             if not math.isfinite(value):
                 raise RuntimeError("PPMS data item is not a finite value")
@@ -116,12 +132,18 @@ class PPMSMotorDebug:
                     15: "PositionFailure",
                 }.get(code, "PositionUnknown")
             except Exception as error:
-                self.controller.logger(f"PPMS motor status unavailable: {error}")
+                self.controller.logger(f"PPMS rotator status unavailable: {error}")
             if not math.isfinite(angle):
                 raise RuntimeError("Motor angle readback is not finite")
-            self.controller.logger(
-                f"PPMS motor: angle={angle:.6f} deg; status={status}"
-            )
+            reading = (round(angle, 4), status)
+            if getattr(self.controller, _LAST_LOGGED_ROTATOR, None) != reading:
+                try:
+                    setattr(self.controller, _LAST_LOGGED_ROTATOR, reading)
+                except Exception:
+                    pass
+                self.controller.logger(
+                    f"PPMS rotator reading: angle={angle:.6f} deg; status={status}"
+                )
             data = {"angle_deg": angle, "status": status}
             on_read = getattr(self, "on_read", None)
             if on_read is not None:

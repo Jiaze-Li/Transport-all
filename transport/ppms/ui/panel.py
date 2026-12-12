@@ -11,7 +11,7 @@ import threading
 import time
 import tkinter as tk
 from pathlib import Path
-from tkinter import filedialog, font as tkfont, messagebox, ttk
+from tkinter import filedialog, font as tkfont, messagebox, simpledialog, ttk
 
 from transport.core.scan_sequences import ppms_scan_axis
 from transport.ppms.controllers.environment import (
@@ -112,19 +112,29 @@ from transport.ppms.protocol import (
     validate_ppms_temperature_command,
 )
 from transport.ppms.state import PPMS_DEFAULT_RESOURCES, PPMSAppState
+from transport.ppms.settings import (
+    PPMSSettingsStore,
+    PRESET_NAME_MAX_CHARS,
+    SettingsError,
+    validate_preset_name,
+)
 from transport.ppms.ui.dialogs import (
     ask_scan_start,
     begin_scan_run,
+    attach_tooltip,
     create_zurich_chooser,
     show_trimmed,
     widget_idle_state,
 )
 from transport.ppms.ui.theme import (
-    PAIR_FLIP_LIMIT,
+    APP_VERSION,
+    BUTTON_BASE_STYLES,
     PPMS_METER_COLORS,
     PPMS_PLOT_ROW_MIN_HEIGHT_PX,
     THEME_COLORS,
     _PROGRAM_FILE,
+    button_role,
+    button_role_style,
     draw_nonlocal_series,
     save_scan_plot_snapshots,
     shade_color,
@@ -140,6 +150,208 @@ PPMS_SR830_HARMONIC_ATTRS = {
     "830_b": "ppms_transport_harmonic_b_var",
     "830_c": "ppms_transport_harmonic_c_var",
 }
+
+# The layout (user, 2026-12-12: "确定，改程序" on the approved mockup).
+PPMS_LABEL_COLUMN_PX = 64
+PPMS_LEFT_COLUMN_PX = 360
+PPMS_METRIC_TONE_COLORS = {
+    "Muted": "muted",
+    "Good": "success",
+    "Busy": "warning",
+    "Bad": "danger",
+    "Accent": "accent",
+}
+PPMS_INSTRUMENT_NAMES = (
+    ("ppms", "PPMS"),
+    ("6221", "6221"),
+    ("2400", "2400"),
+    ("830_a", "SR830-1"),
+    ("830_b", "SR830-2"),
+    ("830_c", "SR830-3"),
+    ("zurich", "Zurich"),
+)
+PPMS_DOT_COLORS = {"on": "#15803d", "off": "#9aa0a6", "fault": "#dc2626"}
+PPMS_SCAN_ROW_NAMES = {
+    "Temperature": ("Temp (K)", "sweep"),
+    "Field": ("Field (Oe)", "sweep"),
+    "Angle": ("Angle (°)", "sweep"),
+    "Current": ("Current (mA)", "sweep"),
+    "Frequency": ("Freq (Hz)", "sweep"),
+    "Frequency+Current": ("Current (mA)", "sweep"),
+    "Field+Temperature": ("Field (Oe)", "sweep"),
+    "Angle+Temperature": ("Angle (°)", "sweep"),
+    "Current+Temperature": ("Current (mA)", "sweep"),
+    "Angle+Field": ("Angle (°)", "sweep"),
+}
+# Every name the label column of the Scan and Manual cards shows; the
+# column is as wide as the widest of them, so the rows line up.
+PPMS_ROW_LABELS = (
+    "Preset", "Each point", "Folder", "File name", "Temp", "Field", "Current", "Angle",
+    "Temp (K)", "Freq (Hz)", "Field (Oe)",
+    *(name for name, _caption in PPMS_SCAN_ROW_NAMES.values()),
+)
+# The PPMS's own status words, as the top row shows them: a dot when it is
+# settled, a triangle while it changes.
+PPMS_STATUS_WORDS = {
+    "stable": "● Stable",
+    "chasing": "▲ Changing",
+    "slow chasing": "▲ Changing slowly",
+    "tracking": "▲ Tracking",
+    "near": "▲ Nearly there",
+    "pending": "▲ Waiting",
+    "standby": "Standby",
+    "stablepersistent": "● Stable · persistent",
+    "stabledriven": "● Stable · driven",
+    "persistent": "● Persistent",
+    "holding": "● Holding",
+    "warmingswitch": "▲ Switch heating",
+    "coolingswitch": "▲ Switch cooling",
+    "charging": "▲ Charging",
+    "discharging": "▲ Discharging",
+    "iterating": "▲ Settling",
+    "currenterror": "Current error",
+    "quench": "Quench",
+}
+
+
+def _ppms_status_word(text: str) -> str:
+    return str(text or "").split(":", 1)[-1].strip() if str(text).startswith(
+        "Status:"
+    ) else str(text or "").strip()
+
+
+def ppms_status_shown(status: str) -> str:
+    """A PPMS status word in plain words ("StablePersistent" -> "● Stable ·
+    persistent"); an unknown one split into words."""
+    text = str(status or "").strip()
+    key = re.sub(r"[\s_-]+", "", text).lower()
+    spaced = text.lower()
+    if spaced in PPMS_STATUS_WORDS:
+        return PPMS_STATUS_WORDS[spaced]
+    if key in PPMS_STATUS_WORDS:
+        return PPMS_STATUS_WORDS[key]
+    words = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", text).strip()
+    return words[:1].upper() + words[1:].lower() if words else ""
+
+
+def ppms_reading_shown(key: str, value: str) -> str:
+    """The big number of the top row: temperature to 2 decimals (3 under
+    10 K), the field in whole oersted with thousands separators."""
+    match = re.match(r"\s*([-+]?[0-9.]+(?:[eE][-+]?[0-9]+)?)", str(value or ""))
+    if not match:
+        return str(value or "")
+    try:
+        number = float(match.group(1))
+    except ValueError:
+        return str(value)
+    if key == "temperature":
+        return f"{number:.3f} K" if abs(number) < 10 else f"{number:.2f} K"
+    whole = int(round(number))
+    shown = f"{abs(whole):,}"
+    return ("−" + shown if whole < 0 else shown) + " Oe"
+
+
+def ppms_metric_texts(key: str, *texts: str) -> tuple[str, str, str]:
+    """One reading of the top row: (big value, line under it, its tone).
+
+    The tone is the colour of the line under the value: Good, Busy, Bad or
+    Muted."""
+    texts = tuple(str(text or "") for text in texts)
+    unknown = ("", "--", "-- K", "-- Oe", "-- °")
+    if key in ("temperature", "field"):
+        value, status = texts[0], _ppms_status_word(texts[1])
+        if value in unknown:
+            return "--", "Not read", "Muted"
+        value = ppms_reading_shown(key, value)
+        lowered = status.lower()
+        if not status or status == "--":
+            return value, "", "Muted"
+        tone = (
+            "Good"
+            if any(word in lowered for word in ("stable", "persistent", "holding"))
+            else "Bad"
+            if any(word in lowered for word in ("fail", "error", "unknown", "quench"))
+            else "Busy"
+        )
+        return value, ppms_status_shown(status), tone
+    if key == "current":
+        text = texts[0]
+        if text.startswith("ON"):
+            match = re.search(r"([-+0-9.eE]+) mA RMS / ([-+0-9.eE]+) Hz", text)
+            if match:
+                try:
+                    amplitude = f"{float(match.group(1)):.2f}"
+                    frequency = f"{float(match.group(2)):g}"
+                except ValueError:
+                    amplitude, frequency = match.group(1), match.group(2)
+                return (
+                    f"{amplitude} mA",
+                    f"ON · {frequency} Hz",
+                    "Good",
+                )
+            return "ON", text, "Good"
+        if "Compliance" in text:
+            match = re.search(r"([-+0-9.eE]+) mA RMS / ([-+0-9.eE]+) Hz", text)
+            shown = f"{match.group(1)} mA" if match else "ON"
+            return shown, "Compliance hit", "Bad"
+        if text.startswith("OFF"):
+            return "0 mA", "OFF" + (" · compliance hit" if "compliance" in text else ""), "Muted"
+        if text == "Not connected":
+            return "--", "6221 not connected", "Muted"
+        return "--", text.replace("Unknown / ", ""), "Muted"
+    if key == "angle":
+        text = texts[0]
+        if "/" in text and "°" in text:
+            angle, status = (part.strip() for part in text.split("/", 1))
+            lowered = status.lower()
+            if any(word in lowered for word in ("stop", "idle", "target", "ok")):
+                return angle, "At target", "Good"
+            if "mov" in lowered:
+                return angle, "Moving", "Busy"
+            return angle, status, "Busy"
+        if text in unknown:
+            return "--", "Not read", "Muted"
+        return "--", text, "Bad" if "fail" in text.lower() else "Muted"
+    if key == "helium":
+        level, pressure = texts
+        shown = level.split(" ", 1)[0] if level and level[0].isdigit() else "--"
+        sub = pressure if pressure and pressure[0].isdigit() else ""
+        if "(stale)" in level:
+            sub = ("stale · " + sub) if sub else "stale reading"
+        tone = "Muted"
+        if shown != "--":
+            try:
+                tone = "Bad" if float(shown.rstrip("%")) < 20 else "Muted"
+            except ValueError:
+                tone = "Muted"
+        return shown, sub, tone
+    if key == "scan":
+        count, eta, *rest = texts
+        left = eta.replace("Remaining:", "").replace("about", "").strip()
+        sub = "" if left in ("", "--") else f"{left} left"
+        if sub:
+            return count or "--", sub, "Accent"
+        # No time left to show: the scan's own status, without "Scan:".
+        status = str(rest[0] if rest else "").strip()
+        if status.lower().startswith("scan:"):
+            status = status[5:].strip()
+        return count or "--", status[:1].upper() + status[1:], "Muted"
+    return texts[0] if texts else "--", "", "Muted"
+
+
+def ppms_save_preview_text(folder: str, name: str) -> str:
+    """The grey line under the file name: where the run is saved."""
+    stem = str(name or "").strip()
+    if stem.lower().endswith(".csv"):
+        stem = stem[:-4]
+    if not str(folder or "").strip():
+        return "Start asks for the folder first. A name is never overwritten."
+    stem = stem or "<time>"
+    sep = "\\" if "\\" in folder or re.match(r"^[A-Za-z]:", folder) else "/"
+    return (
+        f"Saves {stem}{sep}{stem}.csv (+ details{sep}{stem}_full.csv, .log)."
+        " Adds _2 if the name is taken."
+    )
 
 
 class PPMSPanelView:
@@ -168,7 +380,6 @@ class PPMSPanelView:
         self.ppms_helium_csv_path: Path | None = None
         self.ppms_helium_csv_started = 0.0
         self.ppms_helium_csv_error = False
-        self.ppms_rows_tight = False
         self.ppms_plot_redraw_queued = False
         self.ppms_plot_axis = "field"
         self.ppms_plot_addresses: dict[str, int] = {}
@@ -183,6 +394,8 @@ class PPMSPanelView:
         self._build_ui()
         self._build_zurich_ui()
         self._ui_built = True
+        self._watch_ppms_preset_fields()
+        self.restore_ppms_last_settings()
         self._update_ppms_control_ui()
         self._refresh_ppms2_plot_layout()
         self._redraw_ppms_transport_plot()
@@ -303,352 +516,1818 @@ class PPMSPanelView:
         )
         self.zurich_range_var = tk.StringVar(value="Autorange ON")
 
+    # --- Layout (user, 2026-12-12: the approved "PPMS 新界面效果图") ---
+    #
+    #   one row of live readings across the top (the only place for live
+    #   status and scan progress);
+    #   a left column of fixed width: the Scan card, the Manual card and the
+    #   Instruments bar, every input on one shared grid (a label column and
+    #   four equal columns, units in the labels);
+    #   the plots on the right, the full height;
+    #   Connections: a floating panel beside the Instruments bar.
+
+    def _ppms_px(self, value: int | float) -> int:
+        try:
+            return self.shell._ui_px(value)
+        except AttributeError:
+            return int(round(float(value)))
+
+    def _ppms_titled_padding(self):
+        """The padding of a plot card: its plot under its title."""
+        try:
+            return tuple(self.shell.card_title_padding())
+        except (AttributeError, TypeError, ValueError):
+            return 2
+
+    def _ppms_label_px(self) -> int:
+        return int(
+            getattr(self, "ppms_label_column_px", 0)
+            or self._ppms_px(PPMS_LABEL_COLUMN_PX)
+        )
+
+    def _ppms_card_grid(self, frame) -> None:
+        """The shared grid: a label column and four equal input columns."""
+        frame.columnconfigure(0, minsize=self._ppms_label_px(), weight=0)
+        for column in range(1, 5):
+            frame.columnconfigure(column, weight=1, uniform="ppms_card_columns")
+
+    def _ppms_style(self, name: str, fallback: str) -> str:
+        """name, or fallback where the button roles were not made."""
+        made = getattr(self, "ppms_made_styles", None)
+        if made is None:
+            made = self.ppms_made_styles = {}
+        if name not in made:
+            try:
+                ttk.Style(self.root).layout(name)
+                made[name] = True
+            except Exception:
+                made[name] = False
+        return name if made[name] else fallback
+
+    def _configure_ppms_layout_styles(self) -> None:
+        """The mockup's type: one family; card titles 15 px bold, row names
+        12 px bold, captions 11 px, loop hints 10 px light, readings 26 px."""
+        for name in ("Danger.TButton", "Accent.Compact.TButton"):
+            self._ppms_style(name, "")
+        style = ttk.Style(self.root)
+        family = getattr(self.shell, "ui_font_family", None) or "TkDefaultFont"
+        size = int(getattr(self.shell, "ui_font_size", 10) or 10)
+        small = max(size - 2, 7)
+        colors = THEME_COLORS
+        surface = colors["surface"]
+        style.configure(
+            "PPMSMetricTitle.TLabel",
+            background=surface,
+            foreground=colors["muted"],
+            font=(family, max(size - 1, 8)),
+        )
+        style.configure(
+            "PPMSMetricValue.TLabel",
+            background=surface,
+            foreground=colors["text"],
+            font=(family, size + 7, "bold"),
+        )
+        for tone, color in PPMS_METRIC_TONE_COLORS.items():
+            style.configure(
+                f"PPMSMetric{tone}.TLabel",
+                background=surface,
+                foreground=colors[color],
+                font=(family, max(size - 1, 8), "bold"),
+            )
+        style.configure(
+            "PPMSMetricCell.TFrame", background=surface
+        )
+        style.configure(
+            "PPMSScanStatus.TLabel",
+            background=surface,
+            foreground=colors["muted"],
+            font=(family, small),
+        )
+        style.configure("PPMSCardTitle.TLabel", font=(family, size + 1, "bold"))
+        style.configure(
+            "PPMSRowName.TLabel", foreground=colors["text"], font=(family, max(size - 1, 8), "bold")
+        )
+        style.configure(
+            "PPMSCaption.TLabel", foreground=colors["muted"], font=(family, max(size - 1, 8))
+        )
+        style.configure(
+            "PPMSHint.TLabel", foreground=colors["caption"], font=(family, max(size - 2, 8))
+        )
+        style.configure(
+            "PPMSLock.TLabel", foreground=colors["warning"], font=(family, max(size - 1, 8))
+        )
+        style.configure("PPMSError.TLabel", foreground=colors["danger"])
+        style.configure(
+            "PPMSSmallError.TLabel", foreground=colors["danger"], font=(family, small)
+        )
+        style.configure(
+            "PPMSStatus.TLabel", foreground=colors["muted"], font=(family, small, "bold")
+        )
+        style.configure("PPMSSave.TFrame", background=colors["page"])
+        style.configure("PPMSSave.TLabel", background=colors["page"])
+        style.configure(
+            "PPMSSaveName.TLabel",
+            background=colors["page"],
+            font=(family, max(size - 1, 8), "bold"),
+        )
+        style.configure(
+            "PPMSSaveCaption.TLabel",
+            background=colors["page"],
+            foreground=colors["caption"],
+            font=(family, max(size - 2, 8)),
+        )
+        style.configure(
+            "PPMSSaveUnit.TLabel",
+            background=colors["page"],
+            foreground=colors["muted"],
+            font=(family, max(size - 1, 8)),
+        )
+        style.configure(
+            "PPMSSafety.TCheckbutton",
+            background=surface,
+            foreground=colors["text"],
+            font=(family, size + 4, "bold"),
+        )
+        style.configure(
+            "PPMSSafetyWait.TLabel",
+            foreground=colors["danger"],
+            font=(family, size + 2, "bold"),
+        )
+        style.map("PPMSSafety.TCheckbutton", background=[("active", surface)])
+        try:
+            measure = tkfont.Font(
+                root=self.root, family=family, size=max(size - 1, 8), weight="bold"
+            ).measure
+            widest = max(int(measure(text)) for text in PPMS_ROW_LABELS)
+        except Exception:
+            widest = 0
+        self.ppms_label_column_px = max(
+            self._ppms_px(PPMS_LABEL_COLUMN_PX), widest + self._ppms_px(8)
+        )
+
     def _build_ui(self) -> None:
-        outer = ttk.Frame(self.ppms_tab, padding=self.shell._ui_px(8, 5))
-        outer.grid(row=0, column=0, sticky="nsew")
-        outer.columnconfigure(0, weight=1)
-        outer.rowconfigure(3, weight=1, minsize=220)
-        content = ttk.Frame(outer)
-        content.grid(row=0, column=0, sticky="ew")
-        content.columnconfigure(0, weight=2)
-        content.columnconfigure(1, weight=1)
-
-        environment = ttk.LabelFrame(
-            content, text="PPMS MultiVu / EverCool II", padding=2
+        self._configure_ppms_layout_styles()
+        self.ppms_control_widgets: list[tk.Widget] = []
+        self.ppms_scan_target_widgets: dict[str, list[tk.Widget]] = {}
+        self.ppms_lockin_choice_widgets = []
+        self.ppms_simple_mode = tk.StringVar(value="Field")
+        self.ppms_simple_range = [
+            tk.StringVar(value=v) for v in self.ppms_default_field_range
+        ]
+        self.ppms_simple_unit = tk.StringVar(value="Oe")
+        self.ppms_temperature_scan_range = [
+            tk.StringVar(value=v) for v in ("300", "280", "5")
+        ]
+        self.ppms_temperature_delay_var = tk.StringVar(
+            value=f"{PPMS_TEMPERATURE_DELAY_S:g}"
         )
-        environment.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 2))
-        environment.columnconfigure(10, weight=1)
-        ttk.Label(environment, text="Interface:").grid(row=0, column=0, sticky="w")
-        self.ppms_backend_combo = ttk.Combobox(
-            environment,
-            textvariable=self.ppms_backend_var,
-            values=(PPMS_QDINSTRUMENT_BACKEND, PPMS_MULTIPYVU_BACKEND),
-            state="readonly",
-            width=20,
-        )
-        self.ppms_backend_combo.grid(row=0, column=1, padx=(0, 8), sticky="w")
-        self.ppms_backend_combo.bind(
-            "<<ComboboxSelected>>", self._on_ppms_backend_changed, add="+"
-        )
-        self.ppms_host_label = ttk.Label(environment, text="PPMS IP:")
-        self.ppms_host_label.grid(row=0, column=2, sticky="w")
-        self.ppms_host_entry = ttk.Combobox(
-            environment,
-            textvariable=self.ppms_host_var,
-            values=PPMS_HOST_CHOICES,
-            width=16,
-        )
-        self.ppms_host_entry.grid(row=0, column=3, padx=(0, 8), sticky="w")
-        ttk.Label(environment, text="Port:").grid(row=0, column=4, sticky="w")
-        self.ppms_port_entry = ttk.Spinbox(
-            environment, from_=1, to=65535, textvariable=self.ppms_port_var, width=7
-        )
-        self.ppms_port_entry.grid(row=0, column=5, padx=(0, 8), sticky="w")
-        self.ppms_connect_button = ttk.Button(
-            environment,
-            text="Connect PPMS",
-            style="Strong.TButton",
-            command=self.connect_ppms_environment,
-        )
-        self.ppms_connect_button.grid(row=0, column=6, padx=2)
-        self.ppms_disconnect_button = ttk.Button(
-            environment,
-            text="Disconnect",
-            command=self.disconnect_ppms_environment,
-            state="disabled",
-        )
-        self.ppms_disconnect_button.grid(row=0, column=7, padx=2)
-        self.ppms_read_button = ttk.Button(
-            environment,
-            text="Read now",
-            command=self.read_ppms_environment_once,
-            state="disabled",
-        )
-        self.ppms_read_button.grid(row=0, column=8, padx=(8, 2))
-        self.ppms_environment_lamp = self.shell._create_connection_indicator(
-            environment, "ppms_environment"
-        )
-        self.ppms_environment_lamp.grid(row=0, column=9, padx=(8, 1))
-        self.ppms_connection_shown_var = tk.StringVar(
-            value=self.ppms_connection_var.get()
-        )
-
-        def shown(*_args) -> None:
-            text = self.ppms_connection_var.get()
-            self.ppms_connection_shown_var.set(
-                {"Not connected": "Offline", "Connected": "Online"}.get(text, text)
-                if self.ppms_rows_tight
-                else text
-            )
-
-        self.ppms_connection_var.trace_add("write", shown)
-        self.ppms_connection_shown = shown
-        status = ttk.Label(environment, width=1)
-        status.grid(row=0, column=10, sticky="ew")
-        show_trimmed(status, self.ppms_connection_shown_var)
-
-        metrics_outer = ttk.LabelFrame(content, text="Live readings", padding=3)
-        self.ppms_metrics_frame = metrics_outer
-        metrics_outer.grid_propagate(False)
-        metrics_outer.grid(row=1, column=1, sticky="nsew", padx=(6, 0), pady=(0, 2))
-        metrics_outer.rowconfigure(0, weight=1)
-        metrics_outer.columnconfigure(0, weight=1)
-        metrics_view = tk.Canvas(
-            metrics_outer,
-            highlightthickness=0,
-            height=100,
-            background=THEME_COLORS["surface"],
-        )
-        metrics_view.grid(row=0, column=0, sticky="nsew")
-        metrics_scroll = ttk.Scrollbar(
-            metrics_outer, orient="vertical", command=metrics_view.yview
-        )
-        metrics_scroll.grid(row=0, column=1, sticky="ns")
-        metrics_view.configure(yscrollcommand=metrics_scroll.set)
-        metrics = ttk.Frame(metrics_view)
-        metrics_window = metrics_view.create_window(0, 0, window=metrics, anchor="nw")
-        metrics.bind(
-            "<Configure>",
-            lambda event: metrics_view.configure(
-                scrollregion=metrics_view.bbox("all")
-            ),
-        )
-        metrics_view.bind(
-            "<Configure>",
-            lambda event: metrics_view.itemconfigure(metrics_window, width=event.width),
-        )
-
-        def scroll_metrics(event):
-            if metrics.winfo_reqheight() <= metrics_view.winfo_height():
-                return "break"
-            delta = getattr(event, "delta", 0)
-            number = getattr(event, "num", None)
-            units = (
-                (-1 if number == 4 else 1)
-                if number in (4, 5)
-                else (
-                    -max(1, int(abs(delta) / 120))
-                    if delta > 0
-                    else max(1, int(abs(delta) / 120))
-                )
-            )
-            if delta or number in (4, 5):
-                metrics_view.yview_scroll(units, "units")
-            return "break"
-
-        metrics.columnconfigure(0, weight=1, uniform="ppms_metric")
-        metrics.columnconfigure(1, weight=1, uniform="ppms_metric")
-
-        def fit_metric_value(metric_frame, metric_title, metric_value):
-            metric_frame.bind(
-                "<Configure>",
-                lambda event: metric_value.configure(
-                    wraplength=max(
-                        100, event.width - metric_title.winfo_reqwidth() - 8
-                    )
-                ),
-                add="+",
-            )
-
-        self.ppms_current_live_var = tk.StringVar(value="Unknown / not read")
-        current_metric = ttk.Frame(metrics, padding=2)
-        current_metric.grid(row=0, column=1, sticky="ew")
-        current_title = ttk.Label(current_metric, text="6221 current:")
-        current_title.pack(side="left")
-        current_value = ttk.Label(
-            current_metric, textvariable=self.ppms_current_live_var, wraplength=230
-        )
-        current_value.pack(side="left")
-        fit_metric_value(current_metric, current_title, current_value)
-
-        angle_metric = ttk.Frame(metrics, padding=2)
-        ttk.Label(angle_metric, text="Angle:").pack(side="left")
-        angle_metric.grid(row=2, column=0, sticky="ew")
+        self.ppms_frequency_scan_range = [
+            tk.StringVar(value=f"{value:g}")
+            for value in (NONLOCAL_FSCAN_START_HZ, NONLOCAL_FSCAN_STOP_HZ)
+        ]
+        self.ppms_frequency_scan_note_var = tk.StringVar()
+        self.ppms_outer_field_scan_range = [
+            tk.StringVar(value=v) for v in self.ppms_default_field_range
+        ]
+        self.ppms_save_folder_var = tk.StringVar(value="")
+        self.ppms_file_name_var = tk.StringVar(value="")
+        self.ppms_save_preview_var = tk.StringVar(value="")
+        self.ppms_after_scan_var = tk.BooleanVar(value=False)
+        self.ppms_scan_count_var = tk.StringVar(value="--")
+        self.ppms_connection_shown_var = self.ppms_connection_var
         self.ppms_pressure_live_var = tk.StringVar(value="Unknown / not read")
         self.ppms_helium_live_var = tk.StringVar(value="Unknown / not read")
         self.ppms_helium_change_var = tk.StringVar(value="Waiting for a valid reading")
-        for row, title, var in (
-            (1, "Pressure:", self.ppms_pressure_live_var),
-            (2, "He level:", self.ppms_helium_live_var),
-        ):
-            frame = ttk.Frame(metrics, padding=2)
-            frame.grid(row=row, column=1, sticky="ew")
-            metric_title = ttk.Label(frame, text=title)
-            metric_title.pack(side="left")
-            metric_value = ttk.Label(frame, textvariable=var, wraplength=230)
-            metric_value.pack(side="left")
-            fit_metric_value(frame, metric_title, metric_value)
-        self.ppms_helium_canvas = tk.Canvas(
-            metrics,
-            height=120,
-            width=320,
-            background="white",
-            highlightthickness=0,
-        )
-        self.ppms_helium_canvas.grid(
-            row=3, column=1, sticky="nsew", padx=2, pady=(2, 0)
-        )
-        self.ppms_helium_canvas.bind(
-            "<Configure>", lambda event: self._draw_ppms_helium_history()
-        )
-        ttk.Label(
-            angle_metric,
-            textvariable=self.ppms_angle_live_var,
-            style="LargeMetric.TLabel",
-        ).pack(side="left")
+        self.ppms_current_live_var = tk.StringVar(value="Unknown / not read")
+        self.ppms_missing_shown: tuple[str, ...] = ()
+        self.ppms_connections_open = False
 
-        temperature = ttk.Frame(metrics, padding=2)
-        ttk.Label(temperature, text="Temperature:").pack(side="left")
-        temperature.grid(row=0, column=0, sticky="ew", padx=(0, 4))
-        ttk.Label(
-            temperature,
-            textvariable=self.ppms_temperature_var,
-            style="LargeMetric.TLabel",
-        ).pack(side="left")
-        ttk.Label(
-            temperature,
-            textvariable=self.ppms_temperature_status_var,
-            style="Muted.TLabel",
-        ).pack(side="bottom", anchor="w")
+        # The readings band runs the window's full width under the tabs; the
+        # left column and the plots sit under it with the page's margins.
+        outer = ttk.Frame(self.ppms_tab, padding=0)
+        outer.grid(row=0, column=0, sticky="nsew")
+        outer.columnconfigure(0, minsize=self._ppms_px(PPMS_LEFT_COLUMN_PX), weight=0)
+        outer.columnconfigure(1, weight=1)
+        outer.rowconfigure(1, weight=1)
+        self.ppms_outer_frame = outer
 
-        field = ttk.Frame(metrics, padding=2)
-        ttk.Label(field, text="Field:").pack(side="left")
-        field.grid(row=1, column=0, sticky="ew")
-        ttk.Label(
-            field, textvariable=self.ppms_field_var, style="LargeMetric.TLabel"
-        ).pack(side="left")
-        ttk.Label(
-            field, textvariable=self.ppms_field_status_var, style="Muted.TLabel"
-        ).pack(side="bottom", anchor="w")
+        self._build_ppms_metrics_row(outer)
 
-        def bind_metrics_wheel(widget):
-            for sequence in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
-                widget.bind(sequence, scroll_metrics, add="+")
-            for child in widget.winfo_children():
-                bind_metrics_wheel(child)
+        margin = self._ppms_px(16)
+        left = ttk.Frame(outer)
+        left.grid(row=1, column=0, sticky="nsew", padx=(margin, 0), pady=margin)
+        left.columnconfigure(0, weight=1)
+        left.rowconfigure(1, weight=1)
+        self.ppms_left_column = left
+        # A short window (a laptop at 125 % scaling) leaves out the grey
+        # line under the file name, so the Manual card keeps its rows.
+        if callable(getattr(outer, "bind", None)):
+            outer.bind("<Configure>", self._ppms_page_changed, add="+")
+        self._build_ppms_scan_card(left)
+        self._build_ppms_manual_card(left)
 
-        bind_metrics_wheel(metrics_view)
-
-        control = ttk.LabelFrame(content, text="PPMS settings", padding=3)
-        control.grid(row=3, column=0, sticky="nsew", pady=(0, 2))
-        self.ppms_control_widgets: list[tk.Widget] = []
-
-        scan = ttk.LabelFrame(content, text="PPMS scan", padding=7)
-        scan.grid(row=2, column=0, columnspan=3, sticky="ew", pady=(7, 0))
-        scan_actions = ttk.Frame(scan)
-        self.ppms_field_scan_start_button = ttk.Button(
-            scan_actions, text="Start scan", command=self.start_ppms_field_scan
+        # The plots fill the rest, the full height, with no header: each
+        # plot is its own white card with its title inside.
+        transport_plot = ttk.Frame(outer)
+        transport_plot.grid(
+            row=1,
+            column=1,
+            sticky="nsew",
+            padx=(margin, margin),
+            pady=margin,
         )
-        self.ppms_field_scan_stop_button = ttk.Button(
-            scan_actions, text="Stop", command=self.stop_ppms_field_scan, state="disabled"
-        )
-        self.ppms_field_scan_save_button = ttk.Button(
-            scan_actions,
-            text="Save CSV",
-            command=self.save_ppms_field_scan_csv,
-            state="disabled",
-        )
-        self.ppms_field_scan_progress = ttk.Progressbar(
-            scan, mode="determinate", maximum=1
-        )
-        self.ppms_control_widgets.append(self.ppms_field_scan_start_button)
+        transport_plot.rowconfigure(0, weight=1)
+        transport_plot.columnconfigure(0, weight=1)
+        self.ppms_plot_frame = transport_plot
+        self._build_ppms_transport_plots(transport_plot)
+
+        self._build_ppms_connections_panel(outer)
+        notebook = getattr(self.shell, "notebook", None)
+        if isinstance(notebook, ttk.Notebook):
+            notebook.bind("<<NotebookTabChanged>>", self._ppms_tab_changed, add="+")
+        outer.bind("<Configure>", self._ppms_page_resized, add="+")
+        self._build_ppms_helium_panel(outer)
         self._on_ppms_backend_changed()
 
-        instruments = ttk.LabelFrame(
-            content, text="PPMS external instruments (independent connections)", padding=8
+    # --- the readings row ---
+
+    def _build_ppms_metrics_row(self, outer) -> None:
+        # One white band the full width of the window, six equal cells:
+        # the title, the reading large, and a short coloured line under it.
+        strip = ttk.LabelFrame(
+            outer,
+            text="",
+            style="Strip.TLabelframe",
+            padding=(self._ppms_px(24), self._ppms_px(8), self._ppms_px(24), self._ppms_px(10)),
         )
-        instruments.grid(row=1, column=0, sticky="ew", pady=(0, 2))
+        strip.grid(row=0, column=0, columnspan=2, sticky="ew")
+        self.ppms_metrics_frame = strip
+        for column in range(6):
+            strip.columnconfigure(column, weight=1, uniform="ppms_metrics")
+        self.ppms_metric_cells: dict[str, tuple] = {}
+        for column, (key, title) in enumerate(
+            (
+                ("temperature", "Temperature"),
+                ("field", "Field"),
+                ("current", "Current (6221)"),
+                ("angle", "Angle"),
+                ("helium", "Helium"),
+                ("scan", "Scan"),
+            )
+        ):
+            cell = ttk.Frame(strip, style="PPMSMetricCell.TFrame")
+            cell.grid(
+                row=0,
+                column=column,
+                sticky="nsew",
+                padx=(0 if column == 0 else self._ppms_px(20), 0),
+            )
+            cell.columnconfigure(0, weight=1)
+            ttk.Label(cell, text=title, style="PPMSMetricTitle.TLabel").grid(
+                row=0, column=0, sticky="w"
+            )
+            value = tk.StringVar(value="--")
+            ttk.Label(
+                cell, textvariable=value, style="PPMSMetricValue.TLabel", width=1
+            ).grid(row=1, column=0, sticky="ew")
+            sub = tk.StringVar(value="")
+            sub_shown = ttk.Label(cell, style="PPMSMetricMuted.TLabel", width=1)
+            sub_shown.grid(row=2, column=0, sticky="ew")
+            show_trimmed(sub_shown, sub)
+            self.ppms_metric_cells[key] = (cell, value, sub, sub_shown)
+        scan_cell = self.ppms_metric_cells["scan"][0]
+        self.ppms_field_scan_progress = ttk.Progressbar(
+            scan_cell, mode="determinate", maximum=1, style="Thin.Horizontal.TProgressbar"
+        )
+        self.ppms_field_scan_progress.grid(
+            row=3, column=0, sticky="ew", pady=(self._ppms_px(4), 0)
+        )
+        # The scan's status is the cell's short line when no time is left
+        # to show, so every cell keeps the same three lines.
+        self.ppms_scan_status_label = self.ppms_metric_cells["scan"][3]
+        helium_cell = self.ppms_metric_cells["helium"][0]
+        for widget in (helium_cell, *helium_cell.winfo_children()):
+            widget.bind("<Button-1>", lambda _event: self._toggle_ppms_helium_panel(), add="+")
 
-        def sync_metrics_height(_event=None):
-            self.ppms_metrics_frame.configure(height=instruments.winfo_reqheight())
+        sources = {
+            "temperature": (self.ppms_temperature_var, self.ppms_temperature_status_var),
+            "field": (self.ppms_field_var, self.ppms_field_status_var),
+            "current": (self.ppms_current_live_var,),
+            "angle": (self.ppms_angle_live_var,),
+            "helium": (self.ppms_helium_live_var, self.ppms_pressure_live_var),
+            "scan": (
+                self.ppms_scan_count_var,
+                self.ppms_field_scan_eta_var,
+                self.ppms_field_scan_status_var,
+            ),
+        }
+        for key, variables in sources.items():
+            def refresh(*_args, key=key, variables=variables) -> None:
+                _cell, value, sub, label = self.ppms_metric_cells[key]
+                shown, detail, tone = ppms_metric_texts(
+                    key, *(str(variable.get()) for variable in variables)
+                )
+                value.set(shown)
+                sub.set(detail)
+                label.configure(style=f"PPMSMetric{tone}.TLabel")
 
-        instruments.bind("<Configure>", sync_metrics_height, add="+")
-        instruments.after_idle(sync_metrics_height)
-        instruments.columnconfigure(0, weight=1)
-        instruments.columnconfigure(1, weight=1)
+            for variable in variables:
+                variable.trace_add("write", refresh)
+            refresh()
 
+    # --- the Scan card ---
+
+    def _ppms_row_name(self, parent, row, name, caption=""):
+        """A row's name in the label column, its loop hint small under it.
+        The two text variables are kept on the page: a variable nobody
+        keeps is collected by Python and its label goes blank (the missing
+        "Temp (K)" of the 2026-12-12 lab photo)."""
+        box = ttk.Frame(parent)
+        box.grid(row=row, column=0, sticky="w")
+        name_var = tk.StringVar(value=name)
+        ttk.Label(box, textvariable=name_var, style="PPMSRowName.TLabel").grid(
+            row=0, column=0, sticky="w"
+        )
+        caption_var = tk.StringVar(value=caption)
+        ttk.Label(box, textvariable=caption_var, style="PPMSHint.TLabel").grid(
+            row=1, column=0, sticky="w"
+        )
+        kept = getattr(self, "ppms_row_name_vars", None)
+        if kept is None:
+            kept = self.ppms_row_name_vars = []
+        kept.append((name_var, caption_var))
+        return name_var, caption_var
+
+    def _ppms_scan_entry(self, parent, row, column, variable):
+        widget = ttk.Entry(parent, textvariable=variable, width=6)
+        widget.grid(row=row, column=column, sticky="ew", padx=2, pady=1)
+        self.ppms_control_widgets.append(widget)
+        return widget
+
+    def _build_ppms_scan_card(self, left) -> None:
+        pad = self._ppms_px(10)
+        scan = ttk.LabelFrame(
+            left, text="", style="Card.TLabelframe",
+            padding=(self._ppms_px(14), self._ppms_px(10)),
+        )
+        scan.grid(row=0, column=0, sticky="ew")
+        self._ppms_card_grid(scan)
+        self.ppms_scan_card = scan
+
+        ttk.Label(scan, text="Scan", style="PPMSCardTitle.TLabel").grid(
+            row=0, column=0, columnspan=2, sticky="w"
+        )
+        mode = ttk.Combobox(
+            scan,
+            values=PPMS_SCAN_MODES,
+            textvariable=self.ppms_simple_mode,
+            state="readonly",
+            width=18,
+        )
+        mode.grid(row=0, column=2, columnspan=3, sticky="ew", padx=2, pady=(0, self._ppms_px(6)))
+        self.ppms_control_widgets.append(mode)
+        self.ppms_scan_mode_combo = mode
+
+        self._build_ppms_preset_row(scan, 1)
+
+        for column, text in enumerate(("Start", "End", "Step", "Wait (s)"), 1):
+            ttk.Label(scan, text=text, style="PPMSCaption.TLabel").grid(
+                row=2, column=column, sticky="w", padx=2
+            )
+        self.ppms_scan_row_name_var, self.ppms_scan_row_caption_var = (
+            self._ppms_row_name(scan, 3, "Field (Oe)", "sweep")
+        )
+        for column, var in enumerate(self.ppms_simple_range, 1):
+            widget = self._ppms_scan_entry(scan, 3, column, var)
+        self.ppms_scan_step_entry = widget
+
+        # The outer loops: one row each, shown only in the modes that have
+        # it, on the same columns as the sweep row.
+        temperature_range_frame = ttk.Frame(scan)
+        self._ppms_card_grid(temperature_range_frame)
+        self._ppms_row_name(temperature_range_frame, 0, "Temp (K)", "outer loop")
+        for column, var in enumerate(self.ppms_temperature_scan_range, 1):
+            self._ppms_scan_entry(temperature_range_frame, 0, column, var)
+        self._ppms_scan_entry(
+            temperature_range_frame, 0, 4, self.ppms_temperature_delay_var
+        )
+        self.ppms_temperature_range_frame = temperature_range_frame
+
+        frequency_range_frame = ttk.Frame(scan)
+        self._ppms_card_grid(frequency_range_frame)
+        self._ppms_row_name(frequency_range_frame, 0, "Freq (Hz)", "outer loop")
+        for column, var in enumerate(self.ppms_frequency_scan_range, 1):
+            self._ppms_scan_entry(frequency_range_frame, 0, column, var)
+        frequency_note = ttk.Label(
+            frequency_range_frame, style="PPMSCaption.TLabel", width=1
+        )
+        frequency_note.grid(row=0, column=3, columnspan=2, sticky="ew", padx=2)
+        show_trimmed(frequency_note, self.ppms_frequency_scan_note_var)
+        self.ppms_frequency_range_frame = frequency_range_frame
+
+        def refresh_frequency_note(*_args):
+            self.ppms_frequency_scan_note_var.set(
+                ppms_frequency_scan_note(
+                    *(var.get() for var in self.ppms_frequency_scan_range)
+                )
+            )
+
+        for var in self.ppms_frequency_scan_range:
+            var.trace_add("write", refresh_frequency_note)
+        refresh_frequency_note()
+
+        field_range_frame = ttk.Frame(scan)
+        self._ppms_card_grid(field_range_frame)
+        self._ppms_row_name(field_range_frame, 0, "Field (Oe)", "outer loop")
+        for column, var in enumerate(self.ppms_outer_field_scan_range, 1):
+            self._ppms_scan_entry(field_range_frame, 0, column, var)
+        self.ppms_outer_field_range_frame = field_range_frame
+
+        for column, text in enumerate(("Settle (s)", "Acquire (s)"), 1):
+            ttk.Label(scan, text=text, style="PPMSCaption.TLabel").grid(
+                row=5, column=column, sticky="w", padx=2, pady=(4, 0)
+            )
+        ttk.Label(scan, text="Each point", style="PPMSRowName.TLabel").grid(
+            row=6, column=0, sticky="w"
+        )
+        self._ppms_scan_entry(scan, 6, 1, self.ppms_field_scan_stable_var)
+        self._ppms_scan_entry(scan, 6, 2, self.ppms_acquisition_time_var)
+
+        self._build_ppms_save_box(scan)
+
+        actions = ttk.Frame(scan)
+        actions.grid(row=8, column=0, columnspan=5, sticky="ew", pady=(self._ppms_px(8), 0))
+        actions.columnconfigure(0, weight=5, uniform="ppms_scan_actions")
+        actions.columnconfigure(1, weight=7, uniform="ppms_scan_actions")
+        # One red button: Start when idle, Stop while a scan runs (two
+        # buttons in one cell, one shown at a time).
+        self.ppms_field_scan_start_button = ttk.Button(
+            actions,
+            text="Start",
+            style=self._ppms_style("Danger.TButton", "TButton"),
+            command=self.start_ppms_field_scan,
+        )
+        self.ppms_field_scan_start_button.grid(
+            row=0, column=0, sticky="ew", ipady=self._ppms_px(3)
+        )
+        self.ppms_field_scan_stop_button = ttk.Button(
+            actions,
+            text="Stop",
+            style=self._ppms_style("Danger.TButton", "TButton"),
+            command=self.stop_ppms_field_scan,
+            state="disabled",
+        )
+        self.ppms_field_scan_stop_button.grid(
+            row=0, column=0, sticky="ew", ipady=self._ppms_px(3)
+        )
+        self.ppms_field_scan_stop_button.grid_remove()
+        self.ppms_control_widgets.append(self.ppms_field_scan_start_button)
+        # A toggle button beside Start/Stop (user, 2026-12-12): blue when
+        # on, an outline when off; it stays a check button underneath, so a
+        # click turns it on or off.
+        self.ppms_zero_persist_button = ttk.Checkbutton(
+            actions,
+            text="After scan: 0 Oe, 300 K",
+            variable=self.ppms_after_scan_var,
+            command=self._queue_ppms_zero_persist,
+            style="Toggle.TCheckbutton",
+        )
+        self.ppms_zero_persist_button.grid(
+            row=0, column=1, sticky="nsew", padx=(self._ppms_px(8), 0)
+        )
+
+        def change_mode(_event=None):
+            defaults = self._ppms_scan_mode_defaults()
+            selected = self.ppms_simple_mode.get()
+            for frame, modes in (
+                (
+                    temperature_range_frame,
+                    ("Field+Temperature", "Angle+Temperature", "Current+Temperature"),
+                ),
+                (frequency_range_frame, ("Frequency+Current",)),
+                (field_range_frame, ("Angle+Field",)),
+            ):
+                if selected in modes:
+                    frame.grid(row=4, column=0, columnspan=5, sticky="ew")
+                else:
+                    frame.grid_remove()
+            values = defaults[selected]
+            for var, value in zip(self.ppms_simple_range, values):
+                var.set(value)
+            self.ppms_simple_unit.set(values[3])
+            name, caption = PPMS_SCAN_ROW_NAMES.get(selected, (selected, "sweep"))
+            self.ppms_scan_row_name_var.set(name)
+            self.ppms_scan_row_caption_var.set(caption)
+            self._apply_ppms_mode_acquisition_default(self.ppms_simple_mode.get())
+            self._update_ppms_control_ui()
+            # A mode with more rows needs more height, though the window
+            # keeps its size: fit the left column again.
+            self._ppms_page_changed()
+            if not self.state.scan_rows:
+                self.ppms_plot_axis = PPMS_SCAN_PLOT_AXES[selected]
+                self._redraw_ppms_transport_plot()
+
+        mode.bind("<<ComboboxSelected>>", change_mode)
+        self.ppms_change_scan_mode = change_mode
+
+    def _build_ppms_save_box(self, scan) -> None:
+        box = ttk.Frame(scan, style="PPMSSave.TFrame", padding=self._ppms_px(6))
+        box.grid(row=7, column=0, columnspan=5, sticky="ew", pady=(self._ppms_px(6), 0))
+        box.columnconfigure(0, minsize=max(1, self._ppms_label_px() - self._ppms_px(6)))
+        box.columnconfigure(1, weight=1)
+        ttk.Label(box, text="Folder", style="PPMSSaveName.TLabel").grid(
+            row=0, column=0, sticky="w"
+        )
+        self.ppms_save_folder_shown = tk.StringVar(value="Not chosen")
+        folder = ttk.Label(box, style="PPMSSave.TLabel", width=1)
+        folder.grid(row=0, column=1, sticky="ew", padx=2)
+        show_trimmed(folder, self.ppms_save_folder_shown)
+        change = ttk.Button(
+            box, text="Change", style="Compact.TButton", command=self._choose_ppms_save_folder
+        )
+        change.grid(row=0, column=2, sticky="e")
+        self.ppms_control_widgets.append(change)
+        self.ppms_save_folder_button = change
+        ttk.Label(box, text="File name", style="PPMSSaveName.TLabel").grid(
+            row=1, column=0, sticky="w", pady=(self._ppms_px(4), 0)
+        )
+        name = ttk.Entry(box, textvariable=self.ppms_file_name_var, width=8)
+        name.grid(row=1, column=1, sticky="ew", padx=2, pady=(self._ppms_px(4), 0))
+        self.ppms_control_widgets.append(name)
+        ttk.Label(box, text=".csv", style="PPMSSaveUnit.TLabel").grid(
+            row=1, column=2, sticky="w", pady=(self._ppms_px(4), 0)
+        )
+        preview = ttk.Label(box, style="PPMSSaveCaption.TLabel", width=1)
+        preview.grid(row=2, column=0, columnspan=3, sticky="ew", pady=(self._ppms_px(3), 0))
+        show_trimmed(preview, self.ppms_save_preview_var)
+        self.ppms_save_preview_label = preview
+
+        def refresh(*_args) -> None:
+            folder_text = str(self.ppms_save_folder_var.get()).strip()
+            self.ppms_save_folder_shown.set(folder_text or "Not chosen")
+            self.ppms_save_preview_var.set(
+                ppms_save_preview_text(folder_text, str(self.ppms_file_name_var.get()))
+            )
+
+        self.ppms_save_folder_var.trace_add("write", refresh)
+        self.ppms_file_name_var.trace_add("write", refresh)
+        refresh()
+
+    # --- Remembered settings and presets (user, 2026-12-12: fewer boxes to
+    # type again on each start and for repeated experiments) ---
+    #
+    # Two kinds of remembered values, both only ever filled into the boxes
+    # (nothing is connected, set or started by them):
+    #
+    # - the last settings: every box the user types or picks on the
+    #   Connections and Measure pages, saved when the program closes and
+    #   when a scan starts, filled in again on the next start;
+    # - presets: the Scan card and Manual card values (what a scan does),
+    #   saved under a name only by Save…, filled in by choosing the name.
+    #   Changing a box afterwards marks the name "(edited)"; the preset
+    #   changes only by Save… with that name, which asks first.
+    #
+    # Not remembered: "Safe to control" (confirmed again each time), the
+    # "After scan: 0 Oe, 300 K" toggle (an action at the end of a scan),
+    # and every reading and status.
+
+    def _ppms_preset_fields(self) -> list[tuple[str, object, str, tuple]]:
+        """(key, variable, kind, choices) of the values a preset holds, in
+        the order they are filled in: the mode first (it resets the sweep
+        row), a target before its rate (a low target resets the rate)."""
+        fields = [("scan.mode", self.ppms_simple_mode, "str", tuple(PPMS_SCAN_MODES))]
+        for name, variables in (
+            ("scan.sweep", self.ppms_simple_range),
+            ("scan.outer_temperature", self.ppms_temperature_scan_range),
+            ("scan.outer_frequency", self.ppms_frequency_scan_range),
+            ("scan.outer_field", self.ppms_outer_field_scan_range),
+        ):
+            for part, variable in zip(("start", "end", "step"), variables):
+                fields.append((f"{name}.{part}", variable, "str", ()))
+        fields += [
+            ("scan.outer_temperature.wait_s", self.ppms_temperature_delay_var, "str", ()),
+            ("scan.settle_s", self.ppms_field_scan_stable_var, "str", ()),
+            ("scan.acquire_s", self.ppms_acquisition_time_var, "str", ()),
+            ("manual.temperature.target_k", self.ppms_temperature_target_var, "str", ()),
+            ("manual.temperature.rate_k_min", self.ppms_temperature_rate_var, "str", ()),
+            ("manual.field.target_oe", self.ppms_field_target_var, "str", ()),
+            ("manual.field.rate_oe_s", self.ppms_field_rate_var, "str", ()),
+            ("manual.current.amp_ma", self.ppms_transport_current_var, "str", ()),
+            ("manual.current.frequency_hz", self.ppms_transport_frequency_var, "str", ()),
+            ("manual.angle.target_deg", self.ppms_motor_target_var, "str", ()),
+            ("manual.angle.decel", self.ppms_motor_speed_var, "str", ()),
+        ]
+        return fields
+
+    def _ppms_last_fields(self) -> list[tuple[str, object, str, tuple]]:
+        """(key, variable, kind, choices) of the last settings: the PPMS
+        link first (the backend resets the port), then the preset's
+        values, the save box, the instruments and the lock-ins."""
+        fields = [
+            (
+                "connections.ppms_backend",
+                self.ppms_backend_var,
+                "str",
+                (PPMS_QDINSTRUMENT_BACKEND, PPMS_MULTIPYVU_BACKEND),
+            ),
+            ("connections.ppms_host", self.ppms_host_var, "str", ()),
+            ("connections.ppms_port", self.ppms_port_var, "port", ()),
+            *self._ppms_preset_fields(),
+            ("save.folder", self.ppms_save_folder_var, "str", ()),
+            ("save.file_name", self.ppms_file_name_var, "str", ()),
+            ("connections.6221_max_v", self.ppms_transport_compliance_var, "str", ()),
+        ]
+        for key, variable in self.ppms_resource_vars.items():
+            choices = PPMS_SR830_RESOURCE_OPTIONS if key in PPMS_SR830_KEYS else ()
+            fields.append((f"connections.resource.{key}", variable, "str", tuple(choices)))
+        harmonics = tuple(str(choice) for choice in PPMS_HARMONIC_CHOICES)
+        for key in PPMS_SR830_KEYS:
+            variable = self._ppms_harmonic_var(key)
+            if variable is not None:
+                fields.append((f"lockin.{key}.harmonic", variable, "str", harmonics))
+        for key, variable in self.ppms_lockin_selection.items():
+            fields.append((f"lockin.{key}.measure", variable, "bool", ()))
+        time_constant = getattr(self, "ppms_sr830_time_constant_var", None)
+        if time_constant is not None:
+            fields.append(
+                (
+                    "lockin.sr830_tc",
+                    time_constant,
+                    "str",
+                    tuple(STFMR_LOCKIN_SR830_TIME_CONSTANTS),
+                )
+            )
+        fields += [
+            ("zurich.device", self.zurich_resource, "str", ()),
+            (
+                "zurich.reference",
+                self.zurich_reference,
+                "str",
+                tuple(NONLOCAL_MFLI_REFERENCE_INPUTS),
+            ),
+            ("zurich.harmonic", self.zurich_harmonic, "str", ("1", "2", "3", "1+2", "1+2+3")),
+            ("zurich.tc_s", self.zurich_timeconstant, "str", ()),
+        ]
+        return fields
+
+    @staticmethod
+    def _ppms_read_field(variable, kind: str):
+        """The variable's value as saved; None when it cannot be read (a
+        port box holding text)."""
+        try:
+            value = variable.get()
+        except (tk.TclError, ValueError, TypeError):
+            return None
+        if kind == "bool":
+            return bool(value)
+        if kind == "port":
+            try:
+                return int(value)
+            except (TypeError, ValueError):
+                return None
+        return str(value)
+
+    @staticmethod
+    def _ppms_accepts(value, kind: str, choices: tuple) -> bool:
+        """Whether a remembered value may go into a box of this kind."""
+        if kind == "bool":
+            return isinstance(value, bool)
+        if kind == "port":
+            return (
+                isinstance(value, int)
+                and not isinstance(value, bool)
+                and 1 <= value <= 65535
+            )
+        if not isinstance(value, str):
+            return False
+        return not choices or value in choices
+
+    def _ppms_values(self, fields) -> dict[str, object]:
+        values = {}
+        for key, variable, kind, _choices in fields:
+            value = self._ppms_read_field(variable, kind)
+            if value is not None:
+                values[key] = value
+        return values
+
+    def _ppms_fill_values(self, fields, values: dict) -> list[str]:
+        """Put the remembered values into their boxes; return the keys
+        filled.  A value of the wrong kind, or not one of its box's
+        choices, is skipped (its box keeps what it shows)."""
+        filled = []
+        self._ppms_filling_values = True
+        try:
+            for key, variable, kind, choices in fields:
+                if key not in values:
+                    continue
+                value = values[key]
+                if not self._ppms_accepts(value, kind, choices):
+                    continue
+                variable.set(value)
+                filled.append(key)
+                if key == "connections.ppms_backend":
+                    self._on_ppms_backend_changed()
+                elif key == "scan.mode":
+                    # The mode's own rows and defaults first; the
+                    # remembered row values follow.
+                    change_mode = getattr(self, "ppms_change_scan_mode", None)
+                    if callable(change_mode):
+                        change_mode()
+        finally:
+            self._ppms_filling_values = False
+        if "scan.acquire_s" in filled:
+            mode = str(self.ppms_simple_mode.get())
+            default = f"{PPMS_TEMPERATURE_ACQUISITION_S if mode == 'Temperature' else PPMS_ACQUISITION_S:g}"
+            self.ppms_acquisition_default_shown = (
+                default
+                if str(self.ppms_acquisition_time_var.get()).strip() == default
+                else None
+            )
+        if "lockin.sr830_tc" in filled:
+            # Nothing is connected yet at start; Connect sets this choice.
+            if not any(
+                getattr(self.state.ppms_instrument_controllers.get(key), "connected", False)
+                for key in PPMS_SR830_KEYS
+            ):
+                self.ppms_sr830_time_constant_applied = str(
+                    self.ppms_sr830_time_constant_var.get()
+                )
+        if any(key.startswith("lockin.") for key in filled):
+            self._on_ppms_measure_changed()
+        self._refresh_ppms_preset_shown()
+        return filled
+
+    # --- the Preset row of the Scan card ---
+
+    def _build_ppms_preset_row(self, scan, row: int) -> None:
+        self.ppms_preset_selected: str | None = None
+        self.ppms_preset_shown_var = tk.StringVar(value="")
+        ttk.Label(scan, text="Preset", style="PPMSRowName.TLabel").grid(
+            row=row, column=0, sticky="w", pady=(0, self._ppms_px(6))
+        )
+        combo = ttk.Combobox(
+            scan,
+            textvariable=self.ppms_preset_shown_var,
+            values=tuple(self._ppms_preset_names()),
+            state="readonly",
+            width=10,
+        )
+        combo.grid(
+            row=row, column=1, columnspan=2, sticky="ew", padx=2,
+            pady=(0, self._ppms_px(6)),
+        )
+        combo.bind("<<ComboboxSelected>>", self._on_ppms_preset_chosen)
+        for sequence in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
+            combo.bind(sequence, lambda _event: "break")
+        attach_tooltip(
+            combo,
+            "Saved Scan and Manual values: choose one to fill in the boxes "
+            "(nothing is set or started)",
+        )
+        self.ppms_control_widgets.append(combo)
+        self.ppms_preset_combo = combo
+        save = ttk.Button(
+            scan, text="Save…", style="Compact.TButton", command=self.save_ppms_preset
+        )
+        save.grid(row=row, column=3, sticky="ew", padx=2, pady=(0, self._ppms_px(6)))
+        delete = ttk.Button(
+            scan, text="Delete", style="Compact.TButton", command=self.delete_ppms_preset
+        )
+        delete.grid(row=row, column=4, sticky="ew", padx=2, pady=(0, self._ppms_px(6)))
+        self.ppms_preset_save_button = save
+        self.ppms_preset_delete_button = delete
+        # Locked while a scan runs, like the boxes, but usable before
+        # anything is connected.
+        self.ppms_control_widgets += [save, delete]
+        self.ppms_editable_buttons = getattr(self, "ppms_editable_buttons", [])
+        self.ppms_editable_buttons += [save, delete]
+
+    def _ppms_settings_store(self) -> PPMSSettingsStore | None:
+        store = getattr(getattr(self, "shell", None), "settings_store", None)
+        return store if isinstance(store, PPMSSettingsStore) else None
+
+    def _ppms_preset_names(self) -> list[str]:
+        store = self._ppms_settings_store()
+        return store.preset_names() if store is not None else []
+
+    def _ppms_preset_edited(self, name: str) -> bool:
+        store = self._ppms_settings_store()
+        saved = store.presets.get(name) if store is not None else None
+        if saved is None:
+            return True
+        current = self._ppms_values(self._ppms_preset_fields())
+        return any(
+            key in current and str(current[key]).strip() != str(value).strip()
+            for key, value in saved.items()
+        )
+
+    def _refresh_ppms_preset_shown(self, *_args) -> None:
+        """The Preset box: the preset's name, "(edited)" after a box was
+        changed, empty when none was chosen or it was deleted."""
+        if getattr(self, "_ppms_filling_values", False):
+            return
+        shown = getattr(self, "ppms_preset_shown_var", None)
+        if shown is None:
+            return
+        names = self._ppms_preset_names()
+        combo = getattr(self, "ppms_preset_combo", None)
+        if combo is not None:
+            combo.configure(values=tuple(names))
+        name = getattr(self, "ppms_preset_selected", None)
+        if name not in names:
+            self.ppms_preset_selected = name = None
+        text = "" if name is None else (
+            f"{name} (edited)" if self._ppms_preset_edited(name) else name
+        )
+        if shown.get() != text:
+            shown.set(text)
+
+    def _watch_ppms_preset_fields(self) -> None:
+        if getattr(self, "ppms_preset_shown_var", None) is None:
+            return  # a page built without its Scan card (tests)
+        for _key, variable, _kind, _choices in self._ppms_preset_fields():
+            variable.trace_add("write", self._refresh_ppms_preset_shown)
+
+    def _on_ppms_preset_chosen(self, _event=None) -> None:
+        store = self._ppms_settings_store()
+        name = str(self.ppms_preset_shown_var.get())
+        values = store.presets.get(name) if store is not None else None
+        if values is None or self.state.scan_running:
+            self._refresh_ppms_preset_shown()
+            return
+        self.ppms_preset_selected = name
+        filled = self._ppms_fill_values(self._ppms_preset_fields(), values)
+        self.shell.thread_log(
+            f"PPMS preset {name!r} filled in ({len(filled)} values; nothing was set or started)"
+        )
+
+    def save_ppms_preset(self) -> None:
+        title = "Save preset"
+        store = self._ppms_settings_store()
+        if store is None:
+            messagebox.showerror(
+                title, "Presets cannot be saved in this window.", parent=self.root
+            )
+            return
+        typed = simpledialog.askstring(
+            title,
+            "Name for the current Scan and Manual values\n"
+            f"(at most {PRESET_NAME_MAX_CHARS} characters):",
+            initialvalue=getattr(self, "ppms_preset_selected", None) or "",
+            parent=self.root,
+        )
+        if typed is None:
+            return
+        try:
+            name = validate_preset_name(typed)
+        except ValueError as error:
+            messagebox.showerror(title, str(error), parent=self.root)
+            return
+        values = self._ppms_values(self._ppms_preset_fields())
+        if name in store.presets:
+            if store.presets[name] == values:
+                self.ppms_preset_selected = name
+                self._refresh_ppms_preset_shown()
+                return
+            if not messagebox.askyesno(
+                "Replace preset",
+                f"A preset named “{name}” already exists.\n\n"
+                "Replace its values with the ones shown now?",
+                icon="warning",
+                default="no",
+                parent=self.root,
+            ):
+                return
+        try:
+            name = store.save_preset(name, values)
+        except SettingsError as error:
+            self.shell.thread_log(f"PPMS preset {name!r} not saved: {error}")
+            messagebox.showerror("Preset not saved", str(error), parent=self.root)
+            return
+        self.ppms_preset_selected = name
+        self._refresh_ppms_preset_shown()
+        self.shell.thread_log(
+            f"PPMS preset {name!r} saved to {store.presets_file.path}"
+        )
+
+    def delete_ppms_preset(self) -> None:
+        title = "Delete preset"
+        store = self._ppms_settings_store()
+        name = getattr(self, "ppms_preset_selected", None)
+        if store is None or name is None or name not in store.presets:
+            messagebox.showinfo(
+                title, "Choose the preset to delete first.", parent=self.root
+            )
+            return
+        if not messagebox.askyesno(
+            title,
+            f"Delete the preset “{name}”?\n\nThe boxes keep what they show.",
+            icon="warning",
+            default="no",
+            parent=self.root,
+        ):
+            return
+        try:
+            store.delete_preset(name)
+        except SettingsError as error:
+            self.shell.thread_log(f"PPMS preset {name!r} not deleted: {error}")
+            messagebox.showerror("Preset not deleted", str(error), parent=self.root)
+            return
+        self.ppms_preset_selected = None
+        self._refresh_ppms_preset_shown()
+        self.shell.thread_log(f"PPMS preset {name!r} deleted")
+
+    # --- the last settings ---
+
+    def restore_ppms_last_settings(self) -> None:
+        """Fill in the boxes from the last settings (at start).  Problems
+        reading the files are shown once the window is up."""
+        store = self._ppms_settings_store()
+        if store is None or getattr(self, "ppms_preset_shown_var", None) is None:
+            return
+        values = store.load()
+        filled = self._ppms_fill_values(self._ppms_last_fields(), values)
+        name = values.get("preset.selected")
+        if isinstance(name, str) and name in store.presets:
+            self.ppms_preset_selected = name
+        self._refresh_ppms_preset_shown()
+        if filled:
+            self.shell.thread_log(
+                f"PPMS: {len(filled)} settings from the last session filled in from "
+                f"{store.last_file.path} (nothing connected or started)"
+            )
+        for warning in store.warnings:
+            self.shell.thread_log(f"PPMS settings warning: {warning}")
+        if store.warnings:
+            text = "\n\n".join(store.warnings)
+            try:
+                # Once the window is up.
+                self.root.after(
+                    800,
+                    lambda: messagebox.showwarning("PPMS settings", text, parent=self.root),
+                )
+            except (tk.TclError, AttributeError):
+                pass
+
+    def save_ppms_last_settings(self) -> str | None:
+        """Save the boxes as the last settings; the error text if that
+        failed (also in the log), None when saved or there is nowhere to
+        save."""
+        store = self._ppms_settings_store()
+        if store is None:
+            return None
+        values = self._ppms_values(self._ppms_last_fields())
+        name = getattr(self, "ppms_preset_selected", None)
+        if name:
+            values["preset.selected"] = name
+        try:
+            store.save_last(values, app_version=APP_VERSION)
+        except SettingsError as error:
+            self.shell.thread_log(f"PPMS settings not saved: {error}")
+            return str(error)
+        return None
+
+    def _ppms_chosen_folder(self) -> str:
+        folder = getattr(self, "ppms_save_folder_var", None)
+        text = str(folder.get()).strip() if folder is not None else ""
+        return text if text and Path(text).is_dir() else ""
+
+    def _choose_ppms_save_folder(self) -> str:
+        """The folder picker; the folder chosen, or "" when cancelled."""
+        current = str(self.ppms_save_folder_var.get()).strip()
+        where = {"initialdir": current} if current and Path(current).is_dir() else {}
+        folder = filedialog.askdirectory(
+            parent=self.root, title="Select the folder for the PPMS run", **where
+        )
+        if folder:
+            self.ppms_save_folder_var.set(str(folder))
+        return str(folder or "")
+
+    # --- the Manual card ---
+
+    def _build_ppms_manual_card(self, left) -> None:
+        pad = self._ppms_px(10)
+        manual = ttk.LabelFrame(
+            left, text="", style="Card.TLabelframe",
+            padding=(self._ppms_px(14), self._ppms_px(10)),
+        )
+        manual.grid(row=1, column=0, sticky="nsew", pady=(self._ppms_px(10), 0))
+        manual.columnconfigure(0, weight=1)
+        self.ppms_manual_card = manual
+        header = ttk.Frame(manual)
+        header.grid(row=0, column=0, sticky="ew")
+        header.columnconfigure(1, weight=1)
+        ttk.Label(header, text="Manual", style="PPMSCardTitle.TLabel").grid(
+            row=0, column=0, sticky="w"
+        )
+        self.ppms_manual_note_var = tk.StringVar(value="")
+        note = ttk.Label(header, style="PPMSLock.TLabel", width=1, anchor="e")
+        note.grid(row=0, column=1, sticky="ew", padx=(self._ppms_px(8), 0))
+        show_trimmed(note, self.ppms_manual_note_var)
+        self.ppms_manual_header = header
+
+        def row_frame(row: int, name: str):
+            ttk.Separator(manual, orient="horizontal").grid(
+                row=2 * row - 1, column=0, sticky="ew", pady=(self._ppms_px(3), 0)
+            )
+            frame = ttk.Frame(manual)
+            frame.grid(row=2 * row, column=0, sticky="nsew")
+            manual.rowconfigure(2 * row, weight=1)
+            self._ppms_card_grid(frame)
+            frame.rowconfigure(0, weight=1)
+            frame.rowconfigure(3, weight=1)
+            ttk.Label(frame, text=name, style="PPMSRowName.TLabel").grid(
+                row=2, column=0, sticky="w"
+            )
+            return frame
+
+        self.ppms_manual_captions = []
+
+        def entry(frame, column, caption, variable, target=None):
+            shown = ttk.Label(frame, text=caption, style="PPMSCaption.TLabel")
+            shown.grid(row=1, column=column, sticky="w", padx=2)
+            self.ppms_manual_captions.append(shown)
+            widget = ttk.Entry(frame, textvariable=variable, width=6)
+            # The caption also shows on the field itself, for a short
+            # window that leaves the captions out.
+            attach_tooltip(widget, caption)
+            widget.grid(row=2, column=column, sticky="ew", padx=2, pady=(0, 2))
+            self.ppms_control_widgets.append(widget)
+            if target:
+                self.ppms_scan_target_widgets.setdefault(target, []).append(widget)
+            return widget
+
+        def button(frame, column, text, command, target=None, *, control=True, accent=True):
+            # Set / On / Move in blue, as in the mockup; Off is red (its
+            # role), Persist plain.
+            options = (
+                {"style": self._ppms_style("Accent.TButton", "TButton")} if accent else {}
+            )
+            widget = ttk.Button(frame, text=text, command=command, width=4, **options)
+            widget.grid(row=2, column=column, sticky="ew", padx=2, pady=(0, 2))
+            if control:
+                self.ppms_control_widgets.append(widget)
+            if target:
+                self.ppms_scan_target_widgets.setdefault(target, []).append(widget)
+            return widget
+
+        temperature = row_frame(1, "Temp")
+        entry(temperature, 1, "Target (K)", self.ppms_temperature_target_var, "Temperature")
+        entry(temperature, 2, "Rate (K/min)", self.ppms_temperature_rate_var)
+        button(temperature, 4, "Set", self.set_ppms_temperature, "Temperature")
+
+        field = row_frame(2, "Field")
+        entry(field, 1, "Target (Oe)", self.ppms_field_target_var, "Field")
+        entry(field, 2, "Rate (Oe/s)", self.ppms_field_rate_var)
+        self.ppms_persistent_button = button(
+            field, 3, "Persist", self.switch_ppms_persistent, accent=False
+        )
+        button(field, 4, "Set", self.set_ppms_field, "Field")
+
+        current = row_frame(3, "Current")
+        entry(current, 1, "Amp (mA)", self.ppms_transport_current_var, "Current")
+        entry(current, 2, "Freq (Hz)", self.ppms_transport_frequency_var, "Frequency")
+        self.ppms_current_off_button = button(
+            current, 3, "Off", self.ppms_sources_off, control=False, accent=False
+        )
+        button(current, 4, "On", self._ppms_set_current_direct, "Current")
+
+        angle = row_frame(4, "Angle")
+        entry(angle, 1, "Target (°)", self.ppms_motor_target_var, "Angle")
+        entry(angle, 2, "Decel (0–14)", self.ppms_motor_speed_var)
+        self.ppms_motor_move_button = button(
+            angle, 4, "Move", lambda: self._ppms_motor_action("move"), "Angle",
+            control=False,
+        )
+
+    # --- the Instruments bar ---
+
+    def _build_ppms_instruments_bar(self, master) -> None:
+        """The Instruments status, on the Connections page under the
+        table (Jack, 2026-12-12)."""
+        bar = ttk.LabelFrame(
+            master, text="", style="Card.TLabelframe",
+            padding=(self._ppms_px(16), self._ppms_px(10)),
+        )
+        bar.grid(row=1, column=0, sticky="ew", pady=(self._ppms_px(14), 0))
+        bar.columnconfigure(0, weight=1)
+        self.ppms_instruments_bar = bar
+        top = ttk.Frame(bar)
+        top.grid(row=0, column=0, sticky="w")
+        self.ppms_instruments_count_var = tk.StringVar(value="Instruments 0/7")
+        ttk.Label(
+            top, textvariable=self.ppms_instruments_count_var, style="PPMSRowName.TLabel"
+        ).grid(row=0, column=0, sticky="w")
+        dot = self._ppms_px(9)
+        gap = self._ppms_px(5)
+        dots = tk.Canvas(
+            top,
+            width=len(PPMS_INSTRUMENT_NAMES) * (dot + gap),
+            height=dot + 2,
+            highlightthickness=0,
+            background=THEME_COLORS["surface"],
+        )
+        dots.grid(row=0, column=1, sticky="w", padx=(self._ppms_px(8), 0))
+        self.ppms_instrument_dots = dots
+        self.ppms_instrument_dot_items = {}
+        for index, (key, _name) in enumerate(PPMS_INSTRUMENT_NAMES):
+            x = index * (dot + gap) + 1
+            self.ppms_instrument_dot_items[key] = dots.create_oval(
+                x, 1, x + dot, 1 + dot, fill=PPMS_DOT_COLORS["off"], outline=""
+            )
+        dots.bind("<Motion>", self._ppms_dot_hover, add="+")
+        dots.bind("<Leave>", lambda _event: self._refresh_ppms_instruments_bar(), add="+")
+        self.ppms_instruments_note_var = tk.StringVar(value="")
+        note = ttk.Label(bar, style="PPMSCaption.TLabel", width=1)
+        note.grid(row=1, column=0, sticky="ew")
+        show_trimmed(note, self.ppms_instruments_note_var)
+        self.ppms_instruments_note = note
+
+    def _ppms_instrument_states(self) -> dict[str, bool]:
+        controllers = self.state.ppms_instrument_controllers
+        states = {"ppms": bool(self.state.ppms_environment_controller.connected)}
+        for key, _name in PPMS_INSTRUMENT_NAMES[1:-1]:
+            controller = controllers.get(key)
+            states[key] = bool(controller is not None and controller.connected)
+        states["zurich"] = bool(self.state.zurich_controller.mfli_connected)
+        return states
+
+    def _ppms_scan_missing(self) -> list[str]:
+        """The instruments the chosen scan needs that are not connected: the
+        PPMS, the 6221 and every lock-in ticked Measure."""
+        states = self._ppms_instrument_states()
+        names = dict(PPMS_INSTRUMENT_NAMES)
+        needed = ["ppms", "6221"] + [
+            key
+            for key in (*self._ppms_sr830_keys(), "zurich")
+            if key in self.ppms_lockin_selection and self.ppms_lockin_selection[key].get()
+        ]
+        return [names[key] for key in needed if not states.get(key)]
+
+    def _refresh_ppms_instruments_bar(self, *_args) -> None:
+        if not hasattr(self, "ppms_instrument_dots"):
+            return
+        states = self._ppms_instrument_states()
+        missing = self._ppms_scan_missing()
+        names = dict(PPMS_INSTRUMENT_NAMES)
+        connected = sum(states.values())
+        self.ppms_instruments_count_var.set(
+            f"Instruments {connected}/{len(PPMS_INSTRUMENT_NAMES)}"
+        )
+        for key, item in self.ppms_instrument_dot_items.items():
+            color = (
+                PPMS_DOT_COLORS["on"]
+                if states.get(key)
+                else PPMS_DOT_COLORS["fault"]
+                if names[key] in missing
+                else PPMS_DOT_COLORS["off"]
+            )
+            self.ppms_instrument_dots.itemconfigure(item, fill=color)
+        offline = [names[key] for key, _name in PPMS_INSTRUMENT_NAMES if not states.get(key)]
+        safety = bool(self.ppms_control_safety_var.get())
+        if missing:
+            text = "Needed for this scan: " + ", ".join(missing) + " not connected"
+        elif not safety:
+            text = "Tick Safe to control below"
+        elif offline:
+            text = ", ".join(offline) + " not connected"
+        else:
+            text = "All connected"
+        self.ppms_instruments_note_var.set(text)
+        self.ppms_instruments_note.configure(
+            style="PPMSError.TLabel" if missing or not safety else "PPMSCaption.TLabel"
+        )
+        blockers = tuple(missing) + (() if safety else ("safety",))
+        self.ppms_missing_shown = blockers
+
+    def _ppms_dot_hover(self, event) -> None:
+        dot = self._ppms_px(9) + self._ppms_px(5)
+        index = int(getattr(event, "x", 0)) // max(1, dot)
+        if not 0 <= index < len(PPMS_INSTRUMENT_NAMES):
+            return
+        key, name = PPMS_INSTRUMENT_NAMES[index]
+        state = "connected" if self._ppms_instrument_states().get(key) else "not connected"
+        self.ppms_instruments_note_var.set(f"{name}: {state}")
+
+    # --- the Connections panel ---
+
+    def _ppms_connection_row(self, panel, row, lamp_key, text, status_var):
+        """One instrument on one line, as in the mockup: its lamp and name,
+        its address (and, for a lock-in, its harmonic and Measure), its
+        status, and one Connect / Disconnect button."""
+        pady = (self._ppms_px(6), self._ppms_px(6))
+        lamp = self.shell._create_connection_indicator(panel, lamp_key)
+        lamp.grid(row=row, column=0, sticky="w", pady=pady)
+        name = ttk.Label(panel, text=text, style="PPMSRowName.TLabel")
+        name.grid(row=row, column=0, sticky="w", padx=(self._ppms_px(16), self._ppms_px(6)),
+                  pady=pady)
+        details = ttk.Frame(panel)
+        details.grid(row=row, column=1, sticky="w", padx=2, pady=pady)
+        status = ttk.Label(panel, style="PPMSStatus.TLabel", width=1)
+        status.grid(row=row, column=2, sticky="ew", padx=(self._ppms_px(8), 2), pady=pady)
+        show_trimmed(status, status_var)
+        return lamp, name, status, details
+
+    def _ppms_toggle_pair(self, panel, row, connect, disconnect):
+        """Connect and Disconnect share one cell; one shows at a time."""
+        for button in (connect, disconnect):
+            button.grid(row=row, column=3, sticky="ew", padx=(2, 0),
+                        pady=(self._ppms_px(6), self._ppms_px(6)))
+        disconnect.grid_remove()
+        pairs = getattr(self, "ppms_connection_toggles", None)
+        if pairs is None:
+            pairs = self.ppms_connection_toggles = []
+        pairs.append((connect, disconnect))
+
+    def _sync_ppms_connection_toggles(self) -> None:
+        """Show Disconnect for each connected instrument, Connect for the
+        others."""
+        if not getattr(self, "ppms_connection_toggles", None):
+            return
+        try:
+            states = self._ppms_instrument_states()
+        except Exception:
+            return
+        keys = {}
+        if hasattr(self, "ppms_connect_button"):
+            keys["ppms"] = (self.ppms_connect_button, self.ppms_disconnect_button)
+        for key, button in getattr(self, "ppms_device_connect_buttons", {}).items():
+            keys[key] = (button, self.ppms_device_disconnect_buttons[key])
+        if hasattr(self, "zurich_connect_button"):
+            keys["zurich"] = (self.zurich_connect_button, self.zurich_disconnect_button)
+        for key, (connect, disconnect) in keys.items():
+            try:
+                if states.get(key):
+                    connect.grid_remove()
+                    disconnect.grid()
+                else:
+                    disconnect.grid_remove()
+                    connect.grid()
+            except (tk.TclError, AttributeError, TypeError):
+                continue
+
+    def _ppms_lockin_status(self, status_var, range_var):
+        """A lock-in's status with its input range: "Locked · 100 mV"."""
+        shown = tk.StringVar(value=str(status_var.get()))
+
+        def refresh(*_args) -> None:
+            status = str(status_var.get())
+            scale = str(range_var.get()).replace("Autorange", "").strip()
+            connected = status not in ("Not connected", "")
+            shown.set(f"{status} · {scale}" if connected and scale and scale != "ON" else status)
+
+        status_var.trace_add("write", refresh)
+        range_var.trace_add("write", refresh)
+        refresh()
+        return shown
+
+    def _make_ppms_connections_window(self, outer):
+        """Connections is a page of its own, the first tab before Measure
+        and Log (Jack, 2026-12-12: connect first, then measure), so the
+        Measure page never changes when it is shown."""
+        tab = getattr(self.shell, "connections_tab", None)
+        if isinstance(tab, tk.Misc):
+            return tab
+        # Stand-in widgets in the tests have no real notebook.
+        return ttk.Frame(outer)
+
+    def _build_ppms_connections_panel(self, outer) -> None:
+        """The Connections window (2026-12-12 mockup's card): a header with
+        Connect all, a caption, one line per instrument, the shared lock-in
+        settings in a footer, and the one error line."""
+        window = self._make_ppms_connections_window(outer)
+        column = ttk.Frame(window)
+        column.grid(row=0, column=0, sticky="nw",
+                    padx=self._ppms_px(20), pady=self._ppms_px(18))
+        self.ppms_connections_column = column
+        panel = ttk.LabelFrame(
+            column,
+            text="",
+            style="Card.TLabelframe",
+            padding=(self._ppms_px(18), self._ppms_px(14)),
+        )
+        panel.grid(row=0, column=0, rowspan=3, sticky="new")
+        self.ppms_connections_window = window
+        self.ppms_connections_frame = panel
+        panel.columnconfigure(0, minsize=self._ppms_px(120))
+        panel.columnconfigure(1, weight=1)
+        panel.columnconfigure(2, minsize=self._ppms_px(150))
+        panel.columnconfigure(3, minsize=self._ppms_px(96))
+        self.ppms_instruments_frame = panel
         labels = {
             "6221": "Keithley 6221",
             "2400": "Keithley 2400",
             **PPMS_SR830_LABELS,
         }
+
+        header = ttk.Frame(panel)
+        header.grid(row=0, column=0, columnspan=4, sticky="ew")
+        header.columnconfigure(1, weight=1)
+        self.ppms_connections_header = header
+        ttk.Label(header, text="Connections", style="PPMSCardTitle.TLabel").grid(
+            row=0, column=0, sticky="w"
+        )
+        self.ppms_connect_all_button = ttk.Button(
+            header,
+            text="Connect all",
+            style=self._ppms_style("Accent.Compact.TButton", "Compact.TButton"),
+            command=self.connect_all_ppms_instruments,
+        )
+        self.ppms_connect_all_button.grid(row=0, column=2, sticky="e")
+        ttk.Button(
+            header, text="Go to Measure", style="Compact.TButton",
+            command=lambda: self.show_ppms_connections(False),
+        ).grid(row=0, column=3, sticky="e", padx=(self._ppms_px(6), 0))
+        ttk.Label(
+            panel,
+            text=(
+                "A wrong address shows an error within 3 s."
+            ),
+            style="PPMSCaption.TLabel",
+        ).grid(row=1, column=0, columnspan=4, sticky="w",
+               pady=(self._ppms_px(2), self._ppms_px(6)))
+        ttk.Separator(panel, orient="horizontal").grid(
+            row=2, column=0, columnspan=4, sticky="ew"
+        )
+
+        # PPMS: its IP and port.
+        first = 3
+        ppms_lamp, _name, _status, address = self._ppms_connection_row(
+            panel, first, "ppms_environment", "PPMS", self.ppms_connection_var
+        )
+        self.ppms_environment_lamp = ppms_lamp
+        self.ppms_host_entry = ttk.Combobox(
+            address, textvariable=self.ppms_host_var, values=PPMS_HOST_CHOICES, width=13
+        )
+        self.ppms_host_entry.grid(row=0, column=0)
+        self.ppms_host_label = ttk.Label(address, text=":")
+        self.ppms_host_label.grid(row=0, column=1, padx=2)
+        self.ppms_port_entry = ttk.Spinbox(
+            address, from_=1, to=65535, textvariable=self.ppms_port_var, width=6
+        )
+        self.ppms_port_entry.grid(row=0, column=2)
+        self.ppms_connect_button = ttk.Button(
+            panel, text="Connect", style="Compact.TButton",
+            command=self.connect_ppms_environment,
+        )
+        self.ppms_disconnect_button = ttk.Button(
+            panel, text="Disconnect", style="Compact.TButton",
+            command=self.disconnect_ppms_environment, state="disabled",
+        )
+        self._ppms_toggle_pair(panel, first, self.ppms_connect_button, self.ppms_disconnect_button)
+
         self.ppms_instrument_cells = {}
-        for key, cell_row, cell_column in (
-            ("6221", 0, 0),
-            ("830_a", 0, 1),
-            ("2400", 1, 0),
-            ("830_b", 1, 1),
-            ("830_c", 2, 1),
-        ):
-            cell = ttk.Frame(instruments)
-            cell.grid(row=cell_row, column=cell_column, sticky="ew", padx=2)
-            name = ttk.Label(cell, text=f"{labels[key]}:")
-            name.grid(row=0, column=0, sticky="e", pady=2)
+        for index, key in enumerate(("6221", "2400", *PPMS_SR830_KEYS), 1):
+            row = first + index
+            if key in PPMS_SR830_KEYS:
+                range_var = tk.StringVar(value="Autorange ON")
+                self.ppms_sr830_range_vars[key] = range_var
+                shown_var = self._ppms_lockin_status(
+                    self._ppms_compact_status(self.ppms_xy_vars[key]), range_var
+                )
+            else:
+                shown_var = self.ppms_device_connection_vars[key]
+            lamp, name, status_lbl, cell = self._ppms_connection_row(
+                panel, row, f"ppms_{key}", labels[key], shown_var
+            )
             if key in PPMS_SR830_KEYS:
                 entry = ttk.Combobox(
                     cell,
                     textvariable=self.ppms_resource_vars[key],
                     values=PPMS_SR830_RESOURCE_OPTIONS,
                     state="readonly",
-                    width=16,
+                    width=15,
                 )
             else:
                 entry = ttk.Entry(
-                    cell, textvariable=self.ppms_resource_vars[key], width=18
+                    cell, textvariable=self.ppms_resource_vars[key], width=16
                 )
-            entry.grid(row=0, column=1, sticky="w", padx=(0, 3), pady=2)
+            entry.grid(row=0, column=0, sticky="w")
             self.ppms_device_resource_widgets[key] = entry
             connect_button = ttk.Button(
-                cell,
+                panel,
                 text="Connect",
+                style="Compact.TButton",
                 command=lambda selected=key: self.connect_ppms_device(selected),
-                width=8,
             )
-            connect_button.grid(row=0, column=3, padx=2, pady=2)
             disconnect_button = ttk.Button(
-                cell,
+                panel,
                 text="Disconnect",
+                style="Compact.TButton",
                 state="disabled",
                 command=lambda selected=key: self.disconnect_ppms_device(selected),
-                width=10,
             )
-            disconnect_button.grid(row=0, column=4, padx=2, pady=2)
+            self._ppms_toggle_pair(panel, row, connect_button, disconnect_button)
             self.ppms_device_connect_buttons[key] = connect_button
             self.ppms_device_disconnect_buttons[key] = disconnect_button
-            lamp = self.shell._create_connection_indicator(cell, f"ppms_{key}")
-            lamp.grid(row=0, column=5, padx=(8, 1), pady=2)
-            shown_var = (
-                self._ppms_compact_status(self.ppms_xy_vars[key])
-                if key in PPMS_SR830_KEYS
-                else self.ppms_device_connection_vars[key]
-            )
-            status_lbl = ttk.Label(cell, textvariable=shown_var, width=13)
-            status_lbl.grid(row=0, column=6, sticky="w", padx=(1, 8), pady=2)
-            self.ppms_instrument_cells[key] = (
-                name,
-                f"{labels[key]}:",
-                entry,
-                lamp,
-                status_lbl,
-                shown_var,
-            )
+            extras = ttk.Frame(cell)
+            extras.grid(row=0, column=1, sticky="w", padx=(self._ppms_px(6), 0))
+            if key == "6221":
+                ttk.Label(extras, text="Max V", style="PPMSCaption.TLabel").grid(
+                    row=0, column=0, padx=(0, 3)
+                )
+                compliance = ttk.Entry(
+                    extras, textvariable=self.ppms_transport_compliance_var, width=5
+                )
+                compliance.grid(row=0, column=1)
+                self.ppms_control_widgets.append(compliance)
+            elif key in PPMS_SR830_KEYS:
+                self._build_ppms_lockin_choice(extras, key)
+            self.ppms_instrument_cells[key] = (name, labels[key], entry, lamp, status_lbl, shown_var)
+        self.ppms_zurich_row = first + 1 + len(("6221", "2400", *PPMS_SR830_KEYS))
 
-        tc_row = ttk.Frame(instruments)
-        tc_row.grid(row=2, column=0, columnspan=2, sticky="e")
+        # Under the rows: the settings every lock-in shares, the PPMS link
+        # and Read now, then the error line.
+        ttk.Separator(panel, orient="horizontal").grid(
+            row=self.ppms_zurich_row + 1, column=0, columnspan=4, sticky="ew",
+            pady=(self._ppms_px(6), 0),
+        )
+        footer = ttk.Frame(panel)
+        footer.grid(row=self.ppms_zurich_row + 2, column=0, columnspan=4, sticky="ew",
+                    pady=(self._ppms_px(8), 0))
+        footer.columnconfigure(0, weight=1)
+        self.ppms_connections_footer = footer
+        settings = ttk.Frame(footer)
+        settings.grid(row=0, column=0, sticky="w")
+        tc_row = ttk.Frame(settings)
+        tc_row.grid(row=0, column=0, sticky="w")
         self.ppms_sr830_tc_row = tc_row
         self._build_ppms_sr830_tc_choice(tc_row)
-
-        transport_plot = ttk.LabelFrame(
-            outer,
-            text="SR830-1 / SR830-2 / SR830-3 / Zurich: X, Y, θ vs scan variable",
-            padding=6,
+        self.ppms_zurich_footer = ttk.Frame(settings)
+        self.ppms_zurich_footer.grid(row=0, column=1, sticky="w", padx=(self._ppms_px(14), 0))
+        link = ttk.Frame(footer)
+        link.grid(row=1, column=0, sticky="w", pady=(self._ppms_px(6), 0))
+        ttk.Label(link, text="PPMS via").grid(row=0, column=0, padx=(0, 3))
+        self.ppms_backend_combo = ttk.Combobox(
+            link,
+            textvariable=self.ppms_backend_var,
+            values=(PPMS_QDINSTRUMENT_BACKEND, PPMS_MULTIPYVU_BACKEND),
+            state="readonly",
+            width=19,
         )
-        transport_plot.grid(row=3, column=0, sticky="nsew")
-        transport_plot.rowconfigure(0, weight=1)
-        transport_plot.columnconfigure(0, weight=1)
+        self.ppms_backend_combo.grid(row=0, column=1)
+        self.ppms_backend_combo.bind(
+            "<<ComboboxSelected>>", self._on_ppms_backend_changed, add="+"
+        )
+        self.ppms_read_button = ttk.Button(
+            link, text="Read now", style="Compact.TButton",
+            command=self.read_ppms_environment_once, state="disabled",
+        )
+        self.ppms_read_button.grid(row=0, column=2, padx=(self._ppms_px(8), 0))
 
-        self._build_compact_controls(control, scan, instruments, transport_plot)
+        self.ppms_connections_error_var = tk.StringVar(value="")
+        error = ttk.Label(panel, style="PPMSSmallError.TLabel", width=1)
+        error.grid(row=self.ppms_zurich_row + 3, column=0, columnspan=4, sticky="ew",
+                   pady=(self._ppms_px(4), 0))
+        show_trimmed(error, self.ppms_connections_error_var)
+        watched = [self.ppms_connection_var, *self.ppms_device_connection_vars.values(),
+                   self.zurich_status]
+        for variable in watched:
+            variable.trace_add("write", self._refresh_ppms_connections_error)
+        self._build_ppms_instruments_bar(column)
+        self._build_ppms_safety_card(column)
+        self._ppms_bigger_fonts(column)
+        self.ppms_connections_stacked = None
+        if isinstance(window, tk.Misc) and isinstance(column, tk.Misc):
+            window.bind("<Configure>", self._arrange_ppms_connections, add="+")
 
+    def _build_ppms_safety_card(self, master) -> None:
+        """Safe to control, large, at the bottom of the Connections page
+        (Jack, 2026-12-12).  Until the PPMS is connected a red line says
+        "Connect the PPMS first" in its place; ticking it un-greys the
+        buttons on the Measure page, and a disconnect clears it."""
+        card = ttk.LabelFrame(
+            master, text="", style="Card.TLabelframe",
+            padding=(self._ppms_px(18), self._ppms_px(14)),
+        )
+        card.grid(row=2, column=0, sticky="ew", pady=(self._ppms_px(14), 0))
+        card.columnconfigure(0, weight=1)
+        self.ppms_safety_card = card
+        wait = ttk.Label(card, text="Connect the PPMS first", style="PPMSSafetyWait.TLabel")
+        wait.grid(row=0, column=0, sticky="w")
+        self.ppms_safety_wait_label = wait
+        check = ttk.Checkbutton(
+            card,
+            text="Safe to control",
+            variable=self.ppms_control_safety_var,
+            command=self._update_ppms_control_ui,
+            style="PPMSSafety.TCheckbutton",
+        )
+        check.grid(row=0, column=0, sticky="w")
+        check.grid_remove()
+        self.ppms_safety_check = check
+        for widget in (wait, check):
+            try:
+                widget._look_keep = True
+            except (AttributeError, TypeError):
+                pass
+        ttk.Label(
+            card,
+            text=(
+                "Tick when the sample, ranges, wiring and motor clearance are "
+                "checked and no other program is in control (MultiVu stays "
+                "usable). This un-greys Set, Move, On and Start on Measure."
+            ),
+            style="PPMSCaption.TLabel",
+            wraplength=self._ppms_px(420),
+            justify="left",
+        ).grid(row=1, column=0, sticky="w", pady=(self._ppms_px(6), 0))
+
+    def _arrange_ppms_connections(self, _event=None) -> None:
+        """Instruments and Safe to control go under the table when the page
+        is tall enough, and beside it when it is not (a laptop at 125 %)."""
+        column = self.ppms_connections_column
+        window = self.ppms_connections_window
+        try:
+            room = int(window.winfo_height())
+            if room <= 1:
+                return
+            gap = self._ppms_px(14)
+            need = (
+                self.ppms_connections_frame.winfo_reqheight()
+                + self.ppms_instruments_bar.winfo_reqheight()
+                + self.ppms_safety_card.winfo_reqheight()
+                + 2 * gap + 2 * self._ppms_px(18)
+            )
+            stacked = room >= need
+            if stacked == self.ppms_connections_stacked:
+                return
+            self.ppms_connections_stacked = stacked
+            if stacked:
+                self.ppms_connections_frame.grid_configure(rowspan=1)
+                self.ppms_instruments_bar.grid_configure(
+                    row=1, column=0, padx=0, pady=(gap, 0), sticky="ew")
+                self.ppms_safety_card.grid_configure(
+                    row=2, column=0, padx=0, pady=(gap, 0), sticky="ew")
+            else:
+                self.ppms_connections_frame.grid_configure(rowspan=3)
+                self.ppms_instruments_bar.grid_configure(
+                    row=0, column=1, padx=(gap, 0), pady=0, sticky="new")
+                self.ppms_safety_card.grid_configure(
+                    row=1, column=1, padx=(gap, 0), pady=(gap, 0), sticky="new")
+        except (tk.TclError, AttributeError, TypeError):
+            return
+
+    def _ppms_bigger_fonts(self, master) -> None:
+        """One size larger on the Connections page, which has the room
+        (Jack, 2026-12-12).  Each label, button and box gets a style one
+        point larger than its own (it inherits everything else)."""
+        if not isinstance(master, tk.Misc):
+            return
+        style = ttk.Style(self.root)
+        fonts = {}
+
+        def bigger(spec):
+            key = str(spec or "TkDefaultFont")
+            if key not in fonts:
+                try:
+                    actual = tkfont.Font(root=self.root, font=key).actual()
+                    size = int(actual.get("size", 10)) or 10
+                    size = size - 1 if size < 0 else size + 1
+                    fonts[key] = (actual.get("family", "TkDefaultFont"), size,
+                                  actual.get("weight", "normal"))
+                except (tk.TclError, ValueError, TypeError):
+                    fonts[key] = None
+            return fonts[key]
+
+        made = set()
+
+        def walk(parent):
+            for child in parent.winfo_children():
+                try:
+                    kind = child.winfo_class()
+                    if getattr(child, "_look_keep", False):
+                        continue
+                    if kind in ("TLabel", "TButton", "TCheckbutton", "TRadiobutton"):
+                        current = str(child.cget("style")) or kind
+                        if kind == "TButton" and current in BUTTON_BASE_STYLES:
+                            role = button_role(child.cget("text"))
+                            if role:
+                                current = button_role_style(role, current)
+                        own = str(child.cget("font")) if kind == "TLabel" else ""
+                        if own:
+                            font = bigger(own)
+                            if font:
+                                child.configure(font=font)
+                        else:
+                            name = "Conn." + current
+                            if name not in made:
+                                font = bigger(style.lookup(current, "font"))
+                                if font:
+                                    style.configure(name, font=font)
+                                made.add(name)
+                            child.configure(style=name)
+                    elif kind in ("TEntry", "TCombobox", "TSpinbox"):
+                        font = bigger(str(child.cget("font")))
+                        if font:
+                            child.configure(font=font)
+                except (tk.TclError, AttributeError):
+                    pass
+                walk(child)
+
+        try:
+            walk(master)
+        except (tk.TclError, AttributeError, TypeError):
+            pass
+
+    def _build_ppms_lockin_choice(self, master, key) -> None:
+        ttk.Label(master, text="H", style="PPMSCaption.TLabel").grid(row=0, column=0, padx=(0, 2))
+        widget = ttk.Combobox(
+            master,
+            values=PPMS_HARMONIC_CHOICES,
+            textvariable=self._ppms_harmonic_var(key),
+            state="readonly",
+            width=5,
+        )
+        widget.bind(
+            "<<ComboboxSelected>>",
+            lambda event, k=key: self._ppms_apply_selected_harmonic(k),
+        )
+        widget.grid(row=0, column=1)
+        self.ppms_lockin_choice_widgets.append((widget, "readonly"))
+        self.ppms_control_widgets.append(widget)
+        select = ttk.Checkbutton(
+            master,
+            text="Measure",
+            variable=self.ppms_lockin_selection[key],
+            command=self._on_ppms_measure_changed,
+        )
+        select.grid(row=0, column=2, padx=3)
+        self.ppms_control_widgets.append(select)
+        self.ppms_lockin_choice_widgets.append((select, "normal"))
+        self.shell._create_connection_indicator(master, f"ppms_ref_{key}").grid(
+            row=0, column=3, padx=(3, 1)
+        )
+
+    def _on_ppms_measure_changed(self) -> None:
+        self._refresh_ppms2_plot_layout()
+        self._refresh_ppms_instruments_bar()
+        if getattr(self, "_ui_built", False):
+            self._update_ppms_control_ui()
+
+    def _refresh_ppms_connections_error(self, *_args) -> None:
+        labels = {"6221": "Keithley 6221", "2400": "Keithley 2400", **PPMS_SR830_LABELS}
+        sources = [("PPMS", self.ppms_connection_var)] + [
+            (labels.get(key, key), variable)
+            for key, variable in self.ppms_device_connection_vars.items()
+        ] + [("Zurich", self.zurich_status)]
+        for name, variable in sources:
+            text = str(variable.get())
+            if text.lower().startswith(("failed", "connection failed", "error")):
+                self.ppms_connections_error_var.set(f"{name}: {text}")
+                return
+        self.ppms_connections_error_var.set("")
+
+    def show_ppms_connections(self, show: bool) -> None:
+        """Show the Connections page, or go back to Measure."""
+        tab = getattr(self, "ppms_connections_window", None)
+        notebook = getattr(self.shell, "notebook", None)
+        if tab is None:
+            return
+        if isinstance(tab, tk.Misc) and isinstance(notebook, ttk.Notebook):
+            try:
+                target = tab if show else self.ppms_tab
+                if str(notebook.select()) != str(target):
+                    notebook.select(target)
+            except tk.TclError:
+                pass
+        self._ppms_connections_shown(bool(show))
+
+    def _ppms_connections_shown(self, shown: bool) -> None:
+        self.ppms_connections_open = shown
+        button = getattr(self, "ppms_connections_button", None)
+        if button is None:
+            return
+        button.configure(
+            text="Connections ▴" if shown else "Connections ▸",
+            style=self._ppms_style("Accent.Compact.TButton", "Compact.TButton")
+            if shown
+            else "Compact.TButton",
+        )
+
+    def _ppms_tab_changed(self, _event=None) -> None:
+        notebook = getattr(self.shell, "notebook", None)
+        tab = getattr(self, "ppms_connections_window", None)
+        try:
+            self._ppms_connections_shown(str(notebook.select()) == str(tab))
+        except (tk.TclError, AttributeError):
+            pass
+
+    def _ppms_page_changed(self, _event=None) -> None:
+        """A size changed: fit the left column once, after Tk has finished
+        the change (doing it inside the event would start more of them)."""
+        if getattr(self, "_ppms_relayout_due", False):
+            return
+        try:
+            self._ppms_relayout_due = True
+            self.root.after_idle(self._ppms_relayout)
+        except Exception:
+            self._ppms_relayout_due = False
+
+    def _ppms_relayout(self) -> None:
+        self._ppms_relayout_due = False
+        self._fit_ppms_left_column()
+
+    def _fit_ppms_left_column(self, _event=None) -> None:
+        """A window too short for the left column (a laptop at 125 %
+        scaling) first leaves out the grey line under the file name, then
+        the small captions over the Manual fields (each field still shows
+        its caption when the pointer rests on it); both come back when
+        there is room."""
+        line = getattr(self, "ppms_save_preview_label", None)
+        left = getattr(self, "ppms_left_column", None)
+        captions = list(getattr(self, "ppms_manual_captions", []) or [])
+        if line is None or left is None:
+            return
+        try:
+            room = int(left.winfo_height())
+            need = int(left.winfo_reqheight())
+            if room <= 1:
+                return
+            line_shown = bool(line.winfo_manager())
+            captions_shown = bool(captions) and bool(captions[0].winfo_manager())
+            line_h = int(line.winfo_reqheight()) + self._ppms_px(3)
+            # One caption line per Manual row (two fields share a line).
+            captions_h = sum(
+                int(caption.winfo_reqheight()) for caption in captions[::2]
+            )
+            # What the column would need with everything shown; the choice
+            # depends only on that and on the room, so showing or hiding
+            # never starts another round for the same window.
+            full = need + (0 if line_shown else line_h)
+            full += 0 if (captions_shown or not captions) else captions_h
+            key = (room, full)
+            if key == getattr(self, "_ppms_fit_key", None):
+                return
+            self._ppms_fit_key = key
+            show_line = full <= room
+            show_captions = full - line_h <= room
+            if show_line != line_shown:
+                line.grid() if show_line else line.grid_remove()
+            if captions and show_captions != captions_shown:
+                for caption in captions:
+                    caption.grid() if show_captions else caption.grid_remove()
+        except Exception:
+            return
+
+    def _ppms_page_resized(self, _event=None) -> None:
+        self._ppms_page_changed()
+
+    def toggle_ppms_connections(self) -> None:
+        self.show_ppms_connections(not self.ppms_connections_open)
+
+    def connect_all_ppms_instruments(self) -> None:
+        """Connect every instrument that is not connected yet."""
+        if self.state.scan_running:
+            return
+        if (
+            not self.state.ppms_environment_controller.connected
+            and not self.state.environment_busy
+        ):
+            self.connect_ppms_environment()
+        for key in ("6221", "2400", *self._ppms_sr830_keys()):
+            controller = self.state.ppms_instrument_controllers.get(key)
+            if controller is not None and not controller.connected:
+                self.connect_ppms_device(key)
+        if not self.state.zurich_controller.mfli_connected and not self.state.zurich_busy:
+            self.connect_ppms2_zurich()
+
+    # --- the helium history (a click on the Helium reading) ---
+
+    def _build_ppms_helium_panel(self, outer) -> None:
+        panel = ttk.LabelFrame(outer, text="Helium level", padding=self._ppms_titled_padding())
+        self.ppms_helium_panel = panel
+        self.ppms_helium_panel_open = False
+        panel.columnconfigure(0, weight=1)
+        ttk.Label(panel, textvariable=self.ppms_helium_change_var).grid(
+            row=0, column=0, sticky="w"
+        )
+        self.ppms_helium_canvas = tk.Canvas(
+            panel, height=140, width=360, background="white", highlightthickness=0
+        )
+        self.ppms_helium_canvas.grid(row=1, column=0, sticky="nsew", pady=(4, 0))
+        self.ppms_helium_canvas.bind(
+            "<Configure>", lambda event: self._draw_ppms_helium_history()
+        )
+        ttk.Button(
+            panel, text="Close", style="Compact.TButton",
+            command=self._toggle_ppms_helium_panel,
+        ).grid(row=2, column=0, sticky="e", pady=(4, 0))
+
+    def _toggle_ppms_helium_panel(self) -> None:
+        panel = self.ppms_helium_panel
+        self.ppms_helium_panel_open = not self.ppms_helium_panel_open
+        if self.ppms_helium_panel_open:
+            cell = self.ppms_metric_cells["helium"][0]
+            panel.place(in_=cell, relx=0, rely=1.0, y=self._ppms_px(8), anchor="nw")
+            panel.lift()
+            self._draw_ppms_helium_history()
+        else:
+            panel.place_forget()
+
+    # --- the plots ---
+
+    def _build_ppms_transport_plots(self, transport_plot) -> None:
         self.ppms_transport_canvases = {}
         self.ppms_transport_plot_frames = {}
         for row, key in enumerate(PPMS_SR830_KEYS):
@@ -664,10 +2343,10 @@ class PPMSPanelView:
                 }.get(int(harmonic), f"harmonic {harmonic}")
                 frame = ttk.LabelFrame(
                     transport_plot,
-                    text=f"{PPMS_SR830_LABELS[key]} {order_label} {label}",
-                    padding=2,
+                    text=f"{order_label} {label} · {PPMS_SR830_LABELS[key]}",
+                    padding=self._ppms_titled_padding(),
                 )
-                frame.grid(row=row, column=col, sticky="nsew")
+                frame.grid(row=row, column=col, sticky="nsew", padx=self._ppms_px(5), pady=self._ppms_px(5))
                 self.ppms_transport_plot_frames[(key, channel)] = frame
                 frame.rowconfigure(0, weight=1)
                 frame.columnconfigure(0, weight=1)
@@ -684,425 +2363,101 @@ class PPMSPanelView:
                 self.ppms_transport_canvases[(key, channel)] = canvas
         self.ppms_transport_canvas = self.ppms_transport_canvases[("830_a", "x")]
 
-    def _build_compact_controls(self, control, scan, instruments, plot) -> None:
-        self.ppms_instruments_frame = instruments
-        self.ppms_plot_frame = plot
-        panel = ttk.Frame(control)
-        panel.grid(row=0, column=0, sticky="nw")
-        left = ttk.Frame(panel)
-        left.grid(row=0, column=0, sticky="nw")
-        harm = self.ppms_settings_panel = ttk.Frame(panel)
-        harm.grid(row=0, column=1, sticky="ns")
-        for row in range(4):
-            harm.rowconfigure(row, weight=1)
-        control.columnconfigure(0, weight=2, uniform="")
-        control.columnconfigure(1, weight=1, uniform="")
-        control.columnconfigure(2, weight=0, uniform="")
-
-        self.ppms_simple_mode = tk.StringVar(value="Field")
-        self.ppms_simple_range = [
-            tk.StringVar(value=v) for v in self.ppms_default_field_range
-        ]
-        self.ppms_scan_target_widgets: dict[str, list[tk.Widget]] = {}
-        safety_text = "Sample, ranges, wiring and motor clearance confirmed safe; no other program in control, MultiVu stays operable"
-        safety_font = tkfont.nametofont("TkDefaultFont", root=self.root)
-        ttk.Style(self.root).configure(
-            "PPMSSafety.TCheckbutton",
-            wraplength=safety_font.measure(safety_text) // 2
-            + safety_font.measure("0") * 6,
-        )
-        ttk.Checkbutton(
-            left,
-            text=safety_text,
-            style="PPMSSafety.TCheckbutton",
-            variable=self.ppms_control_safety_var,
-            command=self._update_ppms_control_ui,
-        ).grid(row=0, column=0, columnspan=10, sticky="w")
-
-        def entry(row, col, label, variable):
-            ttk.Label(left, text=label).grid(
-                row=row, column=col, sticky="e", padx=(0 if col == 0 else 8, 0)
+    def _build_zurich_ui(self) -> None:
+        panel = getattr(self, "ppms_connections_frame", None) or self.ppms_instruments_frame
+        row = getattr(self, "ppms_zurich_row", 0)
+        self.zurich_entries = []
+        in_card = getattr(self, "ppms_connections_frame", None) is not None
+        if in_card:
+            _lamp, _name, _status, cell = self._ppms_connection_row(
+                panel,
+                row,
+                "zurich_connection",
+                "Zurich MFLI",
+                self._ppms_lockin_status(
+                    self._ppms_compact_status(self.zurich_status), self.zurich_range_var
+                ),
             )
-            widget = ttk.Entry(left, textvariable=variable, width=6)
-            widget.grid(row=row, column=col + 1, sticky="ew", padx=2, pady=1)
-            self.ppms_control_widgets.append(widget)
-            target_mode = {
-                "T K": "Temperature",
-                "H Oe": "Field",
-                "Angle °": "Angle",
-                "I mA RMS": "Current",
-                "f Hz": "Frequency",
-            }.get(label)
-            if target_mode:
-                self.ppms_scan_target_widgets.setdefault(target_mode, []).append(
-                    widget
-                )
-            return widget
-
-        def button(row, col, label, command):
-            widget = ttk.Button(left, text=label, command=command, width=8)
-            widget.grid(row=row, column=col, padx=2)
-            self.ppms_control_widgets.append(widget)
-            target_mode = {
-                "Set T": "Temperature",
-                "Set H": "Field",
-                "Move": "Angle",
-                "Set I": "Current",
-            }.get(label)
-            if target_mode:
-                self.ppms_scan_target_widgets.setdefault(target_mode, []).append(
-                    widget
-                )
-            return widget
-
-        entry(1, 0, "T K", self.ppms_temperature_target_var)
-        entry(1, 2, "K/min", self.ppms_temperature_rate_var)
-        button(1, 4, "Set T", self.set_ppms_temperature)
-        entry(1, 5, "Angle °", self.ppms_motor_target_var)
-        entry(1, 7, "Decel 0–14", self.ppms_motor_speed_var)
-        self.ppms_motor_move_button = button(
-            1, 9, "Move", lambda: self._ppms_motor_action("move")
-        )
-        self.ppms_control_widgets.remove(self.ppms_motor_move_button)
-        entry(2, 0, "H Oe", self.ppms_field_target_var)
-        entry(2, 2, "Oe/s", self.ppms_field_rate_var)
-        button(2, 4, "Set H", self.set_ppms_field)
-        button(2, 5, "Zero H", self.zero_ppms_field).grid_configure(
-            columnspan=2, sticky="e"
-        )
-        self.ppms_persistent_button = button(
-            2, 7, "Persist", self.switch_ppms_persistent
-        )
-        self.ppms_persistent_button.grid_configure(columnspan=2, sticky="e")
-        entry(3, 0, "I mA RMS", self.ppms_transport_current_var)
-        entry(3, 2, "f Hz", self.ppms_transport_frequency_var)
-        button(3, 4, "Set I", self._ppms_set_current_direct)
-        ttk.Button(
-            left, text="I off", command=self.ppms_sources_off, width=8
-        ).grid(row=3, column=5, columnspan=2, padx=2, sticky="e")
-        entry(3, 7, "Comp. V", self.ppms_transport_compliance_var)
-
-        self.ppms_lockin_choice_widgets = []
-        for row, key in enumerate(PPMS_SR830_KEYS, 0):
-            col, label, var = (
-                13,
-                f"{PPMS_SR830_LABELS[key]} harm.",
-                self._ppms_harmonic_var(key),
+        else:
+            self.shell._create_connection_indicator(panel, "zurich_connection").grid(
+                row=row, column=0, sticky="w"
             )
-            ttk.Label(harm, text=label).grid(
-                row=row, column=col, sticky="e", padx=(12, 3)
+            ttk.Label(panel, text="Zurich MFLI", style="PPMSRowName.TLabel").grid(
+                row=row, column=0, sticky="w", padx=(self._ppms_px(20), 6)
             )
-            widget = ttk.Combobox(
-                harm,
-                values=PPMS_HARMONIC_CHOICES,
-                textvariable=var,
-                state="readonly",
-                width=7,
-            )
-            widget.bind(
-                "<<ComboboxSelected>>",
-                lambda event, k=key: self._ppms_apply_selected_harmonic(k),
-            )
-            self.ppms_lockin_choice_widgets.append((widget, "readonly"))
-            widget.grid(row=row, column=col + 1, sticky="ew")
-            self.ppms_control_widgets.append(widget)
-            select = ttk.Checkbutton(
-                harm,
-                text="Measure",
-                variable=self.ppms_lockin_selection[key],
-                command=self._refresh_ppms2_plot_layout,
-            )
-            select.grid(row=row, column=17, padx=3)
-            self.ppms_control_widgets.append(select)
-            self.ppms_lockin_choice_widgets.append((select, "normal"))
-            self.shell._create_connection_indicator(harm, f"ppms_ref_{key}")
-            range_var = tk.StringVar(value="Autorange ON")
-            self.ppms_sr830_range_vars[key] = range_var
-            ttk.Label(harm, textvariable=range_var, width=16).grid(
-                row=row, column=18, sticky="w", padx=(6, 0)
-            )
-
-        ttk.Label(scan, text="Mode").grid(row=0, column=0, sticky="e", padx=(0, 2))
-        mode = ttk.Combobox(
-            scan,
-            values=PPMS_SCAN_MODES,
-            textvariable=self.ppms_simple_mode,
-            state="readonly",
-            width=18,
+            cell = ttk.Frame(panel)
+            cell.grid(row=row, column=1, sticky="w", padx=2, pady=2)
+            status_label = ttk.Label(panel, width=18)
+            status_label.grid(row=row, column=2, sticky="ew", padx=2)
+            show_trimmed(status_label, self.zurich_status)
+        chooser = create_zurich_chooser(cell, self.zurich_resource, match_chars=None)
+        chooser.grid(row=0, column=0, sticky="w")
+        self.zurich_entries.append(chooser)
+        self.zurich_connect_button = ttk.Button(
+            panel,
+            text="Connect",
+            style="Compact.TButton",
+            command=self.connect_ppms2_zurich,
         )
-        mode.grid(row=0, column=1, columnspan=3, sticky="ew", padx=2, pady=1)
-        self.ppms_control_widgets.append(mode)
-        ttk.Label(scan, text="Settle s").grid(row=0, column=4, sticky="e", padx=(6, 2))
-        settle_entry = ttk.Entry(
-            scan, textvariable=self.ppms_field_scan_stable_var, width=6
-        )
-        settle_entry.grid(row=0, column=5, sticky="ew", padx=2, pady=1)
-        self.ppms_control_widgets.append(settle_entry)
-        ttk.Label(scan, text="Acquire s").grid(
-            row=0, column=6, sticky="e", padx=(6, 2)
-        )
-        acquisition_entry = ttk.Entry(
-            scan, textvariable=self.ppms_acquisition_time_var, width=6
-        )
-        acquisition_entry.grid(row=0, column=7, sticky="ew", padx=2, pady=1)
-        self.ppms_control_widgets.append(acquisition_entry)
-
-        for i, (label, var) in enumerate(
-            zip(("Start", "End", "Step"), self.ppms_simple_range)
-        ):
-            ttk.Label(scan, text=label).grid(
-                row=1, column=2 * i, sticky="e", padx=(0 if i == 0 else 6, 2)
-            )
-            widget = ttk.Entry(scan, textvariable=var, width=6)
-            widget.grid(row=1, column=2 * i + 1, sticky="ew", padx=2, pady=1)
-            self.ppms_control_widgets.append(widget)
-        self.ppms_scan_step_entry = widget
-
-        unit = tk.StringVar(value="Oe")
-        self.ppms_simple_unit = unit
-        self.ppms_temperature_scan_range = [
-            tk.StringVar(value=v) for v in ("300", "280", "5")
-        ]
-        temperature_range_frame = ttk.Frame(scan)
-        ttk.Label(temperature_range_frame, text="Outer temperature K:").grid(
-            row=0, column=0
-        )
-        for i, (label, var) in enumerate(
-            zip(("Start", "End", "Step"), self.ppms_temperature_scan_range)
-        ):
-            ttk.Label(temperature_range_frame, text=label).grid(
-                row=0, column=1 + 2 * i
-            )
-            entry_w = ttk.Entry(temperature_range_frame, textvariable=var, width=6)
-            entry_w.grid(row=0, column=2 + 2 * i)
-            self.ppms_control_widgets.append(entry_w)
-        self.ppms_temperature_delay_var = tk.StringVar(
-            value=f"{PPMS_TEMPERATURE_DELAY_S:g}"
-        )
-        ttk.Label(temperature_range_frame, text="Wait s").grid(
-            row=0, column=7, padx=(6, 0)
-        )
-        delay_entry = ttk.Entry(
-            temperature_range_frame,
-            textvariable=self.ppms_temperature_delay_var,
-            width=6,
-        )
-        delay_entry.grid(row=0, column=8)
-        self.ppms_control_widgets.append(delay_entry)
-
-        self.ppms_frequency_scan_range = [
-            tk.StringVar(value=f"{value:g}")
-            for value in (NONLOCAL_FSCAN_START_HZ, NONLOCAL_FSCAN_STOP_HZ)
-        ]
-        self.ppms_frequency_scan_note_var = tk.StringVar()
-        frequency_range_frame = ttk.Frame(scan)
-        self.ppms_frequency_range_frame = frequency_range_frame
-        ttk.Label(frequency_range_frame, text="Outer frequency Hz:").grid(
-            row=0, column=0
-        )
-        for i, (label, var) in enumerate(
-            zip(("Start", "End"), self.ppms_frequency_scan_range)
-        ):
-            ttk.Label(frequency_range_frame, text=label).grid(
-                row=0, column=1 + 2 * i
-            )
-            entry_w = ttk.Entry(frequency_range_frame, textvariable=var, width=6)
-            entry_w.grid(row=0, column=2 + 2 * i)
-            self.ppms_control_widgets.append(entry_w)
-        frequency_note = ttk.Label(frequency_range_frame, width=1)
-        frequency_note.grid(row=0, column=5, sticky="ew", padx=(6, 0))
-        frequency_range_frame.columnconfigure(5, weight=1)
-        show_trimmed(frequency_note, self.ppms_frequency_scan_note_var)
-
-        def refresh_frequency_note(*_args):
-            self.ppms_frequency_scan_note_var.set(
-                ppms_frequency_scan_note(
-                    *(var.get() for var in self.ppms_frequency_scan_range)
-                )
-            )
-
-        for var in self.ppms_frequency_scan_range:
-            var.trace_add("write", refresh_frequency_note)
-        refresh_frequency_note()
-
-        self.ppms_outer_field_scan_range = [
-            tk.StringVar(value=v) for v in self.ppms_default_field_range
-        ]
-        field_range_frame = ttk.Frame(scan)
-        self.ppms_outer_field_range_frame = field_range_frame
-        ttk.Label(field_range_frame, text="Outer field Oe:").grid(row=0, column=0)
-        for i, (label, var) in enumerate(
-            zip(("Start", "End", "Step"), self.ppms_outer_field_scan_range)
-        ):
-            ttk.Label(field_range_frame, text=label).grid(row=0, column=1 + 2 * i)
-            entry_w = ttk.Entry(field_range_frame, textvariable=var, width=6)
-            entry_w.grid(row=0, column=2 + 2 * i)
-            self.ppms_control_widgets.append(entry_w)
-
-        def change_mode(_event=None):
-            defaults = self._ppms_scan_mode_defaults()
-            combined = self.ppms_simple_mode.get() in (
-                "Field+Temperature",
-                "Angle+Temperature",
-                "Current+Temperature",
-            )
-            if combined:
-                temperature_range_frame.grid(
-                    row=4, column=0, columnspan=9, sticky="w", pady=(2, 0)
-                )
-            else:
-                temperature_range_frame.grid_remove()
-            if self.ppms_simple_mode.get() == "Frequency+Current":
-                frequency_range_frame.grid(
-                    row=4, column=0, columnspan=9, sticky="ew", pady=(2, 0)
-                )
-            else:
-                frequency_range_frame.grid_remove()
-            if self.ppms_simple_mode.get() == "Angle+Field":
-                field_range_frame.grid(
-                    row=4, column=0, columnspan=9, sticky="w", pady=(2, 0)
-                )
-            else:
-                field_range_frame.grid_remove()
-            scan.configure(text="PPMS scan")
-            values = defaults[self.ppms_simple_mode.get()]
-            for var, value in zip(self.ppms_simple_range, values):
-                var.set(value)
-            unit.set(values[3])
-            self._apply_ppms_mode_acquisition_default(self.ppms_simple_mode.get())
-            self._update_ppms_control_ui()
-            if not self.state.scan_rows:
-                self.ppms_plot_axis = PPMS_SCAN_PLOT_AXES[
-                    self.ppms_simple_mode.get()
-                ]
-                self._redraw_ppms_transport_plot()
-
-        mode.bind("<<ComboboxSelected>>", change_mode)
-        self.ppms_scan_mode_combo = mode
-        ttk.Label(scan, textvariable=unit).grid(
-            row=1, column=6, columnspan=3, sticky="w", padx=(2, 0)
-        )
-        actions = self.ppms_field_scan_start_button.master
-        actions.grid(row=2, column=0, columnspan=9, sticky="w", pady=(3, 0))
-        for col, (widget, width) in enumerate(
-            (
-                (self.ppms_field_scan_start_button, 10),
-                (self.ppms_field_scan_stop_button, 6),
-                (self.ppms_field_scan_save_button, 10),
-            )
-        ):
-            widget.configure(width=width)
-            widget.grid(row=0, column=col, padx=(0, 4))
-        self.ppms_field_scan_progress.grid(
-            row=3, column=0, columnspan=2, sticky="ew", padx=(0, 6), pady=(3, 0)
-        )
-        status = ttk.Label(
-            scan, textvariable=self.ppms_field_scan_status_var, wraplength=0
-        )
-        status.grid(row=3, column=2, columnspan=7, sticky="ew", pady=(3, 0))
-        status.bind(
-            "<Configure>",
-            lambda event: event.widget.configure(
-                wraplength=max(100, event.width - 8)
-            ),
-        )
-        self.ppms_zero_persist_button = ttk.Button(
-            actions,
-            text="0 Oe + 300 K after scan",
-            command=self._queue_ppms_zero_persist,
-            width=0,
+        self.zurich_disconnect_button = ttk.Button(
+            panel,
+            text="Disconnect",
+            style="Compact.TButton",
+            command=self.disconnect_ppms2_zurich,
             state="disabled",
         )
-        self.ppms_zero_persist_button.grid(row=0, column=3)
-        scan.columnconfigure(8, weight=1)
-
-        instruments.configure(padding=3)
-        self.ppms_sr830_tc_row.grid_configure(
-            row=2, column=0, rowspan=1, columnspan=1, sticky="w", padx=2
-        )
-        self._ppms_arrange_by_width(
-            control.master, instruments, self.ppms_metrics_frame, control, scan, left, harm
-        )
-
-    def _build_zurich_ui(self) -> None:
-        row = ttk.Frame(self.ppms_instruments_frame)
-        compact = False
-        row.grid(row=3, column=0, columnspan=3, sticky="ew", pady=(3, 0), padx=2)
-        row.columnconfigure(11, weight=1)
-        ttk.Label(row, text="Zurich MFLI").grid(row=0, column=0)
-        self.zurich_entries = []
-        for column, variable, width in (
-            (1, self.zurich_resource, 12),
-            (5, self.zurich_timeconstant, 7),
-        ):
-            if column == 1:
-                entry = create_zurich_chooser(row, variable, match_chars=None)
-                extra = entry.zurich_shortfall
-            else:
-                entry = ttk.Entry(row, textvariable=variable, width=width)
-                extra = 0
-            entry.grid(row=0, column=column, padx=(3, 3 + extra))
-            self.zurich_entries.append(entry)
-        self.ppms_zurich_reference_label = ttk.Label(row, text="Reference")
-        self.ppms_zurich_reference_label.grid(row=0, column=2, padx=(4, 2))
-        self.zurich_reference_combo = ttk.Combobox(
-            row,
-            textvariable=self.zurich_reference,
-            values=tuple(NONLOCAL_MFLI_REFERENCE_INPUTS),
-            state="readonly",
-            width=12,
-        )
-        self.zurich_reference_combo.grid(row=0, column=3)
-        ttk.Label(row, text="TC (s)").grid(row=0, column=4, padx=(4, 2))
-        zurich_row = 3
-        ttk.Label(self.ppms_settings_panel, text="Zurich harmonic").grid(
-            row=zurich_row, column=13, sticky="e", padx=(12, 3)
-        )
-        ttk.Label(
-            self.ppms_settings_panel, textvariable=self.zurich_range_var, width=16
-        ).grid(row=zurich_row, column=18, sticky="w", padx=(6, 0))
+        if in_card:
+            self._ppms_toggle_pair(
+                panel, row, self.zurich_connect_button, self.zurich_disconnect_button
+            )
+        else:
+            self.zurich_connect_button.grid(row=row, column=3, padx=2)
+            self.zurich_disconnect_button.grid(row=row, column=4, padx=2)
+        extras = ttk.Frame(cell)
+        extras.grid(row=0, column=1, sticky="w", padx=(self._ppms_px(6), 0))
+        self.ppms_settings_panel = extras
+        ttk.Label(extras, text="H", style="PPMSCaption.TLabel").grid(row=0, column=0, padx=(0, 2))
         self.zurich_harmonic_combo = ttk.Combobox(
-            self.ppms_settings_panel,
+            extras,
             textvariable=self.zurich_harmonic,
             values=(1, 2, 3, "1+2", "1+2+3"),
             state="readonly",
-            width=7,
+            width=5,
         )
-        self.zurich_harmonic_combo.grid(row=zurich_row, column=14, sticky="ew")
+        self.zurich_harmonic_combo.grid(row=0, column=1)
         self.zurich_harmonic_combo.bind(
             "<<ComboboxSelected>>",
             lambda event: self._apply_ppms2_zurich_harmonic(),
         )
         self.zurich_select = ttk.Checkbutton(
-            self.ppms_settings_panel,
+            extras,
             text="Measure",
             variable=self.ppms_lockin_selection["zurich"],
-            command=self._refresh_ppms2_plot_layout,
+            command=self._on_ppms_measure_changed,
         )
-        self.zurich_select.grid(row=zurich_row, column=17, padx=3)
-        self.shell._create_connection_indicator(
-            self.ppms_settings_panel, "zurich_reference"
+        self.zurich_select.grid(row=0, column=2, padx=3)
+        self.shell._create_connection_indicator(extras, "zurich_reference").grid(
+            row=0, column=3, padx=(3, 1)
         )
-        self.zurich_connect_button = ttk.Button(
-            row,
-            text="Connect / apply settings",
-            command=self.connect_ppms2_zurich,
+        if not in_card:
+            ttk.Label(extras, textvariable=self.zurich_range_var).grid(
+                row=0, column=4, sticky="w", padx=(3, 0)
+            )
+        footer = getattr(self, "ppms_zurich_footer", None) or panel
+        self.ppms_zurich_reference_label = ttk.Label(footer, text="Zurich ref")
+        self.ppms_zurich_reference_label.grid(row=0, column=0, padx=(0, 3))
+        self.zurich_reference_combo = ttk.Combobox(
+            footer,
+            textvariable=self.zurich_reference,
+            values=tuple(NONLOCAL_MFLI_REFERENCE_INPUTS),
+            state="readonly",
+            width=12,
         )
-        self.zurich_connect_button.grid(row=0, column=8, padx=4)
-        self.zurich_disconnect_button = ttk.Button(
-            row,
-            text="Disconnect",
-            command=self.disconnect_ppms2_zurich,
-            state="disabled",
-            width=10,
-        )
-        self.zurich_disconnect_button.grid(row=0, column=9)
-        self.shell._create_connection_indicator(
-            row, "zurich_connection"
-        ).grid(row=0, column=10, padx=3, sticky="w")
-        status_label = ttk.Label(row, width=1, wraplength=0)
-        status_label.grid(row=0, column=11, sticky="ew")
-        show_trimmed(status_label, self.zurich_status)
+        self.zurich_reference_combo.grid(row=0, column=1)
+        ttk.Label(footer, text="TC (s)").grid(row=0, column=2, padx=(8, 3))
+        tc_entry = ttk.Entry(footer, textvariable=self.zurich_timeconstant, width=6)
+        tc_entry.grid(row=0, column=3)
+        self.zurich_entries.append(tc_entry)
 
         self.zurich_canvases = {}
         self.zurich_plot_frames = {}
@@ -1112,9 +2467,9 @@ class PPMSPanelView:
             column = index % 3
             label = "θ" if channel == "theta" else channel.upper()
             frame = ttk.LabelFrame(
-                self.ppms_plot_frame, text=f"Zurich {label} (Demod 1)", padding=2
+                self.ppms_plot_frame, text=f"Zurich {label} (Demod 1)", padding=self._ppms_titled_padding()
             )
-            frame.grid(row=3 + index // 3, column=column, sticky="nsew")
+            frame.grid(row=3 + index // 3, column=column, sticky="nsew", padx=self._ppms_px(5), pady=self._ppms_px(5))
             frame.rowconfigure(0, weight=1)
             frame.columnconfigure(0, weight=1)
             canvas = tk.Canvas(
@@ -1137,7 +2492,7 @@ class PPMSPanelView:
                 frame = ttk.LabelFrame(
                     self.ppms_plot_frame,
                     text=PPMS_HARMONIC_LABELS[order],
-                    padding=2,
+                    padding=self._ppms_titled_padding(),
                 )
                 frame.rowconfigure(0, weight=1)
                 frame.columnconfigure(0, weight=1)
@@ -1153,159 +2508,6 @@ class PPMSPanelView:
                 canvas.bind("<Configure>", lambda event: self._request_plot_redraw())
                 self.ppms_harmonic_canvases[(order, channel)] = canvas
                 self.ppms_harmonic_plot_frames[(order, channel)] = frame
-
-    def _ppms_arrange_by_width(
-        self, content, instruments, metrics, control, scan, left, harm
-    ) -> None:
-        cells, state = {}, {}
-
-        def harm_width() -> int:
-            if not cells:
-                for widget in harm.grid_slaves():
-                    info = widget.grid_info()
-                    cells[widget] = (
-                        int(info["row"]),
-                        int(info["column"]),
-                        sum(
-                            int(float(str(v)))
-                            for v in (
-                                lambda pad: pad
-                                if isinstance(pad, (tuple, list))
-                                else str(pad).split()
-                            )(info.get("padx", 0))
-                        ),
-                    )
-            widths = {}
-            for widget, (_row, column, padx) in cells.items():
-                widths[column] = max(
-                    widths.get(column, 0), widget.winfo_reqwidth() + padx
-                )
-            return sum(widths.values())
-
-        def place(_event=None) -> None:
-            try:
-                available = content.winfo_width() or 0
-                if available <= 1:
-                    return
-                one, inset = harm_width(), self.shell._pair_inset(control)
-                instr = (
-                    state["instr"]
-                    if state.get("tight")
-                    else instruments.winfo_reqwidth()
-                )
-                state["instr"] = instr
-                wide = (
-                    available
-                    >= max(instr, inset + left.winfo_reqwidth() + one)
-                    + 6
-                    + scan.winfo_reqwidth()
-                )
-                columns = 0 if wide else 2 if available >= inset + 2 * one else 1
-                tight = not wide and available < instr
-                window = content.winfo_toplevel().winfo_width()
-            except (tk.TclError, ValueError):
-                return
-            if (state.get("columns"), state.get("tight")) == (columns, tight):
-                return
-            now, guard = time.monotonic(), state.setdefault("guard", [None, 0.0, 0])
-            if guard[0] != window or now - guard[1] > 1.0:
-                guard[:] = [window, now, 0]
-            guard[2] += 1
-            if guard[2] > PAIR_FLIP_LIMIT and "columns" in state:
-                return
-            if bool(state.get("tight")) != tight:
-                self._ppms_tighten_rows(tight)
-            state["columns"], state["tight"] = columns, tight
-            content.columnconfigure(0, weight=2 if wide else 0)
-            instruments.grid_configure(columnspan=1 if wide else 2)
-            control.grid_configure(columnspan=1 if wide else 2)
-            # Every panel gets an explicit, non-overlapping cell in both layouts.
-            metrics.grid_configure(
-                row=1 if wide else 5,
-                column=1 if wide else 0,
-                columnspan=1 if wide else 2,
-                padx=(6, 0) if wide else 0,
-            )
-            scan.grid_configure(
-                row=3 if wide else 4,
-                column=1 if wide else 0,
-                columnspan=1 if wide else 2,
-                padx=(6, 0) if wide else 0,
-            )
-            harm.grid_configure(
-                row=0 if wide else 1,
-                column=1 if wide else 0,
-                sticky="ns" if wide else "w",
-                pady=0 if wide else (4, 0),
-            )
-            for widget, (row, column, _padx) in cells.items():
-                widget.grid_configure(
-                    row=row // 2 if columns == 2 else row,
-                    column=column + 6 * (row % 2) if columns == 2 else column,
-                )
-
-        for widget in (content, scan):
-            widget.bind("<Configure>", place, add="+")
-        place()
-
-    def _ppms_tighten_rows(self, tight: bool) -> None:
-        self.ppms_rows_tight = tight
-        self.ppms_host_label.configure(text="IP:" if tight else "PPMS IP:")
-        for widget, wide, narrow in (
-            (self.ppms_backend_combo, 20, 18),
-            (self.ppms_host_entry, 16, 14),
-            (self.ppms_port_entry, 7, 6),
-        ):
-            widget.configure(width=narrow if tight else wide)
-            widget.grid_configure(padx=(0, 3) if tight else (0, 8))
-        self.ppms_read_button.grid_configure(padx=(3, 2) if tight else (8, 2))
-        self.ppms_environment_lamp.grid_configure(padx=(3, 1) if tight else (8, 1))
-        self.ppms_connection_shown()
-        short = getattr(self, "ppms_short_status_vars", {})
-        self.ppms_short_status_vars = short
-        words = {
-            "Not connected": "Offline",
-            "Connected": "Online",
-            "Pass complete": "Done",
-        }
-        for key, (
-            name,
-            text,
-            entry,
-            lamp,
-            status,
-            shown,
-        ) in self.ppms_instrument_cells.items():
-            sr830 = key in PPMS_SR830_KEYS
-            if tight and key not in short:
-                compact = shown if sr830 else self._ppms_compact_status(shown)
-                short[key] = tk.StringVar()
-                refresh = (
-                    lambda *_args, c=compact, s=short[key]: s.set(
-                        words.get(c.get(), c.get())
-                    )
-                )
-                compact.trace_add("write", refresh)
-                refresh()
-            name.configure(text=f"{key}:" if tight and not sr830 else text)
-            entry.configure(
-                width=(12 if sr830 else 13)
-                if tight
-                else (16 if sr830 else 18)
-            )
-            lamp.grid_configure(padx=(3, 1) if tight else (8, 1))
-            status.configure(
-                width=8 if tight else 13, textvariable=short[key] if tight else shown
-            )
-            status.grid_configure(padx=(1, 3) if tight else (1, 8))
-        label = getattr(self, "ppms_zurich_reference_label", None)
-        button = getattr(self, "zurich_connect_button", None)
-        if label is not None and button is not None:
-            label.configure(text="Ref." if tight else "Reference")
-            button.configure(
-                text="Connect" if tight else "Connect / apply settings",
-                width=8 if tight else "",
-            )
 
     def _ppms_compact_status(self, source: tk.StringVar) -> tk.StringVar:
         display = tk.StringVar(value="Not connected")
@@ -1477,24 +2679,41 @@ class PPMSPanelView:
         scanning = self.state.scan_running
         busy = self.state.environment_busy
         enabled = connected and confirmed and not scanning and not busy
-        state = "normal" if enabled else "disabled"
+        # The scan's settings, the folder and the file name can be filled
+        # in before anything is connected (user, 2026-12-12); only the
+        # buttons that act (Start, Set, On, Move) wait for the PPMS and the
+        # safety check.  Everything is locked while a scan runs.
+        editable = not scanning
         for widget in self.ppms_control_widgets:
-            if isinstance(widget, ttk.Combobox):
-                widget.configure(state="readonly" if enabled else "disabled")
+            acts = (
+                type(widget).__name__ == "Button"
+                and widget is not getattr(self, "ppms_save_folder_button", None)
+                and widget not in getattr(self, "ppms_editable_buttons", ())
+            )
+            on = enabled if acts else editable
+            if isinstance(widget, ttk.Combobox) or type(widget).__name__ == "Combobox":
+                widget.configure(state="readonly" if on else "disabled")
             else:
-                widget.configure(state=state)
+                widget.configure(state="normal" if on else "disabled")
         self.ppms_field_scan_stop_button.configure(
             state="normal" if scanning else "disabled"
         )
-        self.ppms_field_scan_save_button.configure(
-            state="normal"
-            if self.state.scan_rows and not scanning
-            else "disabled"
-        )
-        if hasattr(self, "ppms_zero_persist_button"):
-            self.ppms_zero_persist_button.configure(
-                state="normal" if scanning else "disabled"
+        save_button = getattr(self, "ppms_field_scan_save_button", None)
+        if save_button is not None:
+            save_button.configure(
+                state="normal"
+                if self.state.scan_rows and not scanning
+                else "disabled"
             )
+        checkbox = hasattr(self, "ppms_after_scan_var")
+        if hasattr(self, "ppms_zero_persist_button"):
+            # The after-scan checkbox can be set before a scan and changed
+            # while it runs (user, 2026-12-12 layout).
+            self.ppms_zero_persist_button.configure(
+                state="normal" if scanning or checkbox else "disabled"
+            )
+        if checkbox:
+            self._apply_ppms_scan_button_layout(enabled, scanning, connected, confirmed)
         if hasattr(self, "ppms_scan_target_widgets"):
             self._update_ppms_scan_target_widgets(enabled)
         elif hasattr(self, "ppms_scan_step_entry"):
@@ -1520,6 +2739,48 @@ class PPMSPanelView:
                 self._set_ppms_device_ui(key, controller.connected)
         if hasattr(self, "zurich_connect_button"):
             self._set_zurich_busy(self.state.zurich_busy)
+        self._sync_ppms_connection_toggles()
+
+    def _apply_ppms_scan_button_layout(
+        self, enabled: bool, scanning: bool, connected: bool, confirmed: bool
+    ) -> None:
+        """One red button: Start when idle, Stop while scanning.  Start
+        stays greyed while an instrument the chosen scan needs is not
+        connected; the Instruments bar then says which."""
+        missing = self._ppms_scan_missing()
+        start = self.ppms_field_scan_start_button
+        stop = self.ppms_field_scan_stop_button
+        if scanning:
+            start.grid_remove()
+            stop.grid()
+        else:
+            stop.grid_remove()
+            start.grid()
+            if missing:
+                start.configure(state="disabled")
+        if scanning:
+            note = "Locked while scan runs"
+        elif self.state.environment_busy:
+            note = "Waiting for the PPMS"
+        elif not connected:
+            note = "Connect the PPMS first"
+        elif not confirmed:
+            note = "Tick Safe to control on the Connections tab"
+        elif missing:
+            note = "Needed for this scan: " + ", ".join(missing) + " not connected"
+        else:
+            note = ""
+        self.ppms_manual_note_var.set(note)
+        check = getattr(self, "ppms_safety_check", None)
+        wait = getattr(self, "ppms_safety_wait_label", None)
+        if check is not None and wait is not None:
+            if connected:
+                wait.grid_remove()
+                check.grid()
+            else:
+                check.grid_remove()
+                wait.grid()
+        self._refresh_ppms_instruments_bar()
 
     def _update_ppms_scan_target_widgets(self, enabled: bool) -> None:
         mode = self.ppms_simple_mode.get()
@@ -1530,11 +2791,17 @@ class PPMSPanelView:
             "Angle+Field": {"Angle", "Field"},
             "Frequency+Current": {"Frequency", "Current"},
         }.get(mode, {mode})
+        scanning = bool(getattr(getattr(self, "state", None), "scan_running", False))
         for parameter, widgets in self.ppms_scan_target_widgets.items():
-            widget_state = "disabled" if not enabled or parameter in scanned else "normal"
             for widget in widgets:
-                widget.configure(state=widget_state)
-        if enabled and mode == "Frequency" and hasattr(self, "ppms_scan_step_entry"):
+                # A target box can be typed in before connecting; its
+                # Set / On / Move button waits for the PPMS.  The scanned
+                # parameter's row is locked: the scan sets it.
+                ready = enabled if type(widget).__name__ == "Button" else not scanning
+                widget.configure(
+                    state="disabled" if not ready or parameter in scanned else "normal"
+                )
+        if not scanning and mode == "Frequency" and hasattr(self, "ppms_scan_step_entry"):
             self.ppms_scan_step_entry.configure(state="disabled")
 
     def _require_ppms_control_ready(self) -> None:
@@ -2606,6 +3873,26 @@ class PPMSPanelView:
                 resource_widget.configure(state="readonly")
             else:
                 resource_widget.configure(state="normal")
+        self._sync_ppms_connection_toggles()
+        self._refresh_ppms_start_button()
+
+    def _refresh_ppms_start_button(self) -> None:
+        """After a connection changes: Start follows the instruments the
+        chosen scan needs, and the Instruments bar shows them."""
+        if not getattr(self, "_ui_built", False) or not hasattr(
+            self, "ppms_instrument_dots"
+        ):
+            return
+        ready = (
+            self.state.ppms_environment_controller.connected
+            and bool(self.ppms_control_safety_var.get())
+            and not self.state.scan_running
+            and not self.state.environment_busy
+        )
+        self.ppms_field_scan_start_button.configure(
+            state="normal" if ready and not self._ppms_scan_missing() else "disabled"
+        )
+        self._refresh_ppms_instruments_bar()
 
     def _initialize_ppms_sr830(
         self, key: str, harmonic: int, time_constant_code: int = 10
@@ -3106,6 +4393,8 @@ class PPMSPanelView:
         )
         for combo in (self.zurich_reference_combo, self.zurich_harmonic_combo):
             combo.configure(state="disabled" if locked else "readonly")
+        self._sync_ppms_connection_toggles()
+        self._refresh_ppms_start_button()
 
     def _zurich_needs_md_text(self, harmonic: str) -> str | None:
         return self.state.zurich_needs_md_text(harmonic)
@@ -4019,7 +5308,11 @@ class PPMSPanelView:
             "This is an estimate; the actual duration may grow with instrument settling and rotation waits."
             + rotation_note
             + end_line
-            + "\n\nContinue to choose the run folder and start the scan?",
+            + (
+                "\n\nStart the scan?"
+                if self._ppms_chosen_folder()
+                else "\n\nContinue to choose the run folder and start the scan?"
+            ),
             f"about {estimate_text}",
             warning=rotation_note.strip(),
             icon="warning" if rotation_note else "question",
@@ -4066,15 +5359,28 @@ class PPMSPanelView:
                 f"{mode} scan not started: I off was pressed"
             )
             return
+        page_folder = getattr(self, "ppms_save_folder_var", None)
+        page_name = getattr(self, "ppms_file_name_var", None)
+        where = {}
+        if page_folder is not None:
+            # The Scan card holds the folder and the name; no folder yet:
+            # the folder picker first, then the scan (user, 2026-12-12).
+            where = {
+                "folder": str(page_folder.get()).strip() or None,
+                "name": str(page_name.get()) if page_name is not None else None,
+            }
         recorder = begin_scan_run(
             self.root,
             "PPMS",
             "Select the folder for the PPMS run",
             initial_dir,
             run_settings,
+            **where,
         )
         if recorder is None:
             return
+        if page_folder is not None:
+            page_folder.set(str(Path(recorder.directory).parent))
         if self.state.scan_stop_event.is_set():
             recorder.close(
                 "not_started",
@@ -4088,6 +5394,19 @@ class PPMSPanelView:
             return
         self.state.run_recorder = recorder
         self.state.run_folder = recorder.directory
+        # The settings of a scan that starts are the last settings, in case
+        # the program does not close normally (user, 2026-12-12).
+        settings_error = self.save_ppms_last_settings()
+        if settings_error and settings_error != getattr(self, "_ppms_settings_error_shown", None):
+            self._ppms_settings_error_shown = settings_error
+            self._show_later(
+                lambda: messagebox.showwarning(
+                    "PPMS settings not saved",
+                    f"{settings_error}\n\nThe scan goes on; the boxes will not be "
+                    "filled in from this scan next time.",
+                    parent=self.root,
+                )
+            )
         self.shell.thread_log(
             f"PPMS {mode} scan; run folder: {recorder.directory} ({ppms_run_files_text(recorder)})"
         )
@@ -4112,10 +5431,14 @@ class PPMSPanelView:
         self.state.scan_outputs = None
         self.state.scan_field_note = ""
         self.state.scan_stop_button = ""
-        self.state.zero_persist_pending = False
-        self.ppms_zero_persist_button.configure(
-            text="0 Oe + 300 K after scan"
-        )
+        after = getattr(self, "ppms_after_scan_var", None)
+        if after is not None:
+            self.state.zero_persist_pending = bool(after.get())
+        else:
+            self.state.zero_persist_pending = False
+            self.ppms_zero_persist_button.configure(
+                text="0 Oe + 300 K after scan"
+            )
         self.state.active_scan_mode = mode
         self.ppms_plot_addresses = dict(zip(active_lockins, addresses))
         self.ppms_plot_axis = PPMS_SCAN_PLOT_AXES[mode]
@@ -4129,6 +5452,8 @@ class PPMSPanelView:
         self.state.scan_started_at = time.monotonic()
         self.state.scan_total = total
         self.ppms_field_scan_progress.configure(maximum=max(1, total), value=0)
+        if hasattr(self, "ppms_scan_count_var"):
+            self.ppms_scan_count_var.set(f"0 / {total}")
         self.ppms_field_scan_eta_var.set(f"Remaining: about {estimate_text}")
         self.ppms_field_scan_status_var.set(
             f"{mode} scan: "
@@ -4203,11 +5528,25 @@ class PPMSPanelView:
             self.state.run_recorder.event("stop_requested", button="Stop")
         mode = self.state.active_scan_mode
         self.ppms_field_scan_status_var.set(
-            f"Stopping the {mode} scan; completed CSV points kept; the 6221 is zeroed next; temperature, field and angle kept…"
+            f"Stopping the {mode} scan: saved points kept, 6221 zeroed next; T, field and angle kept…"
         )
         self.ppms_field_scan_stop_button.configure(state="disabled")
 
     def _queue_ppms_zero_persist(self) -> None:
+        after = getattr(self, "ppms_after_scan_var", None)
+        if after is not None:
+            # The checkbox: ticked before a scan it is taken at Start;
+            # changed during a scan it queues or cancels at once.
+            wanted = bool(after.get())
+            if not self.state.scan_running:
+                return
+            self.state.zero_persist_pending = wanted
+            self.ppms_field_scan_status_var.set(
+                "Queued: after a normal finish, outputs off, 0 Oe Persistent, then 300 K."
+                if wanted
+                else "Zero field + 300 K after this scan: cancelled"
+            )
+            return
         if not self.state.scan_running:
             return
         if self.state.zero_persist_pending:
@@ -4222,7 +5561,7 @@ class PPMSPanelView:
         self.state.zero_persist_pending = True
         self.ppms_zero_persist_button.configure(text="Queued: 0 Oe + 300 K")
         self.ppms_field_scan_status_var.set(
-            "Queued: after this scan completes normally, outputs turn off, field zeros + Persistent, then warms to 300 K; click again to cancel"
+            "Queued: after a normal finish, outputs off, 0 Oe Persistent, then 300 K. Click again to cancel."
         )
 
     def save_ppms_field_scan_csv(self) -> None:
@@ -4273,6 +5612,8 @@ class PPMSPanelView:
     def on_progress(self, value: int) -> None:
         if not self.shell.closing:
             self.ppms_field_scan_progress.configure(value=value)
+            if hasattr(self, "ppms_scan_count_var"):
+                self.ppms_scan_count_var.set(f"{value} / {self.state.scan_total}")
 
     def on_environment_readback(self, data: dict[str, object]) -> None:
         if not self.shell.closing:
@@ -4348,6 +5689,8 @@ class PPMSPanelView:
             return
         self._apply_ppms_environment_readback(data)
         self.ppms_field_scan_progress.configure(value=progress)
+        if hasattr(self, "ppms_scan_count_var"):
+            self.ppms_scan_count_var.set(f"{progress} / {self.state.scan_total}")
         self.ppms_field_scan_eta_var.set(
             f"Remaining: {format_scan_duration(remaining_s)}"
         )
@@ -4383,10 +5726,13 @@ class PPMSPanelView:
         self._redraw_ppms_transport_plot()
 
     def on_zero_persist_button_reset(self) -> None:
-        if not self.shell.closing:
-            self.ppms_zero_persist_button.configure(
-                text="0 Oe + 300 K after scan"
-            )
+        if self.shell.closing:
+            return
+        after = getattr(self, "ppms_after_scan_var", None)
+        if after is not None:
+            after.set(False)
+            return
+        self.ppms_zero_persist_button.configure(text="0 Oe + 300 K after scan")
 
     def capture_plot_snapshots(self, recorder, points: int) -> None:
         if recorder is None or recorder.closed:
@@ -4664,9 +6010,9 @@ class PPMSPanelView:
                     frame.grid_remove()
                     continue
                 frame.configure(
-                    text=f"{PPMS_HARMONIC_LABELS[order]} {'θ' if channel == 'theta' else channel.upper()} — {names}"
+                    text=f"{PPMS_HARMONIC_LABELS[order]} {'θ' if channel == 'theta' else channel.upper()} · {names}"
                 )
-                frame.grid(row=row, column=column, sticky="nsew")
+                frame.grid(row=row, column=column, sticky="nsew", padx=self._ppms_px(5), pady=self._ppms_px(5))
             if meters:
                 self.ppms_plot_frame.rowconfigure(
                     row, weight=1, uniform="ppms_plot_rows"
@@ -4811,9 +6157,9 @@ class PPMSPanelView:
             ),
             default=0.0,
         )
+        # The field axis is in Oe like the field boxes (user, 2026-12-12: one
+        # unit for inputs and plots).
         scale = 1.0
-        if axis == "field" and max_x >= 1000:
-            scale, x_label = 1e-4, "Measured magnetic field (T)"
         x_extent = max_x * scale if axis == "field" else None
         orders = self._ppms2_measured_orders()
         by_frequency = self.state.active_scan_mode == "Frequency+Current"
@@ -4841,9 +6187,16 @@ class PPMSPanelView:
                 shown = f"{fld:g} Oe" if isinstance(fld, (int, float)) else "? Oe"
                 group = f"H{row.get('outer_field_index', 1)} ({shown})"
                 temperature = fld
+            short = group.split("(", 1)[-1].rstrip(")") if "(" in group else group
+            if int(row.get("loop", 1) or 1) > 1:
+                short += f" L{row.get('loop', 1)}"
             prepared.append(
-                (row, f"{group} L{row.get('loop', 1)}", temperature, float(x_value) * scale)
+                (row, f"{group} L{row.get('loop', 1)}", temperature, float(x_value) * scale, short)
             )
+        # A legend of the outer values (temperatures, fields, frequencies) on
+        # the X plots once a scan has more than one (user, 2026-12-12).
+        outer_groups = {item[1].rsplit(" L", 1)[0] for item in prepared}
+        with_legend = len(outer_groups) > 1
         for order, targets in by_order.items():
             columns = tuple(
                 (channel, "theta_deg" if channel == "theta" else f"{channel}_v")
@@ -4858,11 +6211,15 @@ class PPMSPanelView:
                 base_color = PPMS_METER_COLORS.get(meter, "#666666")
                 temperatures = {channel: {} for channel, _ in targets}
                 resolve_prefix = self._ppms2_prefix_resolver(meter, order)
-                for row, tail, temperature, point_x in prepared:
+                short_names = {}
+                for row, tail, temperature, point_x, short in prepared:
                     prefix = resolve_prefix(row)
                     if prefix is None:
                         continue
                     name = f"{meter_label} {tail}"
+                    short_names[name] = (
+                        f"{meter_label} {short}" if len(orders.get(order, [])) > 1 else short
+                    )
                     for channel, suffix in columns:
                         value = row.get(prefix + suffix)
                         if not isinstance(value, (int, float)) or not math.isfinite(
@@ -4877,7 +6234,9 @@ class PPMSPanelView:
                     )
                     for name in temperatures[channel]:
                         colors[channel][name] = shaded.get(name, base_color)
-                        labels[channel][name] = name
+                        labels[channel][name] = (
+                            short_names.get(name, name) if with_legend else name
+                        )
                         if meter == "zurich":
                             markers[channel][name] = "open_circle"
             for channel, canvas in targets:
@@ -4890,7 +6249,7 @@ class PPMSPanelView:
                     markers=True,
                     auto_voltage_unit=channel != "theta",
                     symmetric_x_extent=x_extent,
-                    show_legend=False,
+                    show_legend=with_legend and channel == "x",
                     angle_x_range=self.ppms_plot_angle_range
                     if axis == "angle"
                     else None,

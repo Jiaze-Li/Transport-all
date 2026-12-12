@@ -10,7 +10,6 @@ from tkinter import filedialog, font as tkfont, messagebox, simpledialog, ttk
 
 from transport.core.scan_recording import (
     ScanRunRecorder as _CoreScanRunRecorder,
-    make_scan_run_folder as _make_scan_run_folder,
     scan_file_stem as _scan_file_stem,
     scan_log_line as _scan_log_line,
 )
@@ -185,6 +184,41 @@ class ConnectionOverview:
             self.tooltip = None
 
 
+def attach_tooltip(widget, text: str) -> None:
+    """A small note under the widget while the pointer is on it."""
+    if not isinstance(widget, tk.Widget):
+        return
+    shown = {"tip": None}
+
+    def hide(_event=None) -> None:
+        tip, shown["tip"] = shown["tip"], None
+        if tip is not None:
+            try:
+                tip.destroy()
+            except tk.TclError:
+                pass
+
+    def show(_event=None) -> None:
+        hide()
+        try:
+            tip = tk.Toplevel(widget)
+            tip.wm_overrideredirect(True)
+            ttk.Label(
+                tip, text=text, style="Tooltip.TLabel", justify="left", wraplength=360
+            ).pack()
+            tip.update_idletasks()
+            x = widget.winfo_rootx() + widget.winfo_width() - tip.winfo_reqwidth()
+            y = widget.winfo_rooty() + widget.winfo_height() + 4
+            tip.wm_geometry(f"+{max(0, x)}+{y}")
+            shown["tip"] = tip
+        except tk.TclError:
+            shown["tip"] = None
+
+    widget.bind("<Enter>", show, add="+")
+    widget.bind("<Leave>", hide, add="+")
+    widget.bind("<ButtonPress>", hide, add="+")
+
+
 def create_zurich_chooser(
     parent, variable, *, match_chars: int | None = None, width: int = 16
 ):
@@ -346,7 +380,18 @@ def ask_scan_file_stem(parent, title: str) -> str | None:
 
 
 def make_scan_run_folder(parent: Path, stem: str) -> Path:
-    return _make_scan_run_folder(parent, stem)
+    """Make and return <parent>/<stem>/, or <stem>_2, _3 ... when the name
+    is taken (by a folder or a file): an earlier run is never overwritten
+    (user, 2026-12-12 layout: "Adds _2 if it exists")."""
+    number = 1
+    while True:
+        directory = Path(parent) / (f"{stem}_{number}" if number > 1 else stem)
+        try:
+            directory.mkdir()
+        except FileExistsError:
+            number += 1
+            continue
+        return directory
 
 
 def scan_log_line(name: str, details: dict) -> str:
@@ -458,12 +503,25 @@ def begin_scan_run(
     *,
     prefix: str | None = None,
     make=None,
+    folder=None,
+    name: str | None = None,
 ) -> ScanRunRecorder | None:
-    where = {"initialdir": str(initial_dir)} if initial_dir else {}
-    folder = filedialog.askdirectory(parent=parent, title=folder_title, **where)
+    """The run's folder and file name, then its recorder.  folder: the
+    folder already chosen on the page (none: the folder picker); name: the
+    file name typed on the page (None: asked for)."""
+    if not folder or not Path(folder).is_dir():
+        where = {"initialdir": str(initial_dir)} if initial_dir else {}
+        folder = filedialog.askdirectory(parent=parent, title=folder_title, **where)
     if not folder:
         return None
-    typed = ask_scan_file_stem(parent, f"{page_label} file name")
+    if name is None:
+        typed = ask_scan_file_stem(parent, f"{page_label} file name")
+    else:
+        try:
+            typed = scan_file_stem(name)
+        except ValueError as error:
+            messagebox.showerror(f"{page_label} file name", str(error), parent=parent)
+            typed = None
     if typed is None:
         return None
     try:

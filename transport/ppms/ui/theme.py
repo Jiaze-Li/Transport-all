@@ -88,30 +88,36 @@ PAIR_FLIP_LIMIT = 8
 SCAN_PLOT_SNAPSHOT_SETTLE_S = 0.05
 
 THEME_COLORS = {
-    "page": "#eef1f5",
+    # The 2026-12-12 mockup's palette: a light grey page, white cards with
+    # light borders, one blue accent and one red.
+    "page": "#f4f5f7",
     "surface": "#ffffff",
-    "border": "#d5dbe3",
-    "text": "#1f2933",
-    "muted": "#5f6b76",
-    "accent": "#0068b5",
-    "accent_active": "#00589a",
-    "accent_pressed": "#004a82",
-    "danger": "#c62828",
-    "danger_active": "#b71c1c",
-    "danger_pressed": "#8e0000",
+    "border": "#e3e5e8",
+    "field_border": "#cfd3d8",
+    "text": "#14171a",
+    "muted": "#5f656c",
+    "caption": "#9aa0a6",
+    "accent": "#2563eb",
+    "accent_active": "#1d4ed8",
+    "accent_pressed": "#1e40af",
+    "accent_soft": "#eff6ff",
+    "danger": "#dc2626",
+    "danger_active": "#b91c1c",
+    "danger_pressed": "#991b1b",
     "on_fill": "#ffffff",
-    "disabled_fill": "#e0e0e0",
-    "disabled_text": "#9e9e9e",
-    "button": "#f5f7fa",
-    "button_active": "#e8edf3",
-    "tab": "#e2e7ee",
-    "success": "#087a55",
-    "warning": "#a65300",
-    "status": "#eaf0f5",
+    "disabled_fill": "#e8eaed",
+    "disabled_text": "#9aa0a6",
+    "button": "#ffffff",
+    "button_active": "#f4f5f7",
+    "tab": "#e8eaed",
+    "success": "#15803d",
+    "warning": "#b45309",
+    "status": "#f4f5f7",
+    "separator": "#eef0f2",
     "plot_background": "#ffffff",
-    "plot_border": "#cfd6dd",
-    "plot_grid": "#e3e7eb",
-    "plot_series": "#0068b5",
+    "plot_border": "#c9cdd2",
+    "plot_grid": "#eef0f2",
+    "plot_series": "#2563eb",
 }
 LAMP_SIZE_PX = 16
 LAMP_DOT_PX = 10
@@ -194,6 +200,12 @@ def configure_tk_font_system(root: tk.Misc) -> tuple[str, str]:
             family=family, size=size, weight=weight
         )
     root.option_add("*Font", "TkDefaultFont", "widgetDefault")
+    # ttk labels, buttons and check buttons take their type from their
+    # style: a font from the option database would replace every style's
+    # font (the real window showed no large readings or bold titles,
+    # 2026-12-12).
+    for kind in ("TLabel", "TButton", "TCheckbutton", "TRadiobutton", "TMenubutton"):
+        root.option_add(f"*{kind}.Font", "", "widgetDefault")
     root.option_add("*Menu.Font", "TkMenuFont", "widgetDefault")
     setattr(top_level, "_moke_ui_font_family", ui_family)
     setattr(top_level, "_moke_mono_font_family", mono_family)
@@ -441,6 +453,238 @@ def configure_button_roles(
     return result
 
 
+def _blend(color_a: str, color_b: str, amount: float) -> str:
+    """color_a mixed toward color_b by amount (0..1)."""
+    a = [int(color_a[i:i + 2], 16) for i in (1, 3, 5)]
+    b = [int(color_b[i:i + 2], 16) for i in (1, 3, 5)]
+    return "#" + "".join(
+        f"{int(round(x + (y - x) * amount)):02x}" for x, y in zip(a, b)
+    )
+
+
+def _rounded_coverage(x: float, y: float, size: int, radius: float) -> bool:
+    """True when the point is inside a size x size square with rounded corners."""
+    cx = min(max(x, radius), size - radius)
+    cy = min(max(y, radius), size - radius)
+    return (x - cx) ** 2 + (y - cy) ** 2 <= radius * radius
+
+
+def rounded_rectangle_rows(
+    radius: int, fill: str, border: str, outside: str, border_width: int = 1
+) -> list[str]:
+    """The pixel rows of a small rounded square, for a nine-part ttk image
+    element: outside the corners is the colour it sits on, a 1 px border,
+    then the fill.  Edges are smoothed by sampling each pixel 4 x 4 times."""
+    radius = max(2, int(radius))
+    size = 2 * radius + 3
+    inner = max(0.5, radius - border_width)
+    samples = [(i + 0.5) / 4 for i in range(4)]
+    rows = []
+    for py in range(size):
+        row = []
+        for px in range(size):
+            outer_hits = inner_hits = 0
+            for sy in samples:
+                for sx in samples:
+                    x, y = px + sx, py + sy
+                    if _rounded_coverage(x, y, size, radius):
+                        outer_hits += 1
+                        if _rounded_coverage(
+                            x - border_width, y - border_width,
+                            size - 2 * border_width, inner,
+                        ) and border_width <= x <= size - border_width and (
+                            border_width <= y <= size - border_width
+                        ):
+                            inner_hits += 1
+            color = _blend(outside, border, outer_hits / 16)
+            color = _blend(color, fill, inner_hits / 16)
+            row.append(color)
+        rows.append("{" + " ".join(row) + "}")
+    return rows
+
+
+# The plain middle of every image element is made this many pixels wide and
+# tall.  ttk fills a large widget by repeating the middle of its image; with
+# a 1 px middle Windows draws a card one pixel at a time, which took minutes
+# per window change on the Windows test machine (2026-12-12).
+IMAGE_CENTER_PX = 64
+
+
+def widen_center(pixels, border, center=IMAGE_CENTER_PX):
+    """pixels (rows of colours) with its first middle column and row
+    repeated until the middle is center pixels: the image looks the same,
+    but ttk repeats a large middle instead of a single pixel."""
+    left, top, right, bottom = border
+    rows = [list(row) for row in pixels]
+    width = len(rows[0])
+    middle_x = left if width - left - right > 0 else None
+    if middle_x is not None:
+        extra = max(0, center - (width - left - right))
+        rows = [row[:middle_x] + [row[middle_x]] * extra + row[middle_x:] for row in rows]
+    height = len(rows)
+    if height - top - bottom > 0:
+        extra = max(0, center - (height - top - bottom))
+        rows = rows[:top] + [rows[top]] * extra + rows[top:]
+    return rows
+
+
+def _photo(root, pixels):
+    image = tk.PhotoImage(master=root, width=len(pixels[0]), height=len(pixels))
+    image.put(" ".join("{" + " ".join(row) + "}" for row in pixels), to=(0, 0))
+    return image
+
+
+def _rounded_image(root, radius, fill, border, outside):
+    radius = max(2, int(radius))
+    pixels = [row[1:-1].split(" ") for row in rounded_rectangle_rows(radius, fill, border, outside)]
+    edge = radius + 1
+    return _photo(root, widen_center(pixels, (edge, edge, edge, edge)))
+
+
+def configure_rounded_look(root, style, card_radius: int = 9, button_radius: int = 6) -> bool:
+    """White rounded cards and flat rounded buttons, drawn with small image
+    elements (ttk has no rounded corners of its own).  Returns False, with
+    the plain flat look left in place, when Tk cannot make the images."""
+    colors = THEME_COLORS
+    try:
+        keep = root.__dict__.setdefault("_look_images", [])
+        page, surface = colors["page"], colors["surface"]
+
+        def element(name, radius, outside, states):
+            if name in style.element_names():
+                return
+            images = [
+                (state, _rounded_image(root, radius, fill, edge, outside))
+                for state, fill, edge in states
+            ]
+            keep.extend(image for _state, image in images)
+            default = images[0][1]
+            specs = [(state, image) for state, image in images[1:]]
+            border = max(2, int(radius)) + 1
+            # width/height: the small size it had before its middle was
+            # widened, so a button does not grow with the image.
+            small = 2 * max(2, int(radius)) + 3
+            style.element_create(
+                name, "image", default, *specs, border=border, sticky="nsew",
+                padding=2, width=small, height=small,
+            )
+
+        element("Card.border", card_radius, page, [(None, surface, colors["border"])])
+        element("PageCard.border", card_radius, page, [(None, page, page)])
+        neutral = [
+            (None, colors["button"], colors["field_border"]),
+            ("disabled", colors["page"], colors["border"]),
+            ("pressed", colors["tab"], colors["field_border"]),
+            ("active", colors["button_active"], colors["field_border"]),
+        ]
+        roles = {
+            "Accent": (colors["accent"], colors["accent_active"], colors["accent_pressed"]),
+            "Danger": (colors["danger"], colors["danger_active"], colors["danger_pressed"]),
+        }
+        element("Rounded.Button.border", button_radius, surface, neutral)
+        for role, (fill, active, pressed) in roles.items():
+            element(
+                f"{role}.Rounded.Button.border",
+                button_radius,
+                surface,
+                [
+                    (None, fill, fill),
+                    ("disabled", colors["disabled_fill"], colors["disabled_fill"]),
+                    ("pressed", pressed, pressed),
+                    ("active", active, active),
+                ],
+            )
+
+        element(
+            "Toggle.Rounded.border",
+            button_radius,
+            surface,
+            [
+                (None, colors["button"], colors["field_border"]),
+                ("disabled selected", colors["disabled_fill"], colors["disabled_fill"]),
+                ("active selected", colors["accent_active"], colors["accent_active"]),
+                ("selected", colors["accent"], colors["accent"]),
+                ("disabled", colors["page"], colors["border"]),
+                ("pressed", colors["tab"], colors["field_border"]),
+                ("active", colors["button_active"], colors["field_border"]),
+            ],
+        )
+
+        def strip_image(rows, border=(1, 0, 1, 0)):
+            pixels = [[color] * 3 for color in rows]
+            image = _photo(root, widen_center(pixels, border))
+            keep.append(image)
+            return image
+
+        if "Strip.border" not in style.element_names():
+            # The readings band: white, a light line under it.
+            style.element_create(
+                "Strip.border", "image",
+                strip_image([surface, surface, colors["border"]], (1, 1, 1, 1)),
+                border=(1, 1, 1, 1), sticky="nsew", width=3, height=3,
+            )
+        if "Flat.tab" not in style.element_names():
+            # The page tabs: white, the chosen one underlined in blue.
+            plain = strip_image([surface] * 4, (1, 1, 1, 2))
+            chosen = strip_image([surface, surface, colors["accent"], colors["accent"]], (1, 1, 1, 2))
+            style.element_create(
+                "Flat.tab", "image", plain, ("selected", chosen),
+                border=(1, 1, 1, 2), sticky="nsew", width=3, height=4,
+            )
+
+        if "Flat.separator" not in style.element_names():
+            # A plain light line: clam draws a separator as a dark and a
+            # light line, which shows dark grey on white.
+            style.element_create(
+                "Flat.separator", "image", strip_image([colors["separator"]], (0, 0, 0, 0)),
+                sticky="nsew", width=3, height=1,
+            )
+        style.layout("TSeparator", [("Flat.separator", {"sticky": "nsew"})])
+        card_layout = [("Card.border", {"sticky": "nsew"})]
+        for name in ("TLabelframe", "Card.TLabelframe"):
+            style.layout(name, card_layout)
+        style.layout("Strip.TLabelframe", [("Strip.border", {"sticky": "nsew"})])
+        style.layout("TNotebook.Tab", [("Flat.tab", {"sticky": "nsew", "children": [
+            ("Notebook.padding", {"side": "top", "sticky": "nsew", "children": [
+                ("Notebook.label", {"side": "top", "sticky": ""}),
+            ]}),
+        ]})])
+        style.layout("Toggle.TCheckbutton", [("Toggle.Rounded.border", {"sticky": "nsew", "children": [
+            ("Checkbutton.padding", {"sticky": "nsew", "children": [
+                ("Checkbutton.label", {"sticky": ""}),
+            ]}),
+        ]})])
+        style.configure("Toggle.TCheckbutton", foreground=colors["text"], anchor="center")
+        style.map(
+            "Toggle.TCheckbutton",
+            foreground=[
+                ("disabled", colors["disabled_text"]),
+                ("selected", colors["on_fill"]),
+            ],
+            background=[("active", surface)],
+        )
+
+        def button_layout(border):
+            return [(border, {"sticky": "nsew", "children": [
+                ("Button.padding", {"sticky": "nsew", "children": [
+                    ("Button.label", {"sticky": "nsew"}),
+                ]}),
+            ]})]
+
+        for base in BUTTON_BASE_STYLES:
+            style.layout(base, button_layout("Rounded.Button.border"))
+            style.configure(base, foreground=colors["text"])
+            style.map(base, foreground=[("disabled", colors["disabled_text"])])
+            for role in roles:
+                name = button_role_style(role, base)
+                style.layout(name, button_layout(f"{role}.Rounded.Button.border"))
+                style.configure(name, foreground=colors["on_fill"])
+                style.map(name, foreground=[("disabled", colors["disabled_text"])])
+        return True
+    except (tk.TclError, TypeError, ValueError, AttributeError, RuntimeError):
+        return False
+
+
 def apply_look_to_tree(widget, style) -> None:
     page, surface = THEME_COLORS["page"], THEME_COLORS["surface"]
     made = set()
@@ -458,7 +702,7 @@ def apply_look_to_tree(widget, style) -> None:
         for child in parent.winfo_children():
             try:
                 kind = child.winfo_class()
-                if kind in ("Toplevel", "Tk"):
+                if kind in ("Toplevel", "Tk") or getattr(child, "_look_keep", False):
                     continue
                 card = in_card or kind == "TLabelframe"
                 if kind == "TButton":

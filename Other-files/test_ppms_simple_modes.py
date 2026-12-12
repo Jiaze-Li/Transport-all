@@ -78,23 +78,32 @@ class ModeTests(unittest.TestCase):
         self.assertEqual(obj.ppms_field_scan_status_var.set.call_args.args[0], "Failed: CSV write failed")
 
     def test_controls_are_created_inside_static_content(self):
-        tree = ast.parse(textwrap.dedent(inspect.getsource(PPMSPanelView._build_ui)))
-        parents = {}
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Assign) and isinstance(node.value, ast.Call) and node.value.args:
-                for target in node.targets:
-                    if isinstance(target, ast.Name) and isinstance(node.value.args[0], ast.Name):
-                        parents[target.id] = node.value.args[0].id
-        self.assertEqual(parents["content"], "outer")
-        self.assertNotIn("scroller", parents)
-        for name in ("environment", "control", "instruments"):
-            self.assertEqual(parents[name], "content")
+        # The 2026-12-12 layout: the readings row, the left column and the
+        # plots in one outer grid; the Scan card, Manual and the
+        # Instruments bar in the left column; nothing scrolls and the scan
+        # rows are gridded, never placed over other widgets.
+        def parents_of(method):
+            tree = ast.parse(textwrap.dedent(inspect.getsource(method)))
+            parents = {}
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Assign) and isinstance(node.value, ast.Call) and node.value.args:
+                    for target in node.targets:
+                        if isinstance(target, ast.Name) and isinstance(node.value.args[0], ast.Name):
+                            parents[target.id] = node.value.args[0].id
+            return parents
+
+        parents = parents_of(PPMSPanelView._build_ui)
+        self.assertEqual(parents["left"], "outer")
         self.assertEqual(parents["transport_plot"], "outer")
-        self.assertEqual(parents["scan"], "content")
-        self.assertEqual(parents["metrics_outer"], "content")
-        self.assertEqual(parents["metrics_view"], "metrics_outer")
-        self.assertEqual(parents["metrics"], "metrics_view")
-        self.assertNotIn("in_=", inspect.getsource(PPMSPanelView._build_compact_controls))
+        self.assertNotIn("scroller", parents)
+        self.assertEqual(parents_of(PPMSPanelView._build_ppms_metrics_row)["strip"], "outer")
+        self.assertEqual(parents_of(PPMSPanelView._build_ppms_scan_card)["scan"], "left")
+        self.assertEqual(parents_of(PPMSPanelView._build_ppms_manual_card)["manual"], "left")
+        self.assertEqual(parents_of(PPMSPanelView._build_ppms_instruments_bar)["bar"], "master")
+        for method in (PPMSPanelView._build_ui, PPMSPanelView._build_ppms_scan_card,
+                       PPMSPanelView._build_ppms_manual_card):
+            self.assertNotIn("in_=", inspect.getsource(method))
+            self.assertNotIn("Scrollbar", inspect.getsource(method))
 
     def launch(self, mode, values, confirm=True, cancel_folder=False, filename="", existing=None, selected=None, speed=14,
                expect_error=None):
@@ -213,7 +222,7 @@ class ModeTests(unittest.TestCase):
 
     def test_optional_filename_and_no_overwrite(self):
         # The run folder <folder>/<name>/ with <name>.csv and <name>.log
-        # (user, 2026-10-18); a name in use gets _01, and nothing is
+        # (user, 2026-10-18); a name in use gets _2 (2026-12-12), and nothing is
         # overwritten; blank: PPMS_<date>_<time>.
         for entered, expected in (("sampleA", "sampleA"), ("sampleA.csv", "sampleA")):
             obj, _, _ = self.launch("Angle", (0, 10, 5), filename=entered)
@@ -225,9 +234,9 @@ class ModeTests(unittest.TestCase):
             self.assertEqual(recorder.csv_path, obj.state.run_folder / "details" / f"{expected}_full.csv")
             self.assertEqual(recorder.log_path, obj.state.run_folder / "details" / f"{expected}.log")
         obj, _, _ = self.launch("Angle", (0, 10, 5), filename="sampleA.csv", existing="sampleA")
-        self.assertEqual(obj.state.run_folder.name, "sampleA_01")
-        self.assertEqual(obj.state.run_recorder.clean_csv_path.name, "sampleA_01.csv")
-        self.assertEqual(obj.state.run_recorder.csv_path.name, "sampleA_01_full.csv")
+        self.assertEqual(obj.state.run_folder.name, "sampleA_2")
+        self.assertEqual(obj.state.run_recorder.clean_csv_path.name, "sampleA_2.csv")
+        self.assertEqual(obj.state.run_recorder.csv_path.name, "sampleA_2_full.csv")
         obj, _, _ = self.launch("Angle", (0, 10, 5), filename=" ")
         self.assertRegex(obj.state.run_folder.name, r"^PPMS_\d{8}_\d{6}$")
         self.launch("Angle", (0, 10, 5), filename=None)
