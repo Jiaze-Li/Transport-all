@@ -323,7 +323,7 @@ class PPMSScanRunner:
             self.state.logger(message)
 
     def _rec_event(self, name: str, **details) -> None:
-        recorder = self.state.run_recorder
+        recorder = getattr(self.state, "run_recorder", None)
         if recorder is not None:
             recorder.event(name, **details)
 

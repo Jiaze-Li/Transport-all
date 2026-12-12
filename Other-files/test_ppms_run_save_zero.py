@@ -150,13 +150,16 @@ class RunFolderAndZeroTests(unittest.TestCase):
         clean = page.header(page.clean_csv())
         self.assertEqual(clean[:9], ["time", "elapsed_s", "loop", "point", "measured_field_oe", "temperature_k",
                                      "measured_angle_deg", "6221_current_rms_ma", "6221_frequency_hz"])
-        self.assertEqual(len(clean), 11, clean)
-        self.assertTrue(clean[9].startswith("sr830_") and clean[9].endswith("_x_v"), clean)
-        self.assertEqual(clean[10], clean[9][:-4] + "_y_v")
+        # Then X and Y of each SR830, in pairs, and nothing else.
+        pairs = clean[9:]
+        self.assertTrue(pairs and len(pairs) % 2 == 0, clean)
+        for x, y in zip(pairs[::2], pairs[1::2]):
+            self.assertTrue(x.startswith("sr830_") and x.endswith("_x_v"), clean)
+            self.assertEqual(y, x[:-4] + "_y_v")
         self.assertEqual([float(r["6221_current_rms_ma"]) for r in page.rows(page.clean_csv())], [0.5, 1.0])
         # The same readings as the full CSV's.
-        self.assertEqual([r[clean[9]] for r in page.rows(page.clean_csv())], [r[clean[9]] for r in rows])
         rows = page.rows()
+        self.assertEqual([r[clean[9]] for r in page.rows(page.clean_csv())], [r[clean[9]] for r in rows])
         self.assertEqual([float(r["6221_current_rms_ma"]) for r in rows], [0.5, 1.0])
         # The 6221 zeroed and read back last, after the last point.
         self.assertEqual(page.sent_6221()[-3:], ZERO)

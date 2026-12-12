@@ -204,7 +204,7 @@ def ppms_log_text(name: str, details: dict, *, now: datetime_module.datetime | N
 # scan's error that only mentions a connection ("... is not connected") is
 # not one of them and stays in the run's log.
 _EQUIPMENT_MESSAGES = (
-    re.compile(r"\bconnected: "),
+    re.compile(r"(?<!not )\bconnected: "),
     re.compile(r"\bconnected (directly|by|through) "),
     re.compile(r"(?i)\bmock-connected\b|^\[PREVIEW\] Disconnected\b"),
     re.compile(r"\bdisconnected( \(|$)"),

@@ -448,9 +448,6 @@ class ScanRunRecorder(_CoreScanRunRecorder):
     def _make_run_folder(self, parent: Path, stem: str) -> Path:
         return make_scan_run_folder(parent, stem)
 
-    def _format_log(self, name: str, details: dict) -> str:
-        return scan_log_line(name, details)
-
 
 def begin_scan_run(
     parent,
