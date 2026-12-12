@@ -1,5 +1,5 @@
-"""Choosing a folder opens the system's own folder dialog (user, 2026-12-12:
-the program's own Tk folder window felt foreign on Windows).
+"""Choosing a folder or a file to save opens the system's own dialog (user,
+2026-12-12: the program's own Tk windows felt foreign on Windows).
 
 No window is opened: a stand-in root records what the program asks of Tk.
 """
@@ -47,13 +47,20 @@ class NativeFolderDialogTests(unittest.TestCase):
                 self.assertIs(tk_filedialog.askdirectory, before)
                 self.assertIs(dialogs.filedialog.askdirectory, before)
 
-    def test_tk_chooser_does_not_replace_the_native_folder_dialog(self):
+    def test_tk_choosers_do_not_replace_the_native_dialogs(self):
         root = _FakeRoot("win32")
         dialogs.use_english_tk_dialogs(root)
         script = "\n".join(root.tk.scripts)
         self.assertIn("::tk_messageBox", script)
         self.assertNotIn("tk_chooseDirectory", script)
         self.assertNotIn("chooseDir", script)
+        for command in ("tk_getSaveFile", "tk_getOpenFile", "tkfbox"):
+            self.assertNotIn(command, script)
+
+    def test_save_and_open_dialogs_are_left_to_the_system(self):
+        before = (tk_filedialog.asksaveasfilename, tk_filedialog.askopenfilename)
+        dialogs.use_english_tk_dialogs(_FakeRoot("win32"))
+        self.assertEqual((tk_filedialog.asksaveasfilename, tk_filedialog.askopenfilename), before)
 
     def test_the_programs_own_folder_window_is_gone(self):
         for name in ("EditableFolderDialog", "editable_folder_dialog", "_NATIVE_ASK_DIRECTORY"):

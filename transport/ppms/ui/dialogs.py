@@ -29,7 +29,6 @@ package require msgcat
 ::msgcat::mclocale en
 foreach {name file} {
     ::tk::MessageBox msgbox.tcl
-    ::tk::dialog::file:: tkfbox.tcl
 } {
     if {[info commands $name] eq ""} { catch {auto_load $name} }
     if {[info commands $name] eq ""} {
@@ -38,8 +37,6 @@ foreach {name file} {
 }
 foreach {command target} {
     ::tk_messageBox {::tk::MessageBox}
-    ::tk_getOpenFile {::tk::dialog::file:: open}
-    ::tk_getSaveFile {::tk::dialog::file:: save}
 } {
     if {[interp alias {} $command] ne ""} { continue }
     if {[info commands ${command}_native] eq ""} { rename $command ${command}_native }
