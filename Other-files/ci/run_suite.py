@@ -43,7 +43,6 @@ MODULE_S = 1800
 # behavior/fixture reason.  Full GUI/layout coverage runs in default mode
 # (e.g. Linux Xvfb and Windows CI).
 GUI_ONLY_MODULES = {
-    "test_folder_dialog": "Instantiates tk.Tk() and EditableFolderDialog(Toplevel) to test live modal folder dialog geometry",
     "test_plot_redraw_performance": "Instantiates tk.Tk() and CombinedControlApp(root) to benchmark live Tk plot canvas redraws",
     "test_ppms_preview_gui": "Instantiates tk.Tk() and AppShell(root, preview_config=...) to test live preview UI startup and mock toggle",
     "test_ppms_scan_layout_geometry": "Instantiates tk.Tk() and AppShell(root, preview_config=...) to assert real PPMS scan/Live readings widget geometry",

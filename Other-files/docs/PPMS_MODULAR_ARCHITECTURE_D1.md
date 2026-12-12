@@ -109,7 +109,7 @@ Transport_PPMS.py (19 L)
 Transport_PPMS.py (entrypoint)
   └── transport/ppms/app_shell.py (Composition Root: Tk root, Notebook [PPMS, Log], ui_queue, request_close)
         ├── transport/ppms/ui/panel.py (PPMSPanelView: Tk widgets, StringVars, plot canvases, polling timers)
-        ├── transport/ppms/ui/dialogs.py (EditableFolderDialog, ConnectionOverview, layout helpers)
+        ├── transport/ppms/ui/dialogs.py (ConnectionOverview, layout helpers)
         ├── transport/ppms/state.py (PPMSAppState: single owner of executors, stop_event, ScanCloseHandoff, controllers)
         ├── transport/ppms/engine/
         │     ├── planning.py (ScanRequest, ScanPlan, validation/axis/pass planning — pure Python)
