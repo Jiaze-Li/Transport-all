@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-12T02:10:25.227Z",
+  "updatedAt": "2026-12-12T02:50:11.656Z",
   "task": {
     "id": "refactor/ppms-remove-macro",
     "branch": "refactor/ppms-remove-macro",
@@ -8,15 +8,36 @@
     "task": "Development branch: refactor/ppms-remove-macro",
     "started": "2026-12-12T10:10:04+08:00",
     "status": "In progress",
-    "current": "docs(ppms): plan removal of the unused Macro feature",
+    "current": "refactor(ppms): remove unused Macro feature, runner, and tests",
     "next": "",
-    "history": [],
+    "history": [
+      {
+        "at": "2026-12-12T10:46:07+08:00",
+        "text": "docs(ppms): plan removal of the unused Macro feature"
+      },
+      {
+        "at": "2026-12-12T10:49:37+08:00",
+        "text": "Merge remote-tracking branch 'origin/Transport-PPMS' into refactor/ppms-remove-macro"
+      }
+    ],
     "commits": [
       {
         "sha": "f7bd3e59bdf9a1f4725a98e5972e08ec48cc37b5",
         "branch": "refactor/ppms-remove-macro",
         "timestamp": "2026-12-12T10:10:04+08:00",
         "message": "docs(ppms): plan removal of the unused Macro feature"
+      },
+      {
+        "sha": "6dbab4f714472efca7965d60403c42dcc5019cf3",
+        "branch": "refactor/ppms-remove-macro",
+        "timestamp": "2026-12-12T10:46:07+08:00",
+        "message": "Merge remote-tracking branch 'origin/Transport-PPMS' into refactor/ppms-remove-macro"
+      },
+      {
+        "sha": "cb2fd30a3313e52b27d3ba83de9fab1f1719c5cb",
+        "branch": "refactor/ppms-remove-macro",
+        "timestamp": "2026-12-12T10:49:37+08:00",
+        "message": "refactor(ppms): remove unused Macro feature, runner, and tests"
       }
     ],
     "pr": {
