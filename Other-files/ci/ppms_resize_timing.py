@@ -9,6 +9,9 @@ shows as a count that keeps growing.  Diagnostic only: it asserts nothing.
 from __future__ import annotations
 
 import collections
+import cProfile
+import io
+import pstats
 import faulthandler
 import functools
 import sys
@@ -88,9 +91,14 @@ def main() -> int:
                     panel.ppms_simple_mode.set(mode)
                     panel.ppms_scan_mode_combo.event_generate("<<ComboboxSelected>>")
                     times = []
-                    for _ in range(3):
+                    profile = cProfile.Profile()
+                    for index in range(3):
                         start = time.perf_counter()
+                        if index == 0:
+                            profile.enable()
                         root.update()
+                        if index == 0:
+                            profile.disable()
                         times.append(time.perf_counter() - start)
                     top = ", ".join(f"{k}={v}/{spent[k]:.2f}s" for k, v in calls.most_common())
                     conf = ", ".join(f"{k}={v}" for k, v in configure.most_common(5))
@@ -99,6 +107,14 @@ def main() -> int:
                         f"updates {[round(t, 2) for t in times]} | {top} | Configure {conf}",
                         flush=True,
                     )
+                    if times[0] > 0.5 and not connected:
+                        text = io.StringIO()
+                        stats = pstats.Stats(profile, stream=text)
+                        stats.sort_stats("tottime").print_stats(8)
+                        stats.sort_stats("cumulative").print_stats(12)
+                        lines = [line for line in text.getvalue().splitlines()
+                                 if line.strip() and ("{" in line or ".py" in line)]
+                        print("    " + "\n    ".join(lines), flush=True)
         root.destroy()
     return 0
 
