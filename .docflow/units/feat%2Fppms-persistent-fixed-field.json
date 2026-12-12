@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-12T02:04:14.132Z",
+  "updatedAt": "2026-12-12T02:08:06.012Z",
   "task": {
     "id": "feat/ppms-persistent-fixed-field",
     "branch": "feat/ppms-persistent-fixed-field",
@@ -8,15 +8,26 @@
     "task": "Development branch: feat/ppms-persistent-fixed-field",
     "started": "2026-12-12T10:03:50+08:00",
     "status": "In progress",
-    "current": "docs(ppms): plan Persistent while field is held fixed during scans",
+    "current": "feat(ppms): hold magnet Persistent during Angle+Field and Field+Temperature waits",
     "next": "",
-    "history": [],
+    "history": [
+      {
+        "at": "2026-12-12T10:07:41+08:00",
+        "text": "docs(ppms): plan Persistent while field is held fixed during scans"
+      }
+    ],
     "commits": [
       {
         "sha": "5fd8b37b1919bcfa9819d9df9a8e153ce7e2ebd7",
         "branch": "feat/ppms-persistent-fixed-field",
         "timestamp": "2026-12-12T10:03:50+08:00",
         "message": "docs(ppms): plan Persistent while field is held fixed during scans"
+      },
+      {
+        "sha": "52c5dd8b9b5beef515dc42f2e023c486c6317196",
+        "branch": "feat/ppms-persistent-fixed-field",
+        "timestamp": "2026-12-12T10:07:41+08:00",
+        "message": "feat(ppms): hold magnet Persistent during Angle+Field and Field+Temperature waits"
       }
     ],
     "pr": {
