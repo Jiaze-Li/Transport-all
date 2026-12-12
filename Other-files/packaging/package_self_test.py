@@ -93,17 +93,52 @@ if "--ui-shots" in sys.argv:
     _folder.mkdir(parents=True, exist_ok=True)
     _notes = []
 
+    # --ui-shots-125 aware|virtual: the same pictures as on a 1920x1080
+    # screen at 125 % scaling, which the runner's screen cannot be set to.
+    # "aware": the program sees 1920x1080 and draws its type 1.25 times as
+    # large (a program that tells Windows it handles scaling itself).
+    # "virtual": the program sees a 1536x864 screen and Windows enlarges
+    # the whole window 1.25 times (a program that does not).
+    _scaled = None
+    if "--ui-shots-125" in sys.argv:
+        _at125 = sys.argv.index("--ui-shots-125")
+        _scaled = sys.argv[_at125 + 1] if len(sys.argv) > _at125 + 1 else "virtual"
+
+    def _dpi_awareness():
+        try:
+            import ctypes
+
+            value = ctypes.c_int(-1)
+            ctypes.windll.shcore.GetProcessDpiAwareness(None, ctypes.byref(value))
+            names = {0: "not DPI aware (Windows enlarges it)", 1: "system DPI aware", 2: "per-monitor DPI aware"}
+            return names.get(value.value, str(value.value))
+        except Exception as error:
+            return f"unknown ({error})"
+
     def _shots():
         import tkinter as tk
 
         from PIL import ImageGrab
 
+        if _scaled == "virtual":
+            # What Windows tells a program that is not DPI aware.
+            tk.Misc.winfo_screenwidth = lambda self: 1536
+            tk.Misc.winfo_screenheight = lambda self: 864
+
         from transport.ppms.app_shell import AppShell, maximize_main_window
 
+        _notes.append(f"DPI awareness of this program: {_dpi_awareness()}")
         root = tk.Tk()
+        if _scaled == "aware":
+            root.tk.call("tk", "scaling", float(root.tk.call("tk", "scaling")) * 1.25)
         app = AppShell(root)
         panel = app.ppms_panel
-        root.after_idle(lambda: maximize_main_window(root))
+        if _scaled == "virtual":
+            # The work area of a 1536x864 screen with a 48 px taskbar,
+            # the window's frame included.
+            root.after_idle(lambda: root.geometry("1520x770+0+0"))
+        else:
+            root.after_idle(lambda: maximize_main_window(root))
 
         def settle(ms=1500):
             end = root.tk.call("clock", "milliseconds") + ms
@@ -112,7 +147,11 @@ if "--ui-shots" in sys.argv:
 
         def grab(name):
             settle()
-            ImageGrab.grab(all_screens=False).save(_folder / f"{name}.png")
+            picture = ImageGrab.grab(all_screens=False)
+            if _scaled == "virtual":
+                # The 1536x864 the program drew, enlarged as Windows does.
+                picture = picture.crop((0, 0, 1536, 864)).resize((1920, 1080))
+            picture.save(_folder / f"{name}.png")
             _notes.append(f"{name}.png: window {root.winfo_width()}x{root.winfo_height()}, "
                           f"screen {root.winfo_screenwidth()}x{root.winfo_screenheight()}, "
                           f"tk scaling {float(root.tk.call('tk', 'scaling')):.3f}")

@@ -143,9 +143,8 @@ jobs:
             Stop-Process -Name Transport_PPMS -Force
             Start-Sleep -Seconds 3
           }
-      # Pictures of the real program (the one-file .exe, no instrument), at
-      # 1920x1080, and at 1536x864, which is what the program sees on a
-      # 1920x1080 screen at 125 % scaling (user, 2026-12-12).  The pictures
+      # Pictures of the real program (the one-file .exe, no instrument) at
+      # 1920x1080, at 100 % and as at 125 % scaling (user, 2026-12-12).  The pictures
       # also go into the log as base64, between SHOT-BEGIN and SHOT-END.
       - name: Pictures of the real window
         if: success() || failure()
@@ -153,13 +152,18 @@ jobs:
         shell: pwsh
         run: |
           Add-Type -AssemblyName System.Windows.Forms
-          foreach ($size in @(@{ w = 1920; h = 1080; name = "100" }, @{ w = 1536; h = 864; name = "125" })) {
+          # The runner's screen keeps 100 % scaling (Windows applies another
+          # scaling only at the next sign-in), so 125 % is drawn by the
+          # program itself: --ui-shots-125 (Other-files/packaging/package_self_test.py).
+          foreach ($size in @(@{ w = 1920; h = 1080; name = "100"; extra = @() },
+                              @{ w = 1920; h = 1080; name = "125-virtual"; extra = @("--ui-shots-125", "virtual") },
+                              @{ w = 1920; h = 1080; name = "125-aware"; extra = @("--ui-shots-125", "aware") })) {
             Set-DisplayResolution -Width $size.w -Height $size.h -Force | Out-Null
             Start-Sleep -Seconds 3
             $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
             "Screen for $($size.name): $($bounds.Width)x$($bounds.Height) (asked $($size.w)x$($size.h))"
             $dir = Join-Path $pwd "exe-check/ui-$($size.name)"
-            $p = Start-Process (Resolve-Path dist/Transport_PPMS.exe).Path -ArgumentList "--ui-shots", "`"$dir`"" -PassThru
+            $p = Start-Process (Resolve-Path dist/Transport_PPMS.exe).Path -ArgumentList (@("--ui-shots", "`"$dir`"") + $size.extra) -PassThru
             if (-not $p.WaitForExit(240000)) { Stop-Process -Id $p.Id -Force; "The program did not finish within 240 s" }
             "Exit code $($p.ExitCode)"
             if (Test-Path "$dir/ui_shots.txt") { Get-Content "$dir/ui_shots.txt" }
