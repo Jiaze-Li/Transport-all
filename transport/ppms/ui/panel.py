@@ -1641,6 +1641,7 @@ class PPMSPanelView:
                     if callable(bind):
                         bind("<Configure>", self._ppms_page_changed, add="+")
         else:
+            self._ppms_connections_at = None
             panel.place_forget()
             shadow.place_forget()
         self.ppms_connections_button.configure(
@@ -1690,24 +1691,22 @@ class PPMSPanelView:
             captions_h = sum(
                 int(caption.winfo_reqheight()) for caption in captions[::2]
             )
-            slack = self._ppms_px(6)
-            if need > room:
-                deficit = need - room
-                if line_shown:
-                    line.grid_remove()
-                    deficit -= line_h
-                if deficit > 0 and captions_shown:
-                    for caption in captions:
-                        caption.grid_remove()
-            else:
-                spare = room - need
-                if not captions_shown and captions and spare >= captions_h + slack:
-                    for caption in captions:
-                        caption.grid()
-                    spare -= captions_h
-                    captions_shown = True
-                if captions_shown and not line_shown and spare >= line_h + slack:
-                    line.grid()
+            # What the column would need with everything shown; the choice
+            # depends only on that and on the room, so showing or hiding
+            # never starts another round for the same window.
+            full = need + (0 if line_shown else line_h)
+            full += 0 if (captions_shown or not captions) else captions_h
+            key = (room, full)
+            if key == getattr(self, "_ppms_fit_key", None):
+                return
+            self._ppms_fit_key = key
+            show_line = full <= room
+            show_captions = full - line_h <= room
+            if show_line != line_shown:
+                line.grid() if show_line else line.grid_remove()
+            if captions and show_captions != captions_shown:
+                for caption in captions:
+                    caption.grid() if show_captions else caption.grid_remove()
         except Exception:
             return
 
@@ -1731,6 +1730,9 @@ class PPMSPanelView:
             y = int(bar.winfo_rooty()) - int(outer.winfo_rooty()) + int(bar.winfo_height())
             if beside:
                 x += int(bar.winfo_width()) + gap
+            if getattr(self, "_ppms_connections_at", None) == (x, y) and panel.winfo_ismapped():
+                return
+            self._ppms_connections_at = (x, y)
             panel.place(in_=outer, x=x, y=y, anchor="sw")
         except Exception:
             if beside:
