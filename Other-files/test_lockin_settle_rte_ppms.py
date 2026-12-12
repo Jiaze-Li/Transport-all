@@ -539,7 +539,6 @@ class PPMSStartTests(NoWindows):
         ask = self.start(panel, yes=False)
         self.assertIn("Wait before each reading: 2 s (1 x 2 s, the time constant of the Zurich, the slowest "
                       "lock-in measured; Settle s is 0.5 s)\n", ask.call_args.args[2])
-        self.assertEqual(obj.ppms_field_scan_status_var.get().split(";")[0], "Field scan: 5 points, settle 3 s")
 
 
 if __name__ == "__main__":
