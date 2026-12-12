@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-12T06:34:16.255Z",
+  "updatedAt": "2026-12-12T06:45:06.702Z",
   "task": {
     "id": "fix/ppms-sr830-autorange",
     "branch": "fix/ppms-sr830-autorange",
@@ -8,12 +8,16 @@
     "task": "Development branch: fix/ppms-sr830-autorange",
     "started": "2026-12-12T14:03:42+08:00",
     "status": "In progress",
-    "current": "Wait after any SR830 range change and jump to the 20% range",
+    "current": "Wait after a scan temperature only when the temperature changed",
     "next": "",
     "history": [
       {
         "at": "2026-12-12T06:34:00Z",
         "text": "Plan faster SR830 down-ranging that ignores range-change transients"
+      },
+      {
+        "at": "2026-12-12T06:44:52Z",
+        "text": "Wait after any SR830 range change and jump to the 20% range"
       }
     ],
     "commits": [
@@ -28,6 +32,12 @@
         "branch": "fix/ppms-sr830-autorange",
         "timestamp": "2026-12-12T06:34:00Z",
         "message": "Wait after any SR830 range change and jump to the 20% range"
+      },
+      {
+        "sha": "6bf697ee5f1962f489c96d072f782a485e6dda12",
+        "branch": "fix/ppms-sr830-autorange",
+        "timestamp": "2026-12-12T06:44:52Z",
+        "message": "Wait after a scan temperature only when the temperature changed"
       }
     ],
     "pr": {
