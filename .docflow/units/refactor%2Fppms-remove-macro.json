@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-12T02:10:24.716Z",
+  "task": {
+    "id": "refactor/ppms-remove-macro",
+    "branch": "refactor/ppms-remove-macro",
+    "title": "refactor/ppms-remove-macro",
+    "task": "Development branch: refactor/ppms-remove-macro",
+    "started": "2026-12-12T10:10:04+08:00",
+    "status": "In progress",
+    "current": "docs(ppms): plan removal of the unused Macro feature",
+    "next": "",
+    "history": [],
+    "commits": [
+      {
+        "sha": "f7bd3e59bdf9a1f4725a98e5972e08ec48cc37b5",
+        "branch": "refactor/ppms-remove-macro",
+        "timestamp": "2026-12-12T10:10:04+08:00",
+        "message": "docs(ppms): plan removal of the unused Macro feature"
+      }
+    ],
+    "pr": null,
+    "completed": null,
+    "outcome": null
+  }
+}
