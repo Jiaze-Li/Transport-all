@@ -56,8 +56,14 @@ for _name in WATCHED:
         setattr(PPMSPanelView, _name, _count(_name, getattr(PPMSPanelView, _name)))
 
 
+QUICK = "--quick" in sys.argv
+
+
 def main() -> int:
     faulthandler.dump_traceback_later(600, exit=True)
+    sizes = ((1700, 1000), (1000, 900)) if QUICK else SIZES
+    states = (False,) if QUICK else (False, True)
+    print(f"program: {Path(__file__).resolve().parents[2]}", flush=True)
     configure = collections.Counter()
     with tempfile.TemporaryDirectory() as tmpdir:
         config = preview_mod.PreviewConfig(
@@ -79,9 +85,9 @@ def main() -> int:
         start = time.perf_counter()
         root.update()
         print(f"first update {time.perf_counter() - start:.2f}s", flush=True)
-        for connected in (False, True):
+        for connected in states:
             preview_mod.apply_preview_mock_connection(app, connected)
-            for width, height in SIZES:
+            for width, height in sizes:
                 for mode in MODES:
                     calls.clear()
                     spent.clear()
@@ -107,7 +113,7 @@ def main() -> int:
                         f"updates {[round(t, 2) for t in times]} | {top} | Configure {conf}",
                         flush=True,
                     )
-                    if times[0] > 0.5 and not connected:
+                    if times[0] > 0.5 and not connected and not QUICK:
                         text = io.StringIO()
                         stats = pstats.Stats(profile, stream=text)
                         stats.sort_stats("tottime").print_stats(8)

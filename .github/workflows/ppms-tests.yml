@@ -97,10 +97,22 @@ jobs:
         run: Set-DisplayResolution -Width 2560 -Height 1440 -Force
       - name: Python packages (as on the development Mac)
         run: python -m pip install numpy pillow pyvisa pytest pytest
-      - name: Resize timing (diagnostic)
+      - name: Resize timing, this branch (diagnostic)
         continue-on-error: true
         timeout-minutes: 12
-        run: python Other-files/ci/ppms_resize_timing.py
+        run: python Other-files/ci/ppms_resize_timing.py --quick
+      # The same steps on the same machine with the layout before this
+      # branch (6788d85, merged as nbb PR #15), to tell the program from
+      # the machine.
+      - name: Resize timing, layout before this branch (diagnostic)
+        continue-on-error: true
+        timeout-minutes: 12
+        shell: bash
+        run: |
+          git fetch -q --depth 1 origin 6788d85fa7b32478af684f0e7bbf59f936ed264b || git fetch -q origin
+          git worktree add -q ../before 6788d85
+          cp Other-files/ci/ppms_resize_timing.py ../before/Other-files/ci/
+          python ../before/Other-files/ci/ppms_resize_timing.py --quick
       - name: Other-files suite
         working-directory: Other-files
         run: python ci/run_suite.py
