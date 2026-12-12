@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import csv
 import datetime as datetime_module
 import tkinter as tk
 from pathlib import Path
@@ -14,6 +15,12 @@ from transport.core.scan_recording import (
     scan_log_line as _scan_log_line,
 )
 from transport.ppms.controllers.zurich import ZURICH_MFLI_CHOICES, zurich_mfli_label
+from transport.ppms.output import (
+    PPMS_RUN_DETAILS_FOLDER,
+    ppms_clean_columns,
+    ppms_clean_row,
+    ppms_log_text,
+)
 from transport.ppms.ui.theme import (
     APP_VERSION,
     LAMP_SIZE_PX,
@@ -346,8 +353,86 @@ def scan_log_line(name: str, details: dict) -> str:
     return _scan_log_line(name, details, datetime_class=datetime_module.datetime)
 
 
+def run_log_text(name: str, details: dict) -> str:
+    """One record of a PPMS run's plain-text log (transport/ppms/output.py)."""
+    return ppms_log_text(name, details, now=datetime_module.datetime.now())
+
+
 class ScanRunRecorder(_CoreScanRunRecorder):
-    """Application-bound ScanRunRecorder."""
+    """Application-bound ScanRunRecorder, with the PPMS run folder of
+    transport/ppms/output.py (user, 2026-12-12):
+
+        <name>/<name>.csv                  clean_csv_path: the core columns
+        <name>/details/<name>_full.csv     csv_path: every column
+        <name>/details/<name>.log          log_path: plain text
+
+    ``events`` holds every record written to the log, as the old JSON lines
+    did ({"timestamp", "event", **details}), for the page and the tests;
+    the file itself is for people to read."""
+
+    def __init__(self, *args, **kwargs) -> None:
+        self.events: list[dict] = []
+        self.clean_csv_path: Path | None = None
+        self.clean_fieldnames: list[str] | None = None
+        self.scan_mode: str | None = None
+        self.harmonic_passes = 1
+        super().__init__(*args, **kwargs)
+
+    def _file_paths(self, directory: Path, stem: str) -> tuple[Path, Path]:
+        details = Path(directory) / PPMS_RUN_DETAILS_FOLDER
+        details.mkdir()
+        self.clean_csv_path = Path(directory) / f"{stem}.csv"
+        return details / f"{stem}_full.csv", details / f"{stem}.log"
+
+    def _created_files(self):
+        return [(self.clean_csv_path, "utf-8-sig"), *super()._created_files()]
+
+    def set_clean_layout(self, mode: str | None, harmonic_passes: int = 1) -> None:
+        """The scan mode and its number of harmonic passes, which pick the
+        clean CSV's columns; call before the first row."""
+        self.scan_mode = mode
+        self.harmonic_passes = int(harmonic_passes or 1)
+
+    def _now(self):
+        return datetime_module.datetime.now()
+
+    def _format_log(self, name: str, details: dict) -> str:
+        return run_log_text(name, details)
+
+    def _remember(self, name: str, details: dict) -> None:
+        self.events.append(
+            {"timestamp": self._now().astimezone().isoformat(timespec="milliseconds"), "event": name, **details}
+        )
+
+    def event(self, name: str, /, **details) -> bool:
+        written = super().event(name, **details)
+        if written:
+            self._remember(name, details)
+        return written
+
+    def close(self, outcome: str, /, **details) -> list[str]:
+        was_closed = self.closed
+        errors = super().close(outcome, **details)
+        if not was_closed and not errors:
+            self._remember("run_finished", dict(outcome=outcome, **details))
+        return errors
+
+    def append_row(self, row: dict) -> None:
+        """The full row onto details/<name>_full.csv, then its core columns
+        onto <name>.csv; either failing raises, to end the scan."""
+        super().append_row(row)
+        with self.lock:
+            if self.closed:
+                raise RuntimeError(f"The {self.label} clean CSV is closed")
+            first = self.clean_fieldnames is None
+            if first:
+                self.clean_fieldnames = ppms_clean_columns(row, self.scan_mode, self.harmonic_passes)
+            with self.clean_csv_path.open("a", newline="", encoding="utf-8-sig") as handle:
+                writer = csv.DictWriter(handle, fieldnames=self.clean_fieldnames, restval="")
+                if first:
+                    writer.writeheader()
+                writer.writerow(ppms_clean_row(row, self.clean_fieldnames, now=self._now()))
+                self._sync(handle)
 
     @property
     def PROGRAM_NAME(self):
@@ -362,9 +447,6 @@ class ScanRunRecorder(_CoreScanRunRecorder):
 
     def _make_run_folder(self, parent: Path, stem: str) -> Path:
         return make_scan_run_folder(parent, stem)
-
-    def _format_log(self, name: str, details: dict) -> str:
-        return scan_log_line(name, details)
 
 
 def begin_scan_run(

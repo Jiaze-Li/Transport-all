@@ -27,6 +27,28 @@ from transport.ppms.app import APP_VERSION
 import transport.core.scan_lifecycle as scan_lifecycle
 import transport.ppms.ui.dialogs as run_recorder
 import transport.ppms.ui.dialogs as app
+from transport.core.scan_recording import ScanRunRecorder as CoreScanRunRecorder
+
+
+class JsonLayoutRecorder(run_recorder.ScanRunRecorder):
+    """The application's recorder with the shared class's own files: <name>.csv
+    and <name>.log (JSON lines) side by side.  The durable-file rules tested
+    here (one lock, fsync, no held handle, a write that never raises) are the
+    shared class's; the PPMS run folder (the clean CSV, details/ and the
+    plain-text log, user 2026-12-12) is tested in test_ppms_clean_output and
+    below in BeginScanRunTests."""
+
+    def _file_paths(self, directory, stem):
+        return CoreScanRunRecorder._file_paths(self, directory, stem)
+
+    def _created_files(self):
+        return CoreScanRunRecorder._created_files(self)
+
+    def _format_log(self, name, details):
+        return run_recorder.scan_log_line(name, details)
+
+    def append_row(self, row):
+        return CoreScanRunRecorder.append_row(self, row)
 
 BOM = "﻿".encode("utf-8")
 
@@ -41,13 +63,16 @@ class Folder(unittest.TestCase):
         self.addCleanup(guard.stop)
 
     def recorder(self, name="B1", settings=None, page="PPMS", **kwargs):
-        recorder = run_recorder.ScanRunRecorder(self.folder, page, name, {"mode": "Field"} if settings is None else settings,
+        recorder = JsonLayoutRecorder(self.folder, page, name, {"mode": "Field"} if settings is None else settings,
                                                 **kwargs)
         self.addCleanup(recorder.close, "test")
         return recorder
 
     @staticmethod
     def lines(recorder):
+        if not isinstance(recorder, JsonLayoutRecorder):
+            # The PPMS log is plain text; the recorder keeps each record.
+            return list(recorder.events)
         with recorder.log_path.open(encoding="utf-8") as handle:
             return [json.loads(line) for line in handle]
 
@@ -83,7 +108,7 @@ class RecorderFileTests(Folder):
         self.assertEqual(self.lines(recorder)[0]["file_name"], "")
 
     def test_without_settings_the_page_writes_run_prepared(self):
-        recorder = run_recorder.ScanRunRecorder(self.folder, "PPMS", "B1")
+        recorder = JsonLayoutRecorder(self.folder, "PPMS", "B1")
         self.addCleanup(recorder.close, "test")
         self.assertEqual(recorder.log_path.read_bytes(), b"")
 
@@ -101,7 +126,7 @@ class RecorderFileTests(Folder):
 
     def test_files_that_cannot_be_made_start_nothing(self):
         with self.assertRaises(OSError):
-            run_recorder.ScanRunRecorder(self.folder / "missing", "PPMS", "B1", {})
+            JsonLayoutRecorder(self.folder / "missing", "PPMS", "B1", {})
         self.assertFalse((self.folder / "missing").exists())
         # A CSV already there (another program): opened "x", it is kept and
         # no log is made.
@@ -112,13 +137,13 @@ class RecorderFileTests(Folder):
             (made / f"{made.name}.csv").write_text("someone else's", encoding="utf-8")
             return made
         with mock.patch.object(run_recorder, "make_scan_run_folder", taken), self.assertRaises(FileExistsError):
-            run_recorder.ScanRunRecorder(self.folder, "PPMS", "B1", {})
+            JsonLayoutRecorder(self.folder, "PPMS", "B1", {})
         self.assertEqual((self.folder / "B1" / "B1.csv").read_text(encoding="utf-8"), "someone else's")
         self.assertFalse((self.folder / "B1" / "B1.log").exists())
 
     def test_a_prefix_that_is_no_file_name_is_refused_before_anything_is_made(self):
         with self.assertRaisesRegex(ValueError, "Use a valid Windows file name"):
-            run_recorder.ScanRunRecorder(self.folder, "|R| vs time", "", {})
+            JsonLayoutRecorder(self.folder, "|R| vs time", "", {})
         self.assertEqual(list(self.folder.iterdir()), [])
 
     def test_a_first_line_that_cannot_be_written_starts_nothing(self):
@@ -131,7 +156,7 @@ class RecorderFileTests(Folder):
             return real(name, details)
         with mock.patch.object(run_recorder, "scan_log_line", line), \
                 self.assertRaisesRegex(OSError, "No space left on device"):
-            run_recorder.ScanRunRecorder(self.folder, "PPMS", "B1", {})
+            JsonLayoutRecorder(self.folder, "PPMS", "B1", {})
         with (self.folder / "B1" / "B1.log").open(encoding="utf-8") as handle:
             (closing,) = [json.loads(text) for text in handle]
         self.assertEqual((closing["event"], closing["outcome"]), ("run_finished", "not_started"))
@@ -176,7 +201,7 @@ class RecorderCSVTests(Folder):
         self.assertEqual(recorder.rows_written, 1)
 
     def test_a_fixed_header_is_written_with_the_files(self):
-        class Fixed(run_recorder.ScanRunRecorder):
+        class Fixed(JsonLayoutRecorder):
             FIELDNAMES = ("index", "x_v")
         recorder = Fixed(self.folder, "PPMS", "B1", {})
         self.addCleanup(recorder.close, "test")
@@ -317,7 +342,9 @@ class BeginScanRunTests(Folder):
                                  ("name", "PPMS file name", app.SCAN_FILE_NAME_PROMPT, "root")])
         self.assertIsInstance(recorder, run_recorder.ScanRunRecorder)
         self.assertEqual(recorder.directory, self.folder / "B1")
-        self.assertEqual(sorted(p.name for p in recorder.directory.iterdir()), ["B1.csv", "B1.log"])
+        self.assertEqual(sorted(p.name for p in recorder.directory.iterdir()), ["B1.csv", "details"])
+        self.assertEqual(sorted(p.name for p in (recorder.directory / "details").iterdir()), ["B1.log", "B1_full.csv"])
+        self.assertIn("  Run prepared: B1\n", recorder.log_path.read_text(encoding="utf-8"))
         (prepared,) = self.lines(recorder)
         self.assertEqual((prepared["event"], prepared["file_name"], prepared["settings"]),
                          ("run_prepared", "B1", {"mode": "Field"}))
@@ -361,7 +388,7 @@ class BeginScanRunTests(Folder):
         recorder, _calls, error = self.begin(self.folder, "B1")
         error.assert_not_called()
         self.assertEqual(recorder.directory, self.folder / "B1_01")
-        self.assertEqual(sorted(p.name for p in recorder.directory.iterdir()), ["B1_01.csv", "B1_01.log"])
+        self.assertEqual(sorted(p.name for p in recorder.directory.iterdir()), ["B1_01.csv", "details"])
         self.assertEqual(sorted(p.name for p in (self.folder / "B1").iterdir()), ["B1.csv"])
         self.assertEqual((self.folder / "B1" / "B1.csv").read_text(encoding="utf-8"), "an earlier run")
 
@@ -377,13 +404,13 @@ class BeginScanRunTests(Folder):
         self.assertFalse(missing.exists())
 
     def test_a_first_line_that_cannot_be_written_is_shown_and_starts_nothing(self):
-        real = run_recorder.scan_log_line
+        real = run_recorder.run_log_text
 
         def line(name, details):
             if name == "run_prepared":
                 raise OSError(28, "No space left on device")
             return real(name, details)
-        with mock.patch.object(run_recorder, "scan_log_line", line):
+        with mock.patch.object(run_recorder, "run_log_text", line):
             recorder, _calls, error = self.begin(self.folder, "B1")
         self.assertIsNone(recorder)
         self.assertEqual(error.call_args.args[0], "PPMS run folder")

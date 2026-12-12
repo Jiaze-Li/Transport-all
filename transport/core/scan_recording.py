@@ -118,8 +118,7 @@ class ScanRunRecorder:
             raise ValueError(f"{stem!r} is not a valid file name for the run folder")
         self.directory = self._make_run_folder(Path(parent), stem)
         stem = self.directory.name
-        self.csv_path = self.directory / f"{stem}.csv"
-        self.log_path = self.directory / f"{stem}.log"
+        self.csv_path, self.log_path = self._file_paths(self.directory, stem)
         self.lock = threading.Lock()
         self.failure: BaseException | None = None
         self.closed = False
@@ -132,7 +131,7 @@ class ScanRunRecorder:
         try:
             # The CSV first: one already there (another program) stops
             # everything before a log is made.
-            for path, encoding in ((self.csv_path, "utf-8-sig"), (self.log_path, "utf-8")):
+            for path, encoding in self._created_files():
                 with path.open("x", encoding=encoding, newline=""):
                     pass
             if self.fieldnames is not None:
@@ -149,6 +148,16 @@ class ScanRunRecorder:
             # The folder and any file made stay, as evidence; nothing starts.
             self.closed = True
             raise
+
+    def _file_paths(self, directory: Path, stem: str) -> tuple[Path, Path]:
+        """The live CSV's and the log's paths in the new run folder."""
+        return directory / f"{stem}.csv", directory / f"{stem}.log"
+
+    def _created_files(self) -> list[tuple[Path, str]]:
+        """The files made empty ("x") when the run opens, in this order, with
+        their encodings: the CSV first, so that one already there stops
+        everything before a log is made."""
+        return [(self.csv_path, "utf-8-sig"), (self.log_path, "utf-8")]
 
     def _opened(self) -> None:
         """Called once the run's folder exists: an application registers its

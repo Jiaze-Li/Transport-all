@@ -101,7 +101,7 @@ per instrument address; it goes when the holder disconnects, closes or dies).
 | [`transport/ppms/protocol.py`](transport/ppms/protocol.py) | PPMS limits and the checks of field and temperature commands. |
 | [`transport/ppms/controllers`](transport/ppms/controllers) | Instrument controllers (VISA/lease, SR830, Zurich MFLI, QDInstrument, MultiPyVu, remote environment). |
 | [`transport/ppms/engine`](transport/ppms/engine) | Hardware- and Tk-independent scan planning and validation helpers. |
-| [`transport/core`](transport/core) | Scan sequences, the run recorder (run folder, live CSV, JSON-lines log), and the end-of-scan zeroing and close hand-off. |
+| [`transport/core`](transport/core) | Scan sequences, the run recorder (run folder, live CSV, log), and the end-of-scan zeroing and close hand-off. |
 | [`transport/common`](transport/common) | Harmonic planning, lock-in settling, and the check of the 6221 / SR830 scan settings. |
 
 ### Standalone package authority
@@ -114,15 +114,40 @@ directly; the former `tools/extract_app.py` generator has been retired.
 
 One rule since 2026-11-28 (the same on the four programs):
 
-- A scan's run is `<folder>/<name>/` (`<name>_01`, ... when taken) with
-  `<name>.csv` (one row per point), `<name>.log` (JSON lines) and
-  `<name>_plots_snapshot.png`; a blank name is `PPMS_<date>_<time>`. The run's
-  recorder is the only writer of the CSV and the log (the main program's
+- A scan's run is `<folder>/<name>/` (`<name>_01`, ... when taken); a blank
+  name is `PPMS_<date>_<time>`. Since 2026-12-12 (PPMS only) it holds:
+
+  ```
+  <name>/
+      <name>.csv                 clean data: one row per point, core columns only
+      <name>_plots_snapshot.png
+      details/
+          <name>_full.csv        every column (the former <name>.csv)
+          <name>.log             plain text: the settings, then what happened
+  ```
+
+  The clean CSV has the same columns for every scan mode: `time`,
+  `elapsed_s`, `loop`, `point`, `harmonic_pass` (only with more than one
+  pass), the outer target of a two-variable scan (`target_temperature_k` for
+  Field+Temperature, Angle+Temperature and Current+Temperature,
+  `target_field_oe` for Angle+Field), `measured_field_oe`, `temperature_k`,
+  `measured_angle_deg` (when the motor is read), `6221_current_rms_ma`,
+  `6221_frequency_hz`, then X and Y of each SR830 and of each enabled Zurich
+  demod. Its names are the full CSV's.
+- The log is one line per event, `<date> <time>  <sentence>`: the settings
+  (one `name = value` line each) at the top, then start and end, stops,
+  errors and warnings, harmonic passes, outer steps, and every SR830 range
+  change (old -> new range, why, and how long the readings waited). It no
+  longer repeats each point.
+- Instrument connections and the helium record go to
+  `PPMS_equipment_log.txt` beside the program (appended, one dated line each),
+  not into a run folder.
+- The run's recorder is the only writer of these files (the main program's
   second writer, used when no run is open, is not in this program).
 - Save CSV as suggests `<name>_copy.csv` in the run folder.
 - The program log is suggested as `Transport_PPMS_log_<date>_<time>.txt`.
 - `PPMS_He_history.csv`, beside the program, is not a run's file and is as it was.
-- The names of the CSV's columns and of the log's fields are unchanged.
+- The names of the full CSV's columns are unchanged.
 
 ## Tests
 

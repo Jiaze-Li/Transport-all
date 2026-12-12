@@ -122,7 +122,15 @@ class AngleFieldPage(Page):
 
         def error(title, text, **_options):
             self.dialogs.append((title, text))
+        begin = panel_mod.begin_scan_run
+
+        def begin_and_keep(*args, **kwargs):
+            recorder = begin(*args, **kwargs)
+            if recorder is not None:
+                self.recorders.append(recorder)
+            return recorder
         with mock.patch.object(runner_mod.time, "monotonic", self.rig.clock), \
+                mock.patch.object(panel_mod, "begin_scan_run", begin_and_keep), \
                 mock.patch.object(runner_mod.time, "sleep", lambda _s: None), \
                 mock.patch.object(runner_mod, "PPMSMotorDebug", self.motor), \
                 mock.patch.object(panel_mod.messagebox, "askyesno", return_value=answer), \
@@ -348,9 +356,9 @@ class StartTests(unittest.TestCase):
                       question)
         # The run log's settings: the field is commanded, the outer fields listed.
         log = page.run_log_text
-        self.assertIn('"commanded": true', log)
-        self.assertIn('"sequence_oe": [0.0, 1000.0, 2000.0]', log)
-        self.assertIn('"outer_fields": [0.0, 1000.0, 2000.0]', log)
+        self.assertIn("    settings.field.commanded = True\n", log)
+        self.assertIn(".sequence_oe = 0, 1000, 2000\n", log)
+        self.assertIn(".outer_fields = 0, 1000, 2000\n", log)
 
     def test_the_estimate(self):
         """3 fields x 3 angles at 1 s settle (1 x the 1 s TC) and Acquire
@@ -451,22 +459,25 @@ class SequenceTests(unittest.TestCase):
     def test_the_files_and_log_events(self):
         page = AngleFieldPage(self).start()
         panel = page.panel
-        self.assertEqual(sorted(p.name for p in panel.state.run_folder.iterdir()), ["run1.csv", "run1.log"])
+        self.assertEqual(sorted(p.name for p in panel.state.run_folder.iterdir()), ["details", "run1.csv"])
+        self.assertEqual(sorted(p.name for p in (panel.state.run_folder / "details").iterdir()),
+                         ["run1.log", "run1_full.csv"])
         # plot_snapshots: the end's picture of the plots, before the log is
         # closed (user, 2026-11-13); this page has no screen, so the entry
-        # says why none was saved.
+        # says why none was saved.  The points are in the CSVs, not the log.
         self.assertEqual(page.names(), ["run_prepared", "scan_started", "harmonic_pass",
-                                        "field_step", "point_saved", "point_saved",
-                                        "field_step", "point_saved", "point_saved",
+                                        "field_step", "field_step",
                                         "outputs_zeroed", "plot_snapshots", "run_finished"])
+        self.assertIn("  Outer field 1/2: 100 Oe (", page.log_text())
         events = page.events()
         steps = [e for e in events if e["event"] == "field_step"]
         self.assertEqual([(e["index"], e["count"], e["target_field_oe"], e["rate_oe_s"], e["mode"]) for e in steps],
                          [(1, 2, 100.0, 100.0, "Persistent"), (2, 2, 200.0, 100.0, "Persistent")])
-        saved = [e for e in events if e["event"] == "point_saved"]
-        self.assertEqual([(e["x_column"], e["x"], e["target_field_oe"]) for e in saved],
-                         [("measured_angle_deg", 26.0, 100.0), ("measured_angle_deg", 27.0, 100.0),
-                          ("measured_angle_deg", 26.0, 200.0), ("measured_angle_deg", 27.0, 200.0)])
+        # The clean CSV: the outer field's target tells the two curves apart.
+        clean = page.rows(page.clean_csv())
+        self.assertEqual([(float(r["measured_angle_deg"]), float(r["target_field_oe"])) for r in clean],
+                         [(26.0, 100.0), (27.0, 100.0), (26.0, 200.0), (27.0, 200.0)])
+        self.assertNotIn("target_temperature_k", clean[0])
         self.assertEqual(events[0]["settings"]["mode"], "Angle+Field")
         self.assertTrue(events[0]["settings"]["field"]["commanded"])
         self.assertEqual(events[-1]["outcome"], "completed")
@@ -502,8 +513,7 @@ class EndingTests(unittest.TestCase):
         self.assertEqual(page.rig.source.output, 0)
         self.assertEqual(panel.ppms_field_scan_status_var.get(), "Stopped; 6221 zeroed; field kept at its setpoint")
         self.assertEqual(page.dialogs, [])
-        self.assertEqual(page.names()[-5:], ["point_saved", "stop_requested", "outputs_zeroed", "plot_snapshots",
-                                             "run_finished"])
+        self.assertEqual(page.names()[-4:], ["stop_requested", "outputs_zeroed", "plot_snapshots", "run_finished"])
         self.assertEqual(page.events()[-1]["outcome"], "stopped")
 
     def test_stop_during_a_field_ramp_keeps_the_field(self):
@@ -607,7 +617,7 @@ class EndingTests(unittest.TestCase):
         page.start()
         self.assertEqual(page.field_commands().count((0.0, 0)), 1)
         self.assertEqual(page.rig.source.output, 0)
-        events = page.events(next(Path(page.folder.name).iterdir()) / "run1.log")
+        events = page.events(next(Path(page.folder.name).iterdir()) / "details" / "run1.log")
         self.assertEqual(events[-1]["stop_reason"], "the program closing")
 
     def test_zero_and_persist_after_the_scan(self):

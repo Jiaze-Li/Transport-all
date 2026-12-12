@@ -12,10 +12,12 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 from typing import Callable
 
+from transport.ppms.output import append_equipment_log, ppms_is_equipment_message
 from transport.ppms.state import PPMSAppState
 from transport.ppms.ui.dialogs import ConnectionOverview
 from transport.ppms.ui.panel import PPMSPanelView
 from transport.ppms.ui.theme import (
+    _PROGRAM_FILE,
     APP_VERSION,
     MAIN_WINDOW_TITLE,
     THEME_COLORS,
@@ -483,10 +485,24 @@ class AppShell:
 
     def thread_log(self, message: str) -> None:
         self.post_ui(lambda text=message: self.append_log(text))
-        # Every program-log line during a run is also a note in that run's log.
+        # Connections and the helium record go to the equipment log beside
+        # the program; every other program-log line during a run is a note
+        # in that run's log (user, 2026-12-12).
+        if ppms_is_equipment_message(message):
+            append_equipment_log(self.equipment_log_directory(), message)
+            return
         state = getattr(self, "state", None)
         if state is not None:
             state.record_note(message)
+
+    def equipment_log_directory(self) -> Path:
+        """Where PPMS_equipment_log.txt is: beside PPMS_He_history.csv (the
+        program's folder, or the preview's scratch folder)."""
+        scratch = getattr(getattr(self, "preview_config", None), "scratch_dir", None)
+        if isinstance(scratch, (str, Path)):
+            return Path(scratch)
+        frozen = getattr(sys, "frozen", False) or "__compiled__" in globals()
+        return Path(sys.argv[0] if frozen else _PROGRAM_FILE).resolve().parent
 
     def drain_ui_queue(self) -> None:
         deadline = time.perf_counter() + UI_QUEUE_TIME_BUDGET_S

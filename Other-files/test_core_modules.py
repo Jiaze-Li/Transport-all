@@ -78,9 +78,14 @@ class RecordingCompatibilityTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             recorder = app.ScanRunRecorder(Path(tmp), "PPMS", "sample", {"mode": "Field"})
             try:
-                row = json.loads(recorder.log_path.read_text(encoding="utf-8").splitlines()[0])
+                row = recorder.events[0]
                 self.assertEqual(row["program"], "Transport_PPMS.py")
                 self.assertEqual(row["app_version"], APP_VERSION)
+                text = recorder.log_path.read_text(encoding="utf-8")
+                self.assertIn("Run prepared: sample", text)
+                self.assertIn("    program = Transport_PPMS.py\n", text)
+                self.assertIn(f"    app_version = {APP_VERSION}\n", text)
+                self.assertIn("    settings.mode = Field\n", text)
                 recorder.append_row({"field": 1, "voltage": 2})
                 self.assertEqual(recorder.rows_written, 1)
             finally:
@@ -95,7 +100,7 @@ class RecordingCompatibilityTests(unittest.TestCase):
 
     def test_legacy_log_formatter_patch_is_still_observed(self):
         with tempfile.TemporaryDirectory() as tmp:
-            with mock.patch.object(app, "scan_log_line", wraps=app.scan_log_line) as formatter:
+            with mock.patch.object(app, "run_log_text", wraps=app.run_log_text) as formatter:
                 recorder = app.ScanRunRecorder(Path(tmp), "PPMS", "sample", {"k": 1})
                 self.assertTrue(recorder.note("recorded"))
                 recorder.close("completed")

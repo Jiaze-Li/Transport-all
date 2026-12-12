@@ -218,11 +218,16 @@ class ModeTests(unittest.TestCase):
         for entered, expected in (("sampleA", "sampleA"), ("sampleA.csv", "sampleA")):
             obj, _, _ = self.launch("Angle", (0, 10, 5), filename=entered)
             self.assertEqual(obj.state.run_folder.name, expected)
-            self.assertEqual(obj.state.run_recorder.csv_path.name, f"{expected}.csv")
-            self.assertEqual(obj.state.run_recorder.log_path.name, f"{expected}.log")
+            # The clean CSV at the top; the full CSV and the log in details/
+            # (user, 2026-12-12).
+            recorder = obj.state.run_recorder
+            self.assertEqual(recorder.clean_csv_path, obj.state.run_folder / f"{expected}.csv")
+            self.assertEqual(recorder.csv_path, obj.state.run_folder / "details" / f"{expected}_full.csv")
+            self.assertEqual(recorder.log_path, obj.state.run_folder / "details" / f"{expected}.log")
         obj, _, _ = self.launch("Angle", (0, 10, 5), filename="sampleA.csv", existing="sampleA")
         self.assertEqual(obj.state.run_folder.name, "sampleA_01")
-        self.assertEqual(obj.state.run_recorder.csv_path.name, "sampleA_01.csv")
+        self.assertEqual(obj.state.run_recorder.clean_csv_path.name, "sampleA_01.csv")
+        self.assertEqual(obj.state.run_recorder.csv_path.name, "sampleA_01_full.csv")
         obj, _, _ = self.launch("Angle", (0, 10, 5), filename=" ")
         self.assertRegex(obj.state.run_folder.name, r"^PPMS_\d{8}_\d{6}$")
         self.launch("Angle", (0, 10, 5), filename=None)
