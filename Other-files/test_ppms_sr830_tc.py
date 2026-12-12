@@ -316,15 +316,15 @@ class PageTests(NoWindows):
         self.assertLessEqual(max(map(len, STFMR_LOCKIN_SR830_TIME_CONSTANTS)), 6)
         self.assertEqual(self.texts(ttk).count("SR830 TC"), 1)
 
-    def test_the_dropdown_sits_beside_macro_under_the_keithley_2400(self):
-        """The rack: Keithleys left, SR830-1/2/3 right; Macro and the
-        dropdown share the free cell under the 2400, left of SR830-3."""
+    def test_the_dropdown_sits_under_the_keithley_2400(self):
+        """The rack: Keithleys left, SR830-1/2/3 right; the SR830 TC
+        dropdown sits in the free cell under the 2400, left of SR830-3."""
         panel, ttk = build_ppms_panel()
         combo = panel.ppms_sr830_time_constant_combo
         row = combo.master
         rack = panel.ppms_instruments_frame
         self.assertIs(row.master, rack)
-        self.assertIs(row, panel.ppms_macro_row)
+        self.assertIs(row, panel.ppms_sr830_tc_row)
         self.assertEqual(row.grid_options,
                          {"row": 2, "column": 0, "rowspan": 1, "columnspan": 1, "sticky": "w", "padx": 2})
         cells = {(w.grid_options["row"], w.grid_options["column"]): w for w in rack.children
@@ -334,13 +334,12 @@ class PageTests(NoWindows):
         self.assertIs(cells[(2, 1)], panel.ppms_device_resource_widgets["830_c"].master)
         parts = sorted(row.children, key=lambda w: w.grid_options["column"])
         self.assertEqual([(w.kind, w.options.get("text")) for w in parts],
-                         [("Button", "Macro"), ("Label", "SR830 TC"), ("Combobox", None)])
+                         [("Label", "SR830 TC"), ("Combobox", None)])
         self.assertIs(parts[-1], combo)
-        self.assertEqual(parts[0].options["command"], panel.open_ppms_macro)
-        # Three narrow parts, against the Keithley row's label, 18-character
+        # Two narrow parts, against the Keithley row's label, 18-character
         # address, Connect, Disconnect, lamp and 13-character status: the
         # cell, and the rack, keep their width (the CI GUI test measures it).
-        self.assertEqual(len(row.children), 3)
+        self.assertEqual(len(row.children), 2)
 
     def test_the_zurich_row_says_tc_s_on_ppms(self):
         panel, ttk = build_ppms_panel()

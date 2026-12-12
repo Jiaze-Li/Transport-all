@@ -7,7 +7,6 @@ from transport.ppms.engine.errors import (
     PPMSScanCancelled,
     PPMS_FIELD_NOT_ZEROED_TEXT,
 )
-from transport.ppms.engine.macro import MacroEventSink, MacroRunner
 from transport.ppms.engine.motor import PPMSMotorDebug, PPMSMotorService
 from transport.ppms.engine.planning import (
     PPMS_FIELD_COMMANDING_MODES,
@@ -17,7 +16,6 @@ from transport.ppms.engine.planning import (
     PPMS_SCAN_PLOT_AXES,
     PPMSScanAxisPlan,
     nonlocal_prime_frequencies,
-    parse_ppms_macro,
     plan_ppms_scan_axes,
     ppms_frequency_count_text,
     ppms_frequency_scan_note,
@@ -39,8 +37,6 @@ from transport.ppms.engine.runner import (
 )
 
 __all__ = [
-    "MacroEventSink",
-    "MacroRunner",
     "PPMSFieldScanError",
     "PPMSLockinRangeError",
     "PPMSMotorDebug",
@@ -61,7 +57,6 @@ __all__ = [
     "format_sr830_full_scale",
     "format_voltage_range",
     "nonlocal_prime_frequencies",
-    "parse_ppms_macro",
     "plan_ppms_scan_axes",
     "ppms_field_is_ready",
     "ppms_frequency_count_text",

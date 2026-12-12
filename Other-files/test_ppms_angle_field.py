@@ -201,7 +201,6 @@ class ModeRegistrationTests(unittest.TestCase):
         obj.root = obj.shell.root
         obj.thread_log = obj.shell.thread_log
         obj.ppms_field_scan_status_var, obj.ppms_field_scan_eta_var = Var(""), Var("")
-        obj.macro_runner = mock.Mock()
         obj.ppms_field_scan_stop_button = mock.Mock()
         obj.ppms_field_scan_save_button = mock.Mock()
         obj.ppms_control_widgets = []
@@ -472,7 +471,6 @@ class SequenceTests(unittest.TestCase):
         self.assertTrue(events[0]["settings"]["field"]["commanded"])
         self.assertEqual(events[-1]["outcome"], "completed")
         self.assertEqual(events[-1]["status"], "Completed; 6221 zeroed")
-        self.assertTrue(panel.macro_runner.scan_result)
         with mock.patch.object(panel_mod.filedialog, "asksaveasfilename", return_value="") as save:
             panel.save_ppms_field_scan_csv()
         self.assertEqual(save.call_args.kwargs["initialdir"], str(panel.state.run_folder))

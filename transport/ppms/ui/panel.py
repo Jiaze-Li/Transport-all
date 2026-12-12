@@ -49,7 +49,6 @@ from transport.ppms.engine.field_lifecycle import (
     is_ppms_field_driven_stable,
     is_ppms_field_persistent,
 )
-from transport.ppms.engine.macro import MacroRunner
 from transport.ppms.engine.motor import PPMSMotorDebug, PPMSMotorService
 from transport.ppms.engine.planning import (
     LOCKIN_SETTLE_TAUS,
@@ -156,16 +155,6 @@ class PPMSPanelView:
             state, post_ui=shell.post_ui, read_live_fn=self._read_ppms_live
         )
         self.motor_service = PPMSMotorService(state.ppms_environment_controller)
-        self.macro_runner = MacroRunner(
-            environment_controller=state.ppms_environment_controller,
-            executor=state.ppms_executor,
-            macro_stop_event=state.macro_stop_event,
-            is_closed=lambda: self.shell.closing or self.state.closed,
-            field_ready_fn=ppms_field_is_ready,
-            stop_scan_fn=self.stop_ppms_field_scan,
-            post_ui=shell.post_ui,
-            field_ownership=state.field_ownership,
-        )
 
         self.ppms_poll_inflight = False
         self.ppms_poll_after_id = None
@@ -185,19 +174,6 @@ class PPMSPanelView:
         self.ppms_selection_order: list[str] = []
         self.ppms_acquisition_default_shown: str | None = f"{PPMS_ACQUISITION_S:g}"
         self.ppms_default_field_range = ("-15000", "15000", "1500")
-
-        self.ppms_macro_window = None
-        self.ppms_macro_editor = None
-        self.ppms_macro_status = None
-        self.ppms_macro_edit_buttons: list[ttk.Button] = []
-        self._macro_scan_pending = False
-        self.ppms_macro_text = (
-            "REM Example: run one transport scan with the main-window settings\n"
-            "SCAN\n"
-            "REM Zero the field and enter Persistent after the scan\n"
-            "FIELD 0 100 0 0\n"
-            "WAI WAITFOR 1 0 1 0 0 0\n"
-        )
 
         self._init_tk_vars()
         tab.rowconfigure(0, weight=1)
@@ -655,13 +631,10 @@ class PPMSPanelView:
                 shown_var,
             )
 
-        macro_row = ttk.Frame(instruments)
-        macro_row.grid(row=2, column=0, columnspan=2, sticky="e")
-        self.ppms_macro_row = macro_row
-        ttk.Button(macro_row, text="Macro", command=self.open_ppms_macro).grid(
-            row=0, column=0
-        )
-        self._build_ppms_sr830_tc_choice(macro_row)
+        tc_row = ttk.Frame(instruments)
+        tc_row.grid(row=2, column=0, columnspan=2, sticky="e")
+        self.ppms_sr830_tc_row = tc_row
+        self._build_ppms_sr830_tc_choice(tc_row)
 
         transport_plot = ttk.LabelFrame(
             outer,
@@ -1042,7 +1015,7 @@ class PPMSPanelView:
         scan.columnconfigure(8, weight=1)
 
         instruments.configure(padding=3)
-        self.ppms_macro_row.grid_configure(
+        self.ppms_sr830_tc_row.grid_configure(
             row=2, column=0, rowspan=1, columnspan=1, sticky="w", padx=2
         )
         self._ppms_arrange_by_width(
@@ -1501,10 +1474,7 @@ class PPMSPanelView:
         confirmed = bool(self.ppms_control_safety_var.get())
         scanning = self.state.scan_running
         busy = self.state.environment_busy
-        macro_running = self.macro_runner.running
-        enabled = (
-            connected and confirmed and not scanning and not busy and not macro_running
-        )
+        enabled = connected and confirmed and not scanning and not busy
         state = "normal" if enabled else "disabled"
         for widget in self.ppms_control_widgets:
             if isinstance(widget, ttk.Combobox):
@@ -2031,194 +2001,6 @@ class PPMSPanelView:
                     )
 
         future.add_done_callback(lambda _future: self.shell.post_ui(finished))
-
-    # --- Macro UI & MacroEventSink ---
-
-    def open_ppms_macro(self) -> None:
-        existing = self.ppms_macro_window
-        if existing is not None and existing.winfo_exists():
-            existing.lift()
-            return
-        window = self.ppms_macro_window = tk.Toplevel(self.root)
-        window.title("PPMS Macro")
-        window.geometry("860x580")
-        window.transient(self.root)
-        window.rowconfigure(1, weight=1)
-        window.columnconfigure(0, weight=1)
-        ttk.Label(
-            window,
-            text="Executed line by line; TEMP K [K/min] [approach]; FIELD Oe Oe/s [approach mode]; WAIT seconds; SCAN\n"
-            "Supports TMP TEMP / FLD FIELD / WAI WAITFOR seconds temperature field 0 0 0; REM comment. SCAN uses the main-window settings and asks for its run folder and file name (one run folder per SCAN).",
-            wraplength=820,
-        ).grid(row=0, column=0, columnspan=2, sticky="w", padx=10, pady=8)
-        editor = self.ppms_macro_editor = tk.Text(window, wrap="none", undo=True)
-        editor.grid(row=1, column=0, sticky="nsew", padx=(10, 0))
-        scroll = ttk.Scrollbar(window, command=editor.yview)
-        scroll.grid(row=1, column=1, sticky="ns")
-        editor.configure(yscrollcommand=scroll.set)
-        editor.tag_configure("active_line", background="#fff0b0", foreground="black")
-        editor.insert("1.0", self.ppms_macro_text)
-        self.ppms_macro_status = tk.StringVar(
-            value="Not running; Stop Macro stops the remaining commands, temperature/field targets already sent are kept."
-        )
-        ttk.Label(
-            window, textvariable=self.ppms_macro_status, wraplength=820
-        ).grid(row=2, column=0, columnspan=2, sticky="w", padx=10, pady=8)
-        bar = ttk.Frame(window)
-        bar.grid(row=3, column=0, columnspan=2, sticky="ew", padx=10, pady=8)
-
-        def validate():
-            try:
-                commands = self.macro_runner.validate(editor.get("1.0", "end-1c"))
-                self.ppms_macro_status.set(
-                    f"Validation passed: {len(commands)} commands; nothing sent to hardware."
-                )
-                return commands
-            except ValueError as error:
-                self.ppms_macro_status.set(str(error))
-                return None
-
-        def load():
-            path = filedialog.askopenfilename(
-                parent=window,
-                filetypes=(("Sequence", "*.seq"), ("Text", "*.txt"), ("All", "*")),
-            )
-            if path:
-                try:
-                    data = Path(path).read_bytes()
-                    try:
-                        text = data.decode("utf-8-sig")
-                    except UnicodeDecodeError:
-                        text = data.decode("gb18030")
-                    editor.delete("1.0", "end")
-                    editor.insert("1.0", text)
-                    validate()
-                except Exception as error:
-                    self.ppms_macro_status.set(f"Load failed: {error}")
-
-        def save():
-            path = filedialog.asksaveasfilename(
-                parent=window,
-                defaultextension=".seq",
-                filetypes=(("Sequence", "*.seq"),),
-            )
-            if path:
-                try:
-                    Path(path).write_text(
-                        editor.get("1.0", "end-1c"), encoding="utf-8"
-                    )
-                except Exception as error:
-                    self.ppms_macro_status.set(f"Save failed: {error}")
-
-        def run():
-            if self.macro_runner.running:
-                return
-            commands = validate()
-            if commands is None:
-                return
-            if self._preview_config() is not None:
-                self.ppms_macro_status.set(
-                    "Preview mode: macro execution is disabled (validation only)."
-                )
-                return
-            try:
-                self._require_ppms_control_ready()
-                if self.state.environment_busy:
-                    raise RuntimeError(
-                        "Please wait for the current PPMS command to finish"
-                    )
-            except Exception as error:
-                self.ppms_macro_status.set(str(error))
-                return
-            self.ppms_macro_text = editor.get("1.0", "end-1c")
-            editor.configure(state="disabled")
-            for button in self.ppms_macro_edit_buttons:
-                button.configure(state="disabled")
-            window.grab_set()
-            self.macro_runner.start(
-                commands,
-                self,
-                start_scan=self._macro_start_scan,
-                is_scan_running=lambda: self.state.scan_running or self._macro_scan_pending,
-                schedule_poll=self.root.after,
-            )
-
-        self.ppms_macro_edit_buttons = []
-        for label, callback in (
-            ("Load", load),
-            ("Save", save),
-            ("Validate", validate),
-            ("Run", run),
-        ):
-            button = ttk.Button(bar, text=label, command=callback)
-            button.pack(side="left", padx=2)
-            self.ppms_macro_edit_buttons.append(button)
-        ttk.Button(bar, text="Stop Macro", command=self.macro_runner.stop).pack(
-            side="left", padx=2
-        )
-
-        def emergency():
-            self.macro_runner.stop()
-            self.ppms_sources_off()
-
-        ttk.Button(
-            bar, text="6221 / 2400 output off now", command=emergency
-        ).pack(side="right")
-
-        def close():
-            if self.macro_runner.running:
-                self.macro_runner.stop()
-                return
-            self.ppms_macro_text = editor.get("1.0", "end-1c")
-            window.destroy()
-
-        window.protocol("WM_DELETE_WINDOW", close)
-
-    def _macro_start_scan(self) -> bool:
-        self.start_ppms_field_scan()
-        self._macro_scan_pending = self.state.scan_running
-        return self.state.scan_running
-
-    def on_macro_status(self, text: str) -> None:
-        if self.ppms_macro_status is not None:
-            self.ppms_macro_status.set(text)
-
-    def on_macro_line(self, line: int, op: str, args: tuple) -> None:
-        if self.ppms_macro_editor is not None:
-            self.ppms_macro_editor.tag_remove("active_line", "1.0", "end")
-            self.ppms_macro_editor.tag_add("active_line", f"{line}.0", f"{line}.end")
-            self.ppms_macro_editor.see(f"{line}.0")
-
-    def on_macro_temp_target(self, target_k: float, rate_k_min: float | None) -> None:
-        self.ppms_temperature_target_var.set(str(target_k))
-        if rate_k_min is not None:
-            self.ppms_temperature_rate_var.set(f"{rate_k_min:g}")
-
-    def on_macro_field_target(self, target_oe: float, owner: str) -> None:
-        self.ppms_field_target_var.set(str(target_oe))
-        self._end_ppms_persistent_follow_up(owner)
-
-    def on_macro_readback(self, data: dict[str, object]) -> None:
-        self._apply_ppms_environment_readback(data)
-
-    def on_macro_busy(self, busy: bool) -> None:
-        self.state.environment_busy = busy
-        self._set_ppms_environment_ui(True)
-
-    def on_macro_finished(self, message: str) -> None:
-        if self.ppms_macro_status is not None:
-            self.ppms_macro_status.set(message)
-        if self.ppms_macro_editor is not None:
-            self.ppms_macro_editor.configure(state="normal")
-        for button in self.ppms_macro_edit_buttons:
-            button.configure(state="normal")
-        if self.ppms_macro_window is not None:
-            try:
-                self.ppms_macro_window.grab_release()
-            except tk.TclError:
-                pass
-        if not self.shell.closing:
-            self._update_ppms_control_ui()
 
     def log(self, message: str) -> None:
         self.shell.thread_log(message)
@@ -3058,7 +2840,7 @@ class PPMSPanelView:
             value=PPMS_SR830_DEFAULT_TIME_CONSTANT
         )
         self.ppms_sr830_time_constant_applied = PPMS_SR830_DEFAULT_TIME_CONSTANT
-        ttk.Label(master, text="SR830 TC").grid(row=0, column=1, padx=(12, 3))
+        ttk.Label(master, text="SR830 TC").grid(row=0, column=0, padx=(0, 3))
         combo = ttk.Combobox(
             master,
             textvariable=self.ppms_sr830_time_constant_var,
@@ -3066,7 +2848,7 @@ class PPMSPanelView:
             state="readonly",
             width=6,
         )
-        combo.grid(row=0, column=2)
+        combo.grid(row=0, column=1)
         combo.bind(
             "<<ComboboxSelected>>",
             lambda _event: self._ppms_apply_sr830_time_constant(),
@@ -4773,8 +4555,6 @@ class PPMSPanelView:
         error: BaseException | None,
         problems: list[str],
     ) -> None:
-        self.macro_runner.scan_result = outcome == "completed" and outputs_confirmed
-        self._macro_scan_pending = False
         self._update_ppms_control_ui()
         self.ppms_field_scan_status_var.set(status)
         self.ppms_field_scan_eta_var.set(

@@ -21,9 +21,7 @@ import transport.ppms.engine.runner as runner_mod
 import transport.ppms.ui.panel as panel_mod
 from transport.ppms.controllers.environment import PPMS_QDINSTRUMENT_BACKEND
 from transport.ppms.controllers.sr830 import NONLOCAL_SR830_FULL_SCALE_V, STFMR_LOCKIN_SR830_TIME_CONSTANTS
-from transport.ppms.engine.planning import parse_ppms_macro
 from transport.ppms.engine.errors import PPMS_FIELD_NOT_ZEROED_TEXT, PPMSFieldScanError
-from transport.ppms.engine.macro import MacroRunner
 from transport.ppms.engine.runner import PPMSScanRunner, ScanRequest, ppms_field_is_ready
 from transport.ppms.state import PPMSAppState
 from transport.ppms.ui.panel import PPMSPanelView
@@ -127,7 +125,6 @@ class RunFolderAndZeroTests(unittest.TestCase):
         self.assertEqual(panel.ppms_field_scan_status_var.get(), "Completed; 6221 zeroed")
         self.assertEqual(panel.ppms_transport_status_var.get(), "Transport acquisition: 6221 output OFF (read back)")
         self.assertEqual(page.dialogs, [])
-        self.assertTrue(panel.macro_runner.scan_result)
         # The temperature was held, the field never commanded.
         self.assertFalse(any(entry[:2] == ("ppms", "set_field") for entry in page.rig.log))
         events = page.events()
@@ -187,7 +184,6 @@ class RunFolderAndZeroTests(unittest.TestCase):
         self.assertEqual(rig.source.output, 0)
         self.assertEqual(panel.ppms_field_scan_status_var.get(), "Stopped; 6221 zeroed")
         self.assertEqual(page.dialogs, [])
-        self.assertFalse(panel.macro_runner.scan_result)
         events = page.events()
         names = [e["event"] for e in events if e["event"] != "note"]
         self.assertEqual(names[-5:], ["point_saved", "stop_requested", "outputs_zeroed", "plot_snapshots",
@@ -245,7 +241,6 @@ class RunFolderAndZeroTests(unittest.TestCase):
         self.assertEqual(panel.ppms_field_scan_status_var.get(), "Completed; 6221 zero FAILED: check it")
         self.assertEqual(page.dialogs[0][0], "PPMS outputs")
         self.assertIn("The scan completed, but the 6221 was not confirmed at zero: CHECK IT.", page.dialogs[0][1])
-        self.assertFalse(panel.macro_runner.scan_result, "a Macro does not go on")
         self.assertTrue(page.events()[-1]["outputs"]["6221"].startswith("zero FAILED"))
 
     def test_a_failed_log_write_ends_the_scan_through_its_failure_path(self):
@@ -360,11 +355,9 @@ class FieldScanEndTests(unittest.TestCase):
         self.assertEqual(str(caught.exception).count("field NOT zeroed"), 1, "the zero is tried once")
         # The finish keeps it on the status line, which ends at "; ".
         obj.ppms_field_scan_status_var, obj.ppms_field_scan_eta_var = Var(""), Var("")
-        obj.macro_runner = mock.Mock()
         obj.ppms_field_scan_stop_button = mock.Mock()
         obj.ppms_field_scan_save_button = mock.Mock()
         obj.ppms_control_widgets = []
-        obj.ppms_macro_edit_buttons = []
         obj.state.ppms_environment_controller.connected = True
         obj.ppms_control_safety_var = mock.Mock(get=lambda: False)
         obj.state.scan_outputs = {"6221": "zeroed"}
@@ -396,11 +389,9 @@ class FieldScanEndTests(unittest.TestCase):
         )
         obj.root = obj.shell.root
         obj.thread_log = obj.shell.thread_log
-        obj.macro_runner = mock.Mock()
         obj.ppms_field_scan_stop_button = mock.Mock()
         obj.ppms_field_scan_save_button = mock.Mock()
         obj.ppms_control_widgets = []
-        obj.ppms_macro_edit_buttons = []
         obj.state.ppms_environment_controller.connected = True
         obj.ppms_control_safety_var = mock.Mock(get=lambda: False)
         obj.ppms_field_scan_status_var, obj.ppms_field_scan_eta_var = Var(""), Var("")
@@ -651,54 +642,6 @@ class FieldReadAtStartTests(unittest.TestCase):
             page.start(answer=False)
             estimates.append(page.ask.call_args.args[2].split("Estimated duration: ")[1].split("\n")[0])
         self.assertEqual(estimates[0], estimates[1], "the H Oe box is not a ramp")
-
-
-class MacroScanTests(unittest.TestCase):
-    """The next Macro line runs from the Tk event loop, so a SCAN line's
-    dialogs never open inside drain_ui_queue (README rule, 2026-10-14)."""
-
-    def test_the_next_line_after_a_finished_command_waits_for_the_event_loop(self):
-        panel = PPMSPanelView.__new__(PPMSPanelView)
-        panel.state = PPMSAppState()
-        queued = []
-        panel.shell = types.SimpleNamespace(
-            closing=False,
-            root=types.SimpleNamespace(after=lambda _ms, callback: queued.append(callback)),
-            post_ui=lambda callback: callback(),
-            thread_log=mock.Mock(),
-        )
-        panel.root = panel.shell.root
-        panel.thread_log = panel.shell.thread_log
-        panel._update_ppms_control_ui = mock.Mock()
-        panel.ppms_macro_status, panel.ppms_macro_editor = mock.Mock(), mock.Mock()
-        panel.ppms_macro_edit_buttons = []
-        panel.ppms_macro_window = None
-        panel.state.ppms_environment_controller = mock.Mock()
-        from test_ppms_two_panels import ImmediateExecutor
-        panel.state.ppms_executor = ImmediateExecutor()
-        panel._set_ppms_environment_ui = mock.Mock()
-        panel.state.scan_running = False
-        panel.start_ppms_field_scan = mock.Mock()
-        runner = MacroRunner(
-            environment_controller=panel.state.ppms_environment_controller,
-            executor=panel.state.ppms_executor,
-            macro_stop_event=panel.state.macro_stop_event,
-            is_closed=lambda: False,
-            field_ready_fn=ppms_field_is_ready,
-            stop_scan_fn=mock.Mock(),
-            post_ui=panel.shell.post_ui,
-        )
-        runner.start(
-            parse_ppms_macro("WAIT 0\nSCAN"),
-            panel,
-            start_scan=lambda: panel.start_ppms_field_scan() is not False,
-            is_scan_running=lambda: panel.state.scan_running,
-            schedule_poll=lambda ms, cb: panel.root.after(ms, cb),
-        )
-        panel.start_ppms_field_scan.assert_not_called()
-        self.assertEqual(len(queued), 1)
-        queued.pop()()
-        panel.start_ppms_field_scan.assert_called_once()
 
 
 class ProgramCloseTests(unittest.TestCase):

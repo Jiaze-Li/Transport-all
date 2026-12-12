@@ -2110,8 +2110,7 @@ class PPMSScanRunner:
         """Execute a full scan under ScanCloseHandoff, with Tk-independent finalization."""
         self._active_request = request
         self._zurich_configured = False
-        if self.state.field_ownership.owner != "macro":
-            self.state.field_ownership.reset_for_run("scan")
+        self.state.field_ownership.reset_for_run("scan")
         self.state.zero_persist_completed = False
         self.state.scan_outputs = None
         self.state.close_handoff.begin()
@@ -2217,20 +2216,12 @@ class PPMSScanRunner:
                         )
 
             ownership = self.state.field_ownership
-            macro_keeps_ownership = bool(
-                ownership.owner == "macro"
-                and error is None
-                and not stopped
-                and not self.state.closed
-                and not self.state.zero_persist_completed
-            )
             already_finalized = (
                 ownership.last_release_result is not None
                 and ownership.last_release_result.confirmed
             ) or ownership.release_state == "zero_failed"
             if (
-                not macro_keeps_ownership
-                and not self.state.zero_persist_completed
+                not self.state.zero_persist_completed
                 and not already_finalized
                 and self.state.scan_field_note != PPMS_FIELD_NOT_ZEROED_TEXT
                 and getattr(self.state.ppms_environment_controller, "connected", False)

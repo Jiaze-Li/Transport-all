@@ -18,7 +18,6 @@ import transport.ppms.ui.panel as panel_mod
 from transport.core.scan_recording import ScanRunRecorder
 from transport.ppms.app_shell import AppShell
 from transport.ppms.engine.errors import PPMSScanCancelled
-from transport.ppms.engine.macro import MacroRunner
 from transport.ppms.engine.runner import PPMSScanRunner, ScanRequest, format_scan_duration
 from transport.ppms.state import PPMSAppState
 from test_ppms_sr830_tc import build_ppms_panel
@@ -76,13 +75,13 @@ class ControlStateTests(unittest.TestCase):
         panel, _ttk = build_ppms_panel()
         self.assertEqual(panel.ppms_field_scan_start_button.options["state"], "disabled")
 
-    def test_the_end_of_a_macro_enables_the_controls_again(self):
+    def test_the_end_of_a_scan_enables_the_controls_again(self):
         panel = self.ready_panel()
-        panel.macro_runner.running = True
+        panel.state.scan_running = True
         panel._update_ppms_control_ui()
         self.assertEqual(panel.ppms_field_scan_start_button.options["state"], "disabled")
-        panel.macro_runner._sink = panel
-        panel.macro_runner._finish("Macro completed.")
+        panel.state.scan_running = False
+        panel._update_ppms_control_ui()
         self.assertEqual(panel.ppms_field_scan_start_button.options["state"], "normal")
 
     def test_instrument_boxes_are_disabled_during_a_scan(self):
@@ -115,16 +114,6 @@ class ControlStateTests(unittest.TestCase):
                         panel._ppms_field_mode_code):
             with self.assertRaises(ValueError):
                 convert("something else")
-
-    def test_the_panel_macro_start_reports_whether_the_scan_started(self):
-        panel, _ttk = build_ppms_panel()
-        for started in (True, False):
-            with self.subTest(started=started):
-                panel.state.scan_running = False
-                panel.start_ppms_field_scan = mock.Mock(
-                    side_effect=lambda s=started: setattr(panel.state, "scan_running", s))
-                self.assertIs(panel._macro_start_scan(), started)
-                self.assertIs(panel._macro_scan_pending, started)
 
     def test_a_large_motor_move_needs_a_yes(self):
         panel, _ttk = build_ppms_panel()
@@ -194,24 +183,6 @@ class ScanEndTests(unittest.TestCase):
 
     def test_durations_round_up(self):
         self.assertEqual(format_scan_duration(12.2), "13 s")
-
-    def test_stop_macro_waits_for_its_scan_to_end(self):
-        polls, running = [], [True]
-        runner = MacroRunner(
-            environment_controller=mock.Mock(connected=False), executor=mock.Mock(),
-            macro_stop_event=threading.Event(), is_closed=lambda: False,
-            field_ready_fn=mock.Mock(), stop_scan_fn=mock.Mock(), post_ui=lambda callback: callback())
-        sink = mock.Mock()
-        runner.start([(1, "SCAN", ())], sink, start_scan=lambda: True,
-                     is_scan_running=lambda: running[0],
-                     schedule_poll=lambda _ms, callback: polls.append(callback))
-        runner.stop()
-        polls.pop()()
-        sink.on_macro_finished.assert_not_called()
-        running[0] = False
-        runner.scan_result = False
-        polls.pop()()
-        sink.on_macro_finished.assert_called_once()
 
 
 class RunLogNoteTests(unittest.TestCase):

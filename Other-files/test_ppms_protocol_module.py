@@ -233,7 +233,6 @@ class TestPPMSProtocolModule(unittest.TestCase):
         self.assertEqual(protocol.PPMS_FIELD_END_MODE_DRIVEN, 1)
         self.assertEqual(protocol.PPMS_FIELD_MANUAL_END_MODE_DEFAULT, 0)
         self.assertEqual(protocol.PPMS_FIELD_SCAN_END_MODE, 1)
-        self.assertEqual(protocol.PPMS_FIELD_MACRO_DEFAULT_END_MODE, 1)
 
         self.assertEqual(protocol.ppms_temperature_approach_code("Fast settle"), 0)
         self.assertEqual(protocol.ppms_temperature_approach_code("No overshoot"), 1)

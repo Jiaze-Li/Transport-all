@@ -6,8 +6,7 @@ at 12 dB/oct) after a change, on every page; Settle s still applies when
 longer; the Start confirmation shows the wait".  Later that day, after
 seeing 9 s a point, the user chose 1 x TC instead: "change all to 1*TC
 please" (LOCKIN_SETTLE_TAUS = 1.0).  On RT-E (Field, Current, Angle) and
-PPMS (Temperature, Field, Angle, Current and the combined scans, macro SCAN
-lines included) the wait before each point's reading is max(Settle s,
+PPMS (Temperature, Field, Angle, Current and the combined scans) the wait before each point's reading is max(Settle s,
 1 x the slowest time constant among the lock-ins measured).  Where a test
 checks that the time constant sets the wait, 1 x TC is longer than Settle s
 (e.g. 1 s or 3 s against 0.5 s).
@@ -51,7 +50,6 @@ from transport.ppms.engine.planning import (
     ppms_settle_status_text,
     validate_ppms_transport_scan_settings,
 )
-from transport.ppms.engine.macro import MacroRunner
 from transport.ppms.engine.runner import PPMSScanRunner, ppms_field_is_ready
 from transport.ppms.state import PPMSAppState
 from transport.ppms.ui.panel import PPMS_SR830_HARMONIC_ATTRS, PPMSPanelView
@@ -395,7 +393,7 @@ class PPMSWorkerTests(NoWindows):
                          "not after the window closed")
 
 
-# ---- PPMS Start: the confirmation, the estimate, the status line, macro SCAN ---------
+# ---- PPMS Start: the confirmation, the estimate, the status line ---------
 class PPMSStartTests(NoWindows):
     def scan_object(self, label="1 s", stable=0.5, zurich_tau=None, harmonic_a=1, second=False):
         obj = PPMSPanelView.__new__(PPMSPanelView)
@@ -434,10 +432,6 @@ class PPMSStartTests(NoWindows):
         for name in ("_redraw_ppms_transport_plot", "_update_ppms_control_ui",
                      "ppms_field_scan_progress", "ppms_transport_status_var"):
             setattr(obj, name, mock.Mock())
-        obj.ppms_macro_status = None
-        obj.ppms_macro_editor = None
-        obj.ppms_macro_edit_buttons = []
-        obj.ppms_macro_window = None
         obj.ppms_zero_persist_button = mock.Mock()
         obj.state.ppms_executor = mock.Mock()
         obj.ppms_field_scan_status_var = Var("")
@@ -545,35 +539,6 @@ class PPMSStartTests(NoWindows):
         ask = self.start(panel, yes=False)
         self.assertIn("Wait before each reading: 2 s (1 x 2 s, the time constant of the Zurich, the slowest "
                       "lock-in measured; Settle s is 0.5 s)\n", ask.call_args.args[2])
-
-    def test_a_macro_scan_line_goes_through_the_same_start(self):
-        obj = self.scan_object(label="3 s")
-        obj.ppms_macro_status = Var("")
-        obj.ppms_macro_editor = mock.Mock()
-        obj.macro_runner = MacroRunner(
-            environment_controller=obj.state.ppms_environment_controller,
-            executor=obj.state.ppms_executor,
-            macro_stop_event=obj.state.macro_stop_event,
-            is_closed=lambda: False,
-            field_ready_fn=ppms_field_is_ready,
-            stop_scan_fn=obj.stop_ppms_field_scan,
-            post_ui=obj.shell.post_ui,
-        )
-        ask = self.start(
-            obj,
-            yes=True,
-            run=lambda: obj.macro_runner.start(
-                [(2, "SCAN", ())],
-                obj,
-                start_scan=lambda: obj.start_ppms_field_scan() is not False,
-                is_scan_running=lambda: obj.state.scan_running,
-                schedule_poll=mock.Mock(),
-            ),
-        )
-        self.assertIn("Wait before each reading: 3 s (1 x 3 s", ask.call_args.args[2])
-        self.assertTrue(obj.state.scan_running)
-        obj.state.ppms_executor.submit.assert_called_once()
-        self.assertEqual(obj.ppms_field_scan_status_var.get().split(";")[0], "Field scan: 5 points, settle 3 s")
 
 
 if __name__ == "__main__":

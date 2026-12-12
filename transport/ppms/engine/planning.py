@@ -1,4 +1,4 @@
-"""Pure Tk-independent PPMS scan planning, macro parsing, settling, and validation."""
+"""Pure Tk-independent PPMS scan planning, settling, and validation."""
 
 from __future__ import annotations
 
@@ -19,17 +19,6 @@ from transport.common.settling import (
 )
 from transport.common.validation import validate_transport_scan_settings
 from transport.core.scan_sequences import ppms_scan_axis
-from transport.ppms.protocol import (
-    PPMS_FIELD_APPROACH_DEFAULT,
-    PPMS_FIELD_MACRO_DEFAULT_END_MODE,
-    PPMS_TEMPERATURE_APPROACH_DEFAULT,
-    PPMS_TEMPERATURE_LOW_MAX_RATE_K_MIN,
-    validate_ppms_field_approach,
-    validate_ppms_field_command,
-    validate_ppms_field_mode,
-    validate_ppms_temperature_approach,
-    validate_ppms_temperature_command,
-)
 
 K6221_MAX_ABS_CURRENT_A = 0.105
 K6221_MIN_COMPLIANCE_V = 0.1
@@ -138,97 +127,6 @@ def ppms_frequency_scan_note(start_hz, end_hz) -> str:
         return ppms_frequency_count_text(ppms_prime_frequencies(start_hz, end_hz))
     except ValueError as error:
         return str(error)
-
-
-def parse_ppms_macro(text):
-    """Parse and validate a PPMS macro script into (line, op, values) tuples."""
-    commands = []
-    targets = {}
-    last_temp_k = None
-    for line, raw in enumerate(text.splitlines(), 1):
-        tokens = raw.strip().split()
-        if not tokens or tokens[0].upper() in ("REM", "#") or raw.lstrip().startswith("#"):
-            continue
-        try:
-            op = tokens.pop(0).upper()
-            if op in ("TMP", "FLD", "WAI"):
-                expected = {"TMP": "TEMP", "FLD": "FIELD", "WAI": "WAITFOR"}[op]
-                if not tokens or tokens.pop(0).upper() != expected:
-                    raise ValueError("Command format error")
-                op = expected
-            values = tuple(float(x) for x in tokens)
-            if not all(math.isfinite(x) for x in values):
-                raise ValueError("Parameters must be finite values")
-            if op == "TEMP" and len(values) in (1, 2, 3):
-                target = values[0]
-                rate = values[1] if len(values) > 1 else None
-                approach_raw = (
-                    values[2]
-                    if len(values) > 2
-                    else PPMS_TEMPERATURE_APPROACH_DEFAULT
-                )
-                validate_ppms_temperature_command(
-                    target,
-                    PPMS_TEMPERATURE_LOW_MAX_RATE_K_MIN if rate is None else rate,
-                    last_temp_k,
-                )
-                approach = validate_ppms_temperature_approach(approach_raw)
-                values = (target, rate, approach)
-                targets["TEMP"] = target
-                last_temp_k = target
-            elif op == "FIELD" and len(values) in (2, 4):
-                target, rate = validate_ppms_field_command(*values[:2])
-                approach_raw, mode_raw = (
-                    values[2:]
-                    if len(values) == 4
-                    else (
-                        PPMS_FIELD_APPROACH_DEFAULT,
-                        PPMS_FIELD_MACRO_DEFAULT_END_MODE,
-                    )
-                )
-                approach = validate_ppms_field_approach(approach_raw)
-                mode = validate_ppms_field_mode(mode_raw)
-                values = (target, rate, approach, mode)
-                targets["FIELD"] = target
-                targets["FIELD_MODE"] = mode
-            elif op == "WAIT" and len(values) == 1:
-                if not 0 <= values[0] <= 86400:
-                    raise ValueError("Wait time range is 0–86400 s")
-            elif op == "WAITFOR" and len(values) == 6:
-                delay, temp, field, *unsupported = values
-                if (
-                    not 0 <= delay <= 86400
-                    or temp not in (0, 1)
-                    or field not in (0, 1)
-                    or any(unsupported)
-                ):
-                    raise ValueError(
-                        "WAITFOR supports: seconds temperature(0/1) field(0/1) 0 0 0"
-                    )
-                if (temp and "TEMP" not in targets) or (
-                    field and "FIELD" not in targets
-                ):
-                    raise ValueError(
-                        "Please specify the corresponding TEMP/FIELD target before waiting"
-                    )
-                values = (
-                    delay,
-                    targets.get("TEMP") if temp else None,
-                    targets.get("FIELD") if field else None,
-                    targets.get("FIELD_MODE") if field else None,
-                )
-            elif op == "SCAN" and not values:
-                last_temp_k = None
-            else:
-                raise ValueError(
-                    "Unsupported command or parameter count; VSMDF/VSMMH/VSMMT cannot be used for transport measurements"
-                )
-            commands.append((line, op, values))
-        except ValueError as error:
-            raise ValueError(f"Line {line}: {error}") from None
-    if not commands:
-        raise ValueError("No runnable commands")
-    return commands
 
 
 def ppms_lockin_settle_s(settle_s, time_constants_s) -> float:
@@ -366,7 +264,6 @@ __all__ = [
     "PPMS_SR830_LABELS",
     "PPMS_ZURICH_MODE_ORDERS",
     "nonlocal_prime_frequencies",
-    "parse_ppms_macro",
     "plan_ppms_scan_axes",
     "ppms_frequency_count_text",
     "ppms_frequency_scan_note",

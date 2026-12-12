@@ -26,7 +26,6 @@ class ModeTests(unittest.TestCase):
         # and a stop with the 6221 read back off opens no dialog.
         obj = PPMSPanelView.__new__(PPMSPanelView)
         obj.state = PPMSAppState()
-        obj.macro_runner = Mock()
         later = []
         obj.shell = types.SimpleNamespace(closing=False, root=types.SimpleNamespace(after=lambda _ms, show: later.append(show)), thread_log=Mock())
         obj.root = obj.shell.root
@@ -57,7 +56,6 @@ class ModeTests(unittest.TestCase):
         # (user, 2026-10-18).
         obj = PPMSPanelView.__new__(PPMSPanelView)
         obj.state = PPMSAppState()
-        obj.macro_runner = Mock()
         later_root = types.SimpleNamespace(after=lambda _ms, show: show())
         obj.shell = types.SimpleNamespace(closing=False, root=later_root, thread_log=Mock())
         obj.root = later_root
@@ -145,7 +143,6 @@ class ModeTests(unittest.TestCase):
         obj.ppms_field_scan_stop_button = Mock()
         obj.ppms_control_widgets = []
         obj.ppms_control_safety_var = Mock(get=lambda: False)
-        obj.macro_runner = Mock()
         obj.ppms_zero_persist_button = Mock()
         obj.ppms_scan_target_widgets = {}
         obj.zurich_harmonic = Mock(get=lambda: "1")

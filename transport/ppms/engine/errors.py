@@ -18,7 +18,7 @@ class PPMSLockinRangeError(RuntimeError):
 
 
 class PPMSScanCancelled(RuntimeError):
-    """Raised when a scan, motor move, or macro step is cancelled by user/close."""
+    """Raised when a scan or motor move is cancelled by user/close."""
 
 
 __all__ = [

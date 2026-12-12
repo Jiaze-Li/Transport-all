@@ -5,8 +5,6 @@ from unittest import mock
 
 from test_ppms_sr830_tc import build_ppms_panel
 from transport.ppms.controllers.environment import PPMSRemoteReadbackController
-from transport.ppms.engine.macro import MacroRunner
-from transport.ppms.engine.planning import parse_ppms_macro
 from transport.ppms.engine.runner import PPMSScanRunner
 from transport.ppms.preview import PreviewEnvironmentController
 from transport.ppms.protocol import (
@@ -169,24 +167,7 @@ class UnifiedEnvironmentCommandTests(unittest.TestCase):
         runner.field_scan_worker.assert_called_once()
         self.assertEqual(runner.field_scan_worker.call_args.args[3], 0)
 
-    def test_macro_and_safe_close_consume_shared_defaults(self):
-        commands = parse_ppms_macro("TEMP 250\nFIELD 500 100")
-        env = mock.Mock()
-        env.read_environment.return_value = {"temperature_k": 300.0}
-        macro_runner = MacroRunner(
-            environment_controller=env,
-            executor=mock.Mock(),
-            macro_stop_event=mock.Mock(is_set=lambda: False),
-            is_closed=lambda: False,
-            field_ready_fn=lambda *_a, **_kw: True,
-            stop_scan_fn=lambda: None,
-            post_ui=lambda cb: cb(),
-        )
-        macro_runner.execute_operation(commands[0][1], commands[0][2])
-        env.set_temperature.assert_called_once_with(250.0, 10.0, 0)
-        macro_runner.execute_operation(commands[1][1], commands[1][2])
-        env.set_field.assert_called_once_with(500.0, 100.0, 0, 1)
-
+    def test_safe_close_consumes_shared_defaults(self):
         state = PPMSAppState()
         state.scan_running = True
         state.active_scan_mode = "Field"
