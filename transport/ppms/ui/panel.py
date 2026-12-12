@@ -573,7 +573,7 @@ class PPMSPanelView:
             "PPMSMetricValue.TLabel",
             background=surface,
             foreground=colors["text"],
-            font=(family, size * 2, "bold"),
+            font=(family, size + 7, "bold"),
         )
         for tone, color in PPMS_METRIC_TONE_COLORS.items():
             style.configure(
@@ -596,13 +596,13 @@ class PPMSPanelView:
             "PPMSRowName.TLabel", foreground=colors["text"], font=(family, max(size - 1, 8), "bold")
         )
         style.configure(
-            "PPMSCaption.TLabel", foreground=colors["muted"], font=(family, small)
+            "PPMSCaption.TLabel", foreground=colors["muted"], font=(family, max(size - 1, 8))
         )
         style.configure(
-            "PPMSHint.TLabel", foreground=colors["caption"], font=(family, max(size - 3, 7))
+            "PPMSHint.TLabel", foreground=colors["caption"], font=(family, max(size - 2, 8))
         )
         style.configure(
-            "PPMSLock.TLabel", foreground=colors["warning"], font=(family, small)
+            "PPMSLock.TLabel", foreground=colors["warning"], font=(family, max(size - 1, 8))
         )
         style.configure("PPMSError.TLabel", foreground=colors["danger"])
         style.configure(
@@ -622,7 +622,7 @@ class PPMSPanelView:
             "PPMSSaveCaption.TLabel",
             background=colors["page"],
             foreground=colors["caption"],
-            font=(family, max(size - 3, 7)),
+            font=(family, max(size - 2, 8)),
         )
         style.configure(
             "PPMSSaveUnit.TLabel",
@@ -703,6 +703,10 @@ class PPMSPanelView:
         left.columnconfigure(0, weight=1)
         left.rowconfigure(1, weight=1)
         self.ppms_left_column = left
+        # A short window (a laptop at 125 % scaling) leaves out the grey
+        # line under the file name, so the Manual card keeps its rows.
+        if callable(getattr(outer, "bind", None)):
+            outer.bind("<Configure>", self._fit_ppms_left_column, add="+")
         self._build_ppms_scan_card(left)
         self._build_ppms_manual_card(left)
         self._build_ppms_instruments_bar(left)
@@ -737,7 +741,7 @@ class PPMSPanelView:
             outer,
             text="",
             style="Strip.TLabelframe",
-            padding=(self._ppms_px(24), self._ppms_px(10), self._ppms_px(24), self._ppms_px(12)),
+            padding=(self._ppms_px(24), self._ppms_px(8), self._ppms_px(24), self._ppms_px(10)),
         )
         strip.grid(row=0, column=0, columnspan=2, sticky="ew")
         self.ppms_metrics_frame = strip
@@ -847,7 +851,7 @@ class PPMSPanelView:
         pad = self._ppms_px(10)
         scan = ttk.LabelFrame(
             left, text="", style="Card.TLabelframe",
-            padding=(self._ppms_px(14), self._ppms_px(12)),
+            padding=(self._ppms_px(14), self._ppms_px(10)),
         )
         scan.grid(row=0, column=0, sticky="ew")
         self._ppms_card_grid(scan)
@@ -1034,6 +1038,7 @@ class PPMSPanelView:
         preview = ttk.Label(box, style="PPMSSaveCaption.TLabel", width=1)
         preview.grid(row=2, column=0, columnspan=3, sticky="ew", pady=(self._ppms_px(3), 0))
         show_trimmed(preview, self.ppms_save_preview_var)
+        self.ppms_save_preview_label = preview
 
         def refresh(*_args) -> None:
             folder_text = str(self.ppms_save_folder_var.get()).strip()
@@ -1068,7 +1073,7 @@ class PPMSPanelView:
         pad = self._ppms_px(10)
         manual = ttk.LabelFrame(
             left, text="", style="Card.TLabelframe",
-            padding=(self._ppms_px(14), self._ppms_px(12)),
+            padding=(self._ppms_px(14), self._ppms_px(10)),
         )
         manual.grid(row=1, column=0, sticky="nsew", pady=(self._ppms_px(10), 0))
         manual.columnconfigure(0, weight=1)
@@ -1086,7 +1091,7 @@ class PPMSPanelView:
 
         def row_frame(row: int, name: str):
             ttk.Separator(manual, orient="horizontal").grid(
-                row=2 * row - 1, column=0, sticky="ew", pady=(self._ppms_px(4), 0)
+                row=2 * row - 1, column=0, sticky="ew", pady=(self._ppms_px(3), 0)
             )
             frame = ttk.Frame(manual)
             frame.grid(row=2 * row, column=0, sticky="nsew")
@@ -1639,6 +1644,22 @@ class PPMSPanelView:
             if show
             else "Compact.TButton",
         )
+
+    def _fit_ppms_left_column(self, _event=None) -> None:
+        line = getattr(self, "ppms_save_preview_label", None)
+        left = getattr(self, "ppms_left_column", None)
+        if line is None or left is None:
+            return
+        try:
+            room = int(left.winfo_height())
+            need = int(left.winfo_reqheight())
+            shown = bool(line.winfo_manager())
+            if shown and need > room:
+                line.grid_remove()
+            elif not shown and need + int(line.winfo_reqheight()) + self._ppms_px(6) <= room:
+                line.grid()
+        except Exception:
+            return
 
     def _replace_ppms_connections(self, _event=None) -> None:
         if getattr(self, "ppms_connections_open", False):
