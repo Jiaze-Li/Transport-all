@@ -67,7 +67,6 @@ class PPMSScanLayoutGeometryTests(unittest.TestCase):
                             self.assertTrue(scan.winfo_ismapped(), tag)
                             self.assertTrue(panel.ppms_metrics_frame.winfo_ismapped(), tag)
                             self.assertTrue(panel.ppms_manual_card.winfo_ismapped(), tag)
-                            self.assertTrue(panel.ppms_instruments_bar.winfo_ismapped(), tag)
                             self.assertTrue(panel.ppms_plot_frame.winfo_ismapped(), tag)
                             self.assert_siblings_disjoint(outer, f"outer {tag}")
                             self.assert_siblings_disjoint(left, f"left {tag}")
@@ -99,6 +98,13 @@ class PPMSScanLayoutGeometryTests(unittest.TestCase):
                             self.assertEqual(app.notebook.index(page), 0, tag)
                             self.assertTrue(box.winfo_ismapped(), tag)
                             self.assertGreaterEqual(box.winfo_width(), box.winfo_reqwidth() - 1, tag)
+                            # Instruments and Safe to control are on this
+                            # page too, under the table or beside it.
+                            for part in (panel.ppms_instruments_bar, panel.ppms_safety_card):
+                                self.assertTrue(part.winfo_ismapped(), tag)
+                            shown = (panel.ppms_safety_check if connected
+                                     else panel.ppms_safety_wait_label)
+                            self.assertTrue(shown.winfo_ismapped(), tag)
                             self.assertTrue(panel.ppms_connections_open, tag)
                             panel.show_ppms_connections(False)
                             for _ in range(3):

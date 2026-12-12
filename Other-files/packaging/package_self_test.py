@@ -204,10 +204,12 @@ if "--ui-shots" in sys.argv:
                         row[prefix + "y_v"] = y
                         row[prefix + "theta_deg"] = math.degrees(math.atan2(y, x))
                     rows.append(row)
-            # As it looks once the PPMS is connected: Safe to control on
-            # the Manual card's title line in place of the red note.
+            # As it looks once the PPMS is connected and Safe to control
+            # is ticked on the Connections page.
             panel.ppms_manual_note_var.set("")
+            panel.ppms_safety_wait_label.grid_remove()
             panel.ppms_safety_check.grid()
+            panel.ppms_control_safety_var.set(True)
             panel.ppms_plot_addresses = dict(addresses)
             panel.state.scan_rows = rows
             panel.ppms_plot_axis = "field"
@@ -231,6 +233,8 @@ if "--ui-shots" in sys.argv:
             panel.ppms_after_scan_var.set(False)
             example_readings()
             grab("5_example_readings")
+            panel.show_ppms_connections(True)
+            grab("6_connections_ticked")
         finally:
             app.safe_close_hardware()
             root.destroy()

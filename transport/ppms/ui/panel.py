@@ -121,10 +121,13 @@ from transport.ppms.ui.dialogs import (
     widget_idle_state,
 )
 from transport.ppms.ui.theme import (
+    BUTTON_BASE_STYLES,
     PPMS_METER_COLORS,
     PPMS_PLOT_ROW_MIN_HEIGHT_PX,
     THEME_COLORS,
     _PROGRAM_FILE,
+    button_role,
+    button_role_style,
     draw_nonlocal_series,
     save_scan_plot_snapshots,
     shade_color,
@@ -634,7 +637,12 @@ class PPMSPanelView:
             "PPMSSafety.TCheckbutton",
             background=surface,
             foreground=colors["text"],
-            font=(family, size, "bold"),
+            font=(family, size + 4, "bold"),
+        )
+        style.configure(
+            "PPMSSafetyWait.TLabel",
+            foreground=colors["danger"],
+            font=(family, size + 2, "bold"),
         )
         style.map("PPMSSafety.TCheckbutton", background=[("active", surface)])
         try:
@@ -708,7 +716,6 @@ class PPMSPanelView:
             outer.bind("<Configure>", self._ppms_page_changed, add="+")
         self._build_ppms_scan_card(left)
         self._build_ppms_manual_card(left)
-        self._build_ppms_instruments_bar(left)
 
         # The plots fill the rest, the full height, with no header: each
         # plot is its own white card with its title inside.
@@ -729,7 +736,6 @@ class PPMSPanelView:
         notebook = getattr(self.shell, "notebook", None)
         if isinstance(notebook, ttk.Notebook):
             notebook.bind("<<NotebookTabChanged>>", self._ppms_tab_changed, add="+")
-        self._build_ppms_safety_check()
         outer.bind("<Configure>", self._ppms_page_resized, add="+")
         self._build_ppms_helium_panel(outer)
         self._on_ppms_backend_changed()
@@ -1090,9 +1096,9 @@ class PPMSPanelView:
             row=0, column=0, sticky="w"
         )
         self.ppms_manual_note_var = tk.StringVar(value="")
-        ttk.Label(
-            header, textvariable=self.ppms_manual_note_var, style="PPMSLock.TLabel"
-        ).grid(row=0, column=1, sticky="e")
+        note = ttk.Label(header, style="PPMSLock.TLabel", width=1, anchor="e")
+        note.grid(row=0, column=1, sticky="ew", padx=(self._ppms_px(8), 0))
+        show_trimmed(note, self.ppms_manual_note_var)
         self.ppms_manual_header = header
 
         def row_frame(row: int, name: str):
@@ -1171,12 +1177,14 @@ class PPMSPanelView:
 
     # --- the Instruments bar ---
 
-    def _build_ppms_instruments_bar(self, left) -> None:
+    def _build_ppms_instruments_bar(self, master) -> None:
+        """The Instruments status, on the Connections page under the
+        table (Jack, 2026-12-12)."""
         bar = ttk.LabelFrame(
-            left, text="", style="Card.TLabelframe",
-            padding=(self._ppms_px(14), self._ppms_px(8)),
+            master, text="", style="Card.TLabelframe",
+            padding=(self._ppms_px(16), self._ppms_px(10)),
         )
-        bar.grid(row=2, column=0, sticky="ew", pady=(self._ppms_px(10), 0))
+        bar.grid(row=1, column=0, sticky="ew", pady=(self._ppms_px(14), 0))
         bar.columnconfigure(0, weight=1)
         self.ppms_instruments_bar = bar
         top = ttk.Frame(bar)
@@ -1209,13 +1217,6 @@ class PPMSPanelView:
         note.grid(row=1, column=0, sticky="ew")
         show_trimmed(note, self.ppms_instruments_note_var)
         self.ppms_instruments_note = note
-        self.ppms_connections_button = ttk.Button(
-            bar,
-            text="Connections ▸",
-            style="Compact.TButton",
-            command=self.toggle_ppms_connections,
-        )
-        self.ppms_connections_button.grid(row=0, column=1, rowspan=2, sticky="e")
 
     def _ppms_instrument_states(self) -> dict[str, bool]:
         controllers = self.state.ppms_instrument_controllers
@@ -1262,7 +1263,7 @@ class PPMSPanelView:
         if missing:
             text = "Needed for this scan: " + ", ".join(missing) + " not connected"
         elif not safety:
-            text = "Tick Safe to control (Manual)"
+            text = "Tick Safe to control below"
         elif offline:
             text = ", ".join(offline) + " not connected"
         else:
@@ -1289,7 +1290,7 @@ class PPMSPanelView:
         """One instrument on one line, as in the mockup: its lamp and name,
         its address (and, for a lock-in, its harmonic and Measure), its
         status, and one Connect / Disconnect button."""
-        pady = (self._ppms_px(3), self._ppms_px(3))
+        pady = (self._ppms_px(6), self._ppms_px(6))
         lamp = self.shell._create_connection_indicator(panel, lamp_key)
         lamp.grid(row=row, column=0, sticky="w", pady=pady)
         name = ttk.Label(panel, text=text, style="PPMSRowName.TLabel")
@@ -1306,7 +1307,7 @@ class PPMSPanelView:
         """Connect and Disconnect share one cell; one shows at a time."""
         for button in (connect, disconnect):
             button.grid(row=row, column=3, sticky="ew", padx=(2, 0),
-                        pady=(self._ppms_px(3), self._ppms_px(3)))
+                        pady=(self._ppms_px(6), self._ppms_px(6)))
         disconnect.grid_remove()
         pairs = getattr(self, "ppms_connection_toggles", None)
         if pairs is None:
@@ -1370,20 +1371,23 @@ class PPMSPanelView:
         Connect all, a caption, one line per instrument, the shared lock-in
         settings in a footer, and the one error line."""
         window = self._make_ppms_connections_window(outer)
+        column = ttk.Frame(window)
+        column.grid(row=0, column=0, sticky="nw",
+                    padx=self._ppms_px(20), pady=self._ppms_px(18))
+        self.ppms_connections_column = column
         panel = ttk.LabelFrame(
-            window,
+            column,
             text="",
             style="Card.TLabelframe",
-            padding=(self._ppms_px(16), self._ppms_px(12)),
+            padding=(self._ppms_px(18), self._ppms_px(14)),
         )
-        panel.grid(row=0, column=0, sticky="nw",
-                   padx=self._ppms_px(16), pady=self._ppms_px(16))
+        panel.grid(row=0, column=0, rowspan=3, sticky="new")
         self.ppms_connections_window = window
         self.ppms_connections_frame = panel
-        panel.columnconfigure(0, minsize=self._ppms_px(104))
+        panel.columnconfigure(0, minsize=self._ppms_px(120))
         panel.columnconfigure(1, weight=1)
-        panel.columnconfigure(2, minsize=self._ppms_px(124))
-        panel.columnconfigure(3, minsize=self._ppms_px(84))
+        panel.columnconfigure(2, minsize=self._ppms_px(150))
+        panel.columnconfigure(3, minsize=self._ppms_px(96))
         self.ppms_instruments_frame = panel
         labels = {
             "6221": "Keithley 6221",
@@ -1555,32 +1559,151 @@ class PPMSPanelView:
                    self.zurich_status]
         for variable in watched:
             variable.trace_add("write", self._refresh_ppms_connections_error)
+        self._build_ppms_instruments_bar(column)
+        self._build_ppms_safety_card(column)
+        self._ppms_bigger_fonts(column)
+        self.ppms_connections_stacked = None
+        if isinstance(window, tk.Misc) and isinstance(column, tk.Misc):
+            window.bind("<Configure>", self._arrange_ppms_connections, add="+")
 
-    def _build_ppms_safety_check(self) -> None:
-        """"Safe to control" on the Manual card's title line, beside the
-        buttons it unlocks (Jack, 2026-12-12).  It shows once the PPMS is
-        connected; before that the line says "Connect the PPMS first".  Its
-        longer note is in a tooltip."""
-        header = self.ppms_manual_header
+    def _build_ppms_safety_card(self, master) -> None:
+        """Safe to control, large, at the bottom of the Connections page
+        (Jack, 2026-12-12).  Until the PPMS is connected a red line says
+        "Connect the PPMS first" in its place; ticking it un-greys the
+        buttons on the Measure page, and a disconnect clears it."""
+        card = ttk.LabelFrame(
+            master, text="", style="Card.TLabelframe",
+            padding=(self._ppms_px(18), self._ppms_px(14)),
+        )
+        card.grid(row=2, column=0, sticky="ew", pady=(self._ppms_px(14), 0))
+        card.columnconfigure(0, weight=1)
+        self.ppms_safety_card = card
+        wait = ttk.Label(card, text="Connect the PPMS first", style="PPMSSafetyWait.TLabel")
+        wait.grid(row=0, column=0, sticky="w")
+        self.ppms_safety_wait_label = wait
         check = ttk.Checkbutton(
-            header,
+            card,
             text="Safe to control",
             variable=self.ppms_control_safety_var,
             command=self._update_ppms_control_ui,
             style="PPMSSafety.TCheckbutton",
         )
-        check.grid(row=0, column=2, sticky="e", padx=(self._ppms_px(8), 0))
+        check.grid(row=0, column=0, sticky="w")
         check.grid_remove()
         self.ppms_safety_check = check
+        for widget in (wait, check):
+            try:
+                widget._look_keep = True
+            except (AttributeError, TypeError):
+                pass
+        ttk.Label(
+            card,
+            text=(
+                "Tick when the sample, ranges, wiring and motor clearance are "
+                "checked and no other program is in control (MultiVu stays "
+                "usable). This un-greys Set, Move, On and Start on Measure."
+            ),
+            style="PPMSCaption.TLabel",
+            wraplength=self._ppms_px(420),
+            justify="left",
+        ).grid(row=1, column=0, sticky="w", pady=(self._ppms_px(6), 0))
+
+    def _arrange_ppms_connections(self, _event=None) -> None:
+        """Instruments and Safe to control go under the table when the page
+        is tall enough, and beside it when it is not (a laptop at 125 %)."""
+        column = self.ppms_connections_column
+        window = self.ppms_connections_window
         try:
-            check._look_keep = True
-        except (AttributeError, TypeError):
+            room = int(window.winfo_height())
+            if room <= 1:
+                return
+            gap = self._ppms_px(14)
+            need = (
+                self.ppms_connections_frame.winfo_reqheight()
+                + self.ppms_instruments_bar.winfo_reqheight()
+                + self.ppms_safety_card.winfo_reqheight()
+                + 2 * gap + 2 * self._ppms_px(18)
+            )
+            stacked = room >= need
+            if stacked == self.ppms_connections_stacked:
+                return
+            self.ppms_connections_stacked = stacked
+            if stacked:
+                self.ppms_connections_frame.grid_configure(rowspan=1)
+                self.ppms_instruments_bar.grid_configure(
+                    row=1, column=0, padx=0, pady=(gap, 0), sticky="ew")
+                self.ppms_safety_card.grid_configure(
+                    row=2, column=0, padx=0, pady=(gap, 0), sticky="ew")
+            else:
+                self.ppms_connections_frame.grid_configure(rowspan=3)
+                self.ppms_instruments_bar.grid_configure(
+                    row=0, column=1, padx=(gap, 0), pady=0, sticky="new")
+                self.ppms_safety_card.grid_configure(
+                    row=1, column=1, padx=(gap, 0), pady=(gap, 0), sticky="new")
+        except (tk.TclError, AttributeError, TypeError):
+            return
+
+    def _ppms_bigger_fonts(self, master) -> None:
+        """One size larger on the Connections page, which has the room
+        (Jack, 2026-12-12).  Each label, button and box gets a style one
+        point larger than its own (it inherits everything else)."""
+        if not isinstance(master, tk.Misc):
+            return
+        style = ttk.Style(self.root)
+        fonts = {}
+
+        def bigger(spec):
+            key = str(spec or "TkDefaultFont")
+            if key not in fonts:
+                try:
+                    actual = tkfont.Font(root=self.root, font=key).actual()
+                    size = int(actual.get("size", 10)) or 10
+                    size = size - 1 if size < 0 else size + 1
+                    fonts[key] = (actual.get("family", "TkDefaultFont"), size,
+                                  actual.get("weight", "normal"))
+                except (tk.TclError, ValueError, TypeError):
+                    fonts[key] = None
+            return fonts[key]
+
+        made = set()
+
+        def walk(parent):
+            for child in parent.winfo_children():
+                try:
+                    kind = child.winfo_class()
+                    if getattr(child, "_look_keep", False):
+                        continue
+                    if kind in ("TLabel", "TButton", "TCheckbutton", "TRadiobutton"):
+                        current = str(child.cget("style")) or kind
+                        if kind == "TButton" and current in BUTTON_BASE_STYLES:
+                            role = button_role(child.cget("text"))
+                            if role:
+                                current = button_role_style(role, current)
+                        own = str(child.cget("font")) if kind == "TLabel" else ""
+                        if own:
+                            font = bigger(own)
+                            if font:
+                                child.configure(font=font)
+                        else:
+                            name = "Conn." + current
+                            if name not in made:
+                                font = bigger(style.lookup(current, "font"))
+                                if font:
+                                    style.configure(name, font=font)
+                                made.add(name)
+                            child.configure(style=name)
+                    elif kind in ("TEntry", "TCombobox", "TSpinbox"):
+                        font = bigger(str(child.cget("font")))
+                        if font:
+                            child.configure(font=font)
+                except (tk.TclError, AttributeError):
+                    pass
+                walk(child)
+
+        try:
+            walk(master)
+        except (tk.TclError, AttributeError, TypeError):
             pass
-        attach_tooltip(
-            check,
-            "Sample, ranges, wiring and motor clearance checked; no other "
-            "program in control, MultiVu stays usable.",
-        )
 
     def _build_ppms_lockin_choice(self, master, key) -> None:
         ttk.Label(master, text="H", style="PPMSCaption.TLabel").grid(row=0, column=0, padx=(0, 2))
@@ -1647,7 +1770,10 @@ class PPMSPanelView:
 
     def _ppms_connections_shown(self, shown: bool) -> None:
         self.ppms_connections_open = shown
-        self.ppms_connections_button.configure(
+        button = getattr(self, "ppms_connections_button", None)
+        if button is None:
+            return
+        button.configure(
             text="Connections ▴" if shown else "Connections ▸",
             style=self._ppms_style("Accent.Compact.TButton", "Compact.TButton")
             if shown
@@ -2211,16 +2337,22 @@ class PPMSPanelView:
             note = "Waiting for the PPMS"
         elif not connected:
             note = "Connect the PPMS first"
+        elif not confirmed:
+            note = "Tick Safe to control on the Connections tab"
+        elif missing:
+            note = "Needed for this scan: " + ", ".join(missing) + " not connected"
         else:
-            # Connected: the Safe to control box beside this line says it.
             note = ""
         self.ppms_manual_note_var.set(note)
         check = getattr(self, "ppms_safety_check", None)
-        if check is not None:
+        wait = getattr(self, "ppms_safety_wait_label", None)
+        if check is not None and wait is not None:
             if connected:
+                wait.grid_remove()
                 check.grid()
             else:
                 check.grid_remove()
+                wait.grid()
         self._refresh_ppms_instruments_bar()
 
     def _update_ppms_scan_target_widgets(self, enabled: bool) -> None:
