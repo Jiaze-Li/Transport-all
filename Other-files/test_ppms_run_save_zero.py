@@ -7,7 +7,6 @@ test_ppms_frequency_scan, every dialog is mocked, and a fake clock moves only
 when the scan waits.  The real Start, worker, zeroing and finish run.
 """
 import csv
-import json
 import math
 import tempfile
 import threading
@@ -69,6 +68,7 @@ class Page:
         panel.shell.post_ui = lambda callback: callback()
         panel.runner.post_ui = panel.shell.post_ui
         self.panel, self.folder = panel, tempfile.TemporaryDirectory()
+        self.recorders = []
         test.addCleanup(self.folder.cleanup)
 
     def start(self, name="run1", answer=True, folder=True):
@@ -76,7 +76,15 @@ class Page:
 
         def error(title, text, **_options):
             self.dialogs.append((title, text))
+        begin = panel_mod.begin_scan_run
+
+        def begin_and_keep(*args, **kwargs):
+            recorder = begin(*args, **kwargs)
+            if recorder is not None:
+                self.recorders.append(recorder)
+            return recorder
         with mock.patch.object(runner_mod.time, "monotonic", self.rig.clock), \
+                mock.patch.object(panel_mod, "begin_scan_run", begin_and_keep), \
                 mock.patch.object(runner_mod.time, "sleep", lambda _s: None), \
                 mock.patch.object(runner_mod, "PPMSMotorDebug", Motor), \
                 mock.patch.object(panel_mod.messagebox, "askyesno", return_value=answer), \
@@ -90,17 +98,35 @@ class Page:
         return self
 
     def events(self, path=None):
-        path = path or self.panel.state.run_folder / f"{self.panel.state.run_folder.name}.log"
-        return [json.loads(line) for line in Path(path).read_text(encoding="utf-8").splitlines()]
+        """The records of the run whose log is ``path`` (the last run's by
+        default); the log file itself is plain text for people."""
+        if not self.recorders:
+            raise AssertionError("no run was opened")
+        if path is None:
+            return list(self.recorders[-1].events)
+        for recorder in self.recorders:
+            if Path(recorder.log_path) == Path(path):
+                return list(recorder.events)
+        raise AssertionError(f"no run log at {path}")
 
-    def rows(self):
-        path = self.panel.state.run_folder / f"{self.panel.state.run_folder.name}.csv"
-        with path.open(encoding="utf-8-sig", newline="") as handle:
+    def log_text(self):
+        return self.recorders[-1].log_path.read_text(encoding="utf-8")
+
+    def full_csv(self):
+        folder = self.panel.state.run_folder
+        return folder / "details" / f"{folder.name}_full.csv"
+
+    def clean_csv(self):
+        folder = self.panel.state.run_folder
+        return folder / f"{folder.name}.csv"
+
+    def rows(self, path=None):
+        """The full CSV's rows (every column)."""
+        with (path or self.full_csv()).open(encoding="utf-8-sig", newline="") as handle:
             return list(csv.DictReader(handle))
 
-    def header(self):
-        path = self.panel.state.run_folder / f"{self.panel.state.run_folder.name}.csv"
-        with path.open(encoding="utf-8-sig", newline="") as handle:
+    def header(self, path=None):
+        with (path or self.full_csv()).open(encoding="utf-8-sig", newline="") as handle:
             return next(csv.reader(handle))
 
     def sent_6221(self):
@@ -116,7 +142,20 @@ class RunFolderAndZeroTests(unittest.TestCase):
         panel = page.panel
         self.assertFalse(panel.state.scan_running)
         self.assertEqual(panel.state.run_folder, Path(page.folder.name) / "run1")
-        self.assertEqual(sorted(p.name for p in panel.state.run_folder.iterdir()), ["run1.csv", "run1.log"])
+        # The clean CSV and the plots at the top, the rest in details/
+        # (user, 2026-12-12).
+        self.assertEqual(sorted(p.name for p in panel.state.run_folder.iterdir()), ["details", "run1.csv"])
+        self.assertEqual(sorted(p.name for p in (panel.state.run_folder / "details").iterdir()),
+                         ["run1.log", "run1_full.csv"])
+        clean = page.header(page.clean_csv())
+        self.assertEqual(clean[:9], ["time", "elapsed_s", "loop", "point", "measured_field_oe", "temperature_k",
+                                     "measured_angle_deg", "6221_current_rms_ma", "6221_frequency_hz"])
+        self.assertEqual(len(clean), 11, clean)
+        self.assertTrue(clean[9].startswith("sr830_") and clean[9].endswith("_x_v"), clean)
+        self.assertEqual(clean[10], clean[9][:-4] + "_y_v")
+        self.assertEqual([float(r["6221_current_rms_ma"]) for r in page.rows(page.clean_csv())], [0.5, 1.0])
+        # The same readings as the full CSV's.
+        self.assertEqual([r[clean[9]] for r in page.rows(page.clean_csv())], [r[clean[9]] for r in rows])
         rows = page.rows()
         self.assertEqual([float(r["6221_current_rms_ma"]) for r in rows], [0.5, 1.0])
         # The 6221 zeroed and read back last, after the last point.
@@ -132,7 +171,8 @@ class RunFolderAndZeroTests(unittest.TestCase):
         # plot_snapshots: the end's picture of the plots, before the log is
         # closed (user, 2026-11-13); this page has no screen, so the entry
         # says why none was saved.
-        self.assertEqual(names, ["run_prepared", "scan_started", "harmonic_pass", "point_saved", "point_saved",
+        # The log no longer repeats each point: both CSVs have it.
+        self.assertEqual(names, ["run_prepared", "scan_started", "harmonic_pass",
                                  "outputs_zeroed", "plot_snapshots", "run_finished"])
         prepared, finished = events[0], events[-1]
         self.assertEqual(prepared["settings"]["mode"], "Current")
@@ -142,9 +182,15 @@ class RunFolderAndZeroTests(unittest.TestCase):
         self.assertEqual(finished["points_saved"], 2)
         self.assertEqual(finished["outputs"], {"6221": "zeroed"})
         self.assertEqual(finished["status"], "Completed; 6221 zeroed")
-        saved = [e for e in events if e["event"] == "point_saved"]
-        self.assertEqual([(e["x_column"], e["x"]) for e in saved], [("6221_current_rms_ma", 0.5),
-                                                                     ("6221_current_rms_ma", 1.0)])
+        # The log file is plain text: the settings as "name = value", then
+        # one dated line per event.
+        text = page.log_text()
+        self.assertIn("  Run prepared: run1\n", text)
+        self.assertIn("    settings.mode = Current\n", text)
+        self.assertIn("  Scan started: Current, ", text)
+        self.assertIn("  Run finished: completed (", text)
+        self.assertNotIn("point_saved", text)
+        self.assertNotIn('"event"', text)
         self.assertEqual(next(e for e in events if e["event"] == "outputs_zeroed")["6221"], "zeroed")
         # The page's log lines while the scan ran are notes.
         notes = [e["text"] for e in events if e["event"] == "note"]
@@ -186,8 +232,7 @@ class RunFolderAndZeroTests(unittest.TestCase):
         self.assertEqual(page.dialogs, [])
         events = page.events()
         names = [e["event"] for e in events if e["event"] != "note"]
-        self.assertEqual(names[-5:], ["point_saved", "stop_requested", "outputs_zeroed", "plot_snapshots",
-                                      "run_finished"])
+        self.assertEqual(names[-4:], ["stop_requested", "outputs_zeroed", "plot_snapshots", "run_finished"])
         self.assertEqual(events[-1]["outcome"], "stopped")
         self.assertTrue(events[-1]["stop_reason"].startswith("Stop"))
         self.assertEqual(next(e for e in events if e["event"] == "stop_requested")["button"], "Stop")
@@ -667,7 +712,7 @@ class ProgramCloseTests(unittest.TestCase):
         page.rig.stop.on_wait = on_wait
         page.panel.state.closed = False
         page.start()
-        events = page.events(next(Path(page.folder.name).iterdir()) / "run1.log")
+        events = page.events(next(Path(page.folder.name).iterdir()) / "details" / "run1.log")
         self.assertEqual(events[-1]["event"], "run_finished")
         self.assertEqual(events[-1]["outcome"], "stopped")
         self.assertEqual(events[-1]["stop_reason"], "the program closing")

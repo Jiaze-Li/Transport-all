@@ -60,6 +60,7 @@ from transport.ppms.engine.planning import (
     ppms_settle_status_text,
     validate_ppms_transport_scan_settings,
 )
+from transport.ppms.output import ppms_run_files_text
 from transport.ppms.protocol import (
     PPMS_FIELD_END_MODE_PERSISTENT,
     PPMS_FIELD_PERSIST_RELEASE_RATE_OE_S,
@@ -348,7 +349,7 @@ class PPMSScanRunner:
         try:
             self._log(
                 sink,
-                f"PPMS run folder {recorder.directory}: {outcome}; {recorder.csv_path.name} and {recorder.log_path.name} closed",
+                f"PPMS run folder {recorder.directory}: {outcome}; {ppms_run_files_text(recorder)} closed",
             )
             if errors:
                 self._log(sink, f"PPMS run log: {'; '.join(errors)}")
@@ -765,6 +766,20 @@ class PPMSScanRunner:
                             state.low_range_count = 0
                             state.low_range_target = None
             settle = sr830_change_settle_s(tc_code) if action else 0.0
+            if action:
+                # Every change of range or time constant, in the run's log.
+                reason = re.search(r"\(([^)]*)\)$", action)
+                self._rec_event(
+                    "sr830_range",
+                    lockin=controller.label,
+                    from_range=format_sr830_full_scale(
+                        seen_sens if changed and seen_sens is not None else old
+                    ),
+                    to_range=format_sr830_full_scale(state.sensitivity_index),
+                    reason=reason.group(1) if reason else "",
+                    change=action,
+                    wait_s=settle,
+                )
             label = ("OVERLOAD; " if overloaded else "") + (
                 f"autorange {action}; waiting {settle:g} s"
                 if action
@@ -1800,24 +1815,8 @@ class PPMSScanRunner:
                     row = dict.fromkeys(self.state.scan_rows[0], "") | row
                 self._rec_append_row(row)
                 self.state.scan_rows.append(row)
-                axis_column = PPMS_PLOT_AXIS_COLUMNS.get(
-                    PPMS_SCAN_PLOT_AXES.get(
-                        transport_settings.get("scan_mode", "Field"), "field"
-                    ),
-                    "measured_field_oe",
-                )
-                self._rec_event(
-                    "point_saved",
-                    index=len(self.state.scan_rows),
-                    harmonic_pass=row.get("harmonic_pass", 1),
-                    x_column=axis_column,
-                    x=row.get(axis_column, ""),
-                    target_field_oe=target,
-                    measured_field_oe=row.get("measured_field_oe", ""),
-                    temperature_k=row.get("temperature_k", ""),
-                    current_rms_ma=row.get("6221_current_rms_ma", ""),
-                    frequency_hz=row.get("6221_frequency_hz", ""),
-                )
+                # The point is in both CSVs; the log no longer repeats it
+                # (user, 2026-12-12).
                 self._rec_check()
                 last_field = float(result["field_oe"])
                 mean_point_s = elapsed / max(1, len(self.state.scan_rows))
@@ -2284,6 +2283,9 @@ class PPMSScanRunner:
             try:
                 settings = dict(request.transport_settings)
                 passes = settings.get("harmonic_passes", ())
+                recorder = self.state.run_recorder
+                if recorder is not None and hasattr(recorder, "set_clean_layout"):
+                    recorder.set_clean_layout(request.mode, len(passes))
                 self._rec_event(
                     "scan_started",
                     mode=request.mode,

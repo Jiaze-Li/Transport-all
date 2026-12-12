@@ -613,7 +613,8 @@ class StartTests(unittest.TestCase):
         # The run folder, named PPMS_<date>_<time> when the name is blank
         # (user, 2026-10-18).
         self.assertRegex(page.state.run_folder.name, r"^PPMS_\d{8}_\d{6}$")
-        self.assertEqual(page.state.run_recorder.csv_path.parent, page.state.run_folder)
+        self.assertEqual(page.state.run_recorder.clean_csv_path.parent, page.state.run_folder)
+        self.assertEqual(page.state.run_recorder.csv_path.parent, page.state.run_folder / "details")
         # The worker gets the passes built here, with the frequencies in them.
         self.assertEqual(len(settings["harmonic_passes"]), 1)
         self.assertEqual(settings["harmonic_passes"][0]["frequencies"], settings["frequencies"])

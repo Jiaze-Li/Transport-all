@@ -42,6 +42,7 @@ from transport.ppms.controllers.zurich import (
     zurich_mfli_label,
 )
 from transport.ppms.engine.errors import PPMSScanCancelled
+from transport.ppms.output import ppms_run_files_text
 from transport.ppms.engine.field_lifecycle import (
     PPMS_PERSIST_CLOSE_TIMEOUT_S,
     finalize_ppms_field_persistent,
@@ -4088,7 +4089,7 @@ class PPMSPanelView:
         self.state.run_recorder = recorder
         self.state.run_folder = recorder.directory
         self.shell.thread_log(
-            f"PPMS {mode} scan; run folder: {recorder.directory} ({recorder.csv_path.name} and {recorder.log_path.name})"
+            f"PPMS {mode} scan; run folder: {recorder.directory} ({ppms_run_files_text(recorder)})"
         )
         self.shell.thread_log(f"PPMS {mode} scan: each reading waits {settle_text}")
         if frequencies:
