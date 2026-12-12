@@ -503,12 +503,42 @@ def rounded_rectangle_rows(
     return rows
 
 
+# The plain middle of every image element is made this many pixels wide and
+# tall.  ttk fills a large widget by repeating the middle of its image; with
+# a 1 px middle Windows draws a card one pixel at a time, which took minutes
+# per window change on the Windows test machine (2026-12-12).
+IMAGE_CENTER_PX = 64
+
+
+def widen_center(pixels, border, center=IMAGE_CENTER_PX):
+    """pixels (rows of colours) with its first middle column and row
+    repeated until the middle is center pixels: the image looks the same,
+    but ttk repeats a large middle instead of a single pixel."""
+    left, top, right, bottom = border
+    rows = [list(row) for row in pixels]
+    width = len(rows[0])
+    middle_x = left if width - left - right > 0 else None
+    if middle_x is not None:
+        extra = max(0, center - (width - left - right))
+        rows = [row[:middle_x] + [row[middle_x]] * extra + row[middle_x:] for row in rows]
+    height = len(rows)
+    if height - top - bottom > 0:
+        extra = max(0, center - (height - top - bottom))
+        rows = rows[:top] + [rows[top]] * extra + rows[top:]
+    return rows
+
+
+def _photo(root, pixels):
+    image = tk.PhotoImage(master=root, width=len(pixels[0]), height=len(pixels))
+    image.put(" ".join("{" + " ".join(row) + "}" for row in pixels), to=(0, 0))
+    return image
+
+
 def _rounded_image(root, radius, fill, border, outside):
     radius = max(2, int(radius))
-    size = 2 * radius + 3
-    image = tk.PhotoImage(master=root, width=size, height=size)
-    image.put(" ".join(rounded_rectangle_rows(radius, fill, border, outside)), to=(0, 0))
-    return image
+    pixels = [row[1:-1].split(" ") for row in rounded_rectangle_rows(radius, fill, border, outside)]
+    edge = radius + 1
+    return _photo(root, widen_center(pixels, (edge, edge, edge, edge)))
 
 
 def configure_rounded_look(root, style, card_radius: int = 9, button_radius: int = 6) -> bool:
@@ -531,9 +561,12 @@ def configure_rounded_look(root, style, card_radius: int = 9, button_radius: int
             default = images[0][1]
             specs = [(state, image) for state, image in images[1:]]
             border = max(2, int(radius)) + 1
+            # width/height: the small size it had before its middle was
+            # widened, so a button does not grow with the image.
+            small = 2 * max(2, int(radius)) + 3
             style.element_create(
                 name, "image", default, *specs, border=border, sticky="nsew",
-                padding=2,
+                padding=2, width=small, height=small,
             )
 
         element("Card.border", card_radius, page, [(None, surface, colors["border"])])
@@ -577,12 +610,9 @@ def configure_rounded_look(root, style, card_radius: int = 9, button_radius: int
             ],
         )
 
-        def strip_image(rows):
-            image = tk.PhotoImage(master=root, width=3, height=len(rows))
-            image.put(
-                " ".join("{" + " ".join([color] * 3) + "}" for color in rows),
-                to=(0, 0),
-            )
+        def strip_image(rows, border=(1, 0, 1, 0)):
+            pixels = [[color] * 3 for color in rows]
+            image = _photo(root, widen_center(pixels, border))
             keep.append(image)
             return image
 
@@ -590,24 +620,24 @@ def configure_rounded_look(root, style, card_radius: int = 9, button_radius: int
             # The readings band: white, a light line under it.
             style.element_create(
                 "Strip.border", "image",
-                strip_image([surface, surface, colors["border"]]),
-                border=(1, 1, 1, 1), sticky="nsew",
+                strip_image([surface, surface, colors["border"]], (1, 1, 1, 1)),
+                border=(1, 1, 1, 1), sticky="nsew", width=3, height=3,
             )
         if "Flat.tab" not in style.element_names():
             # The page tabs: white, the chosen one underlined in blue.
-            plain = strip_image([surface] * 4)
-            chosen = strip_image([surface, surface, colors["accent"], colors["accent"]])
+            plain = strip_image([surface] * 4, (1, 1, 1, 2))
+            chosen = strip_image([surface, surface, colors["accent"], colors["accent"]], (1, 1, 1, 2))
             style.element_create(
                 "Flat.tab", "image", plain, ("selected", chosen),
-                border=(1, 1, 1, 2), sticky="nsew",
+                border=(1, 1, 1, 2), sticky="nsew", width=3, height=4,
             )
 
         if "Flat.separator" not in style.element_names():
             # A plain light line: clam draws a separator as a dark and a
             # light line, which shows dark grey on white.
             style.element_create(
-                "Flat.separator", "image", strip_image([colors["separator"]]),
-                sticky="nsew",
+                "Flat.separator", "image", strip_image([colors["separator"]], (0, 0, 0, 0)),
+                sticky="nsew", width=3, height=1,
             )
         style.layout("TSeparator", [("Flat.separator", {"sticky": "nsew"})])
         card_layout = [("Card.border", {"sticky": "nsew"})]
