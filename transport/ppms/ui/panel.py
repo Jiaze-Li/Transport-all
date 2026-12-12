@@ -32,7 +32,6 @@ from transport.ppms.controllers.qdinstrument import (
 )
 from transport.ppms.controllers.sr830 import (
     SR830_DISPLAY_XY_COMMANDS,
-    SR830_TIME_CONSTANTS_S,
     STFMR_LOCKIN_SR830_TIME_CONSTANTS,
 )
 from transport.ppms.controllers.zurich import (
@@ -91,6 +90,7 @@ from transport.ppms.engine.runner import (
     format_voltage_range,
     ppms_field_is_ready,
     ppms_sr830_address,
+    sr830_change_settle_s,
 )
 from transport.ppms.protocol import (
     PPMS_FIELD_APPROACH_DEFAULT_LABEL,
@@ -2889,12 +2889,11 @@ class PPMSPanelView:
                     f"time constant readback mismatch: requested OFLT {code}, read {actual}"
                 )
             self.state.sr830_time_constant_codes[key] = actual
-            state = self.state.sr830_range_states.get(key)
-            if state is not None:
-                state.low_range_count = state.range_cooldown = 0
-                state.overload_floor = None
-            self.state.idle_range_ready_at[key] = time.monotonic() + max(
-                0.1, 5.0 * SR830_TIME_CONSTANTS_S[actual]
+            # A time-constant change waits like any other change (user,
+            # 2026-12-12); the counts and floor made before it are dropped.
+            self.runner.forget_sr830_range_counts(key, time_constant_code=actual)
+            self.state.idle_range_ready_at[key] = time.monotonic() + (
+                sr830_change_settle_s(actual)
             )
 
     def _ppms_apply_sr830_time_constant(self) -> None:
@@ -3058,7 +3057,8 @@ class PPMSPanelView:
                 self.state.zurich_autorange_pending = settings["current_rms_ma"] != 0
                 self.state.idle_range_ready_at = {}
                 for state in self.state.sr830_range_states.values():
-                    state.low_range_count = state.range_cooldown = 0
+                    state.low_range_count = 0
+                    state.low_range_target = None
                 self.state.idle_autorange_enabled = (
                     settings["current_rms_ma"] != 0
                     and not self.state.scan_stop_event.is_set()

@@ -511,8 +511,9 @@ class CurrentTemperatureTests(unittest.TestCase):
 
 
 class AutorangeTests(unittest.TestCase):
-    """P2 (shared with SHHV): a range that overloaded is a floor until the
-    next pass, and only a point's first reading steps a range down."""
+    """P2 (shared with SHHV): a range that overloaded is a floor for ten
+    points (user, 2026-12-12; it used to last until the next pass), and only
+    a point's first reading steps a range down."""
 
     def sr830(self, index=13):
         state_obj = PPMSAppState()
@@ -526,18 +527,26 @@ class AutorangeTests(unittest.TestCase):
         runner.query_numbers = lambda key, command, n: ((state["SENS"],) if command == "SENS?" else (10,))
         return state_obj, runner, state
 
-    def test_no_flip_back_to_a_range_that_overloaded(self):
+    def test_no_flip_back_to_a_range_that_overloaded_for_ten_points(self):
         state_obj, runner, state = self.sr830()
         small = 0.01 * NONLOCAL_SR830_FULL_SCALE_V[13]
-        self.assertEqual(runner._autorange_sr830("830_a", 0., 4), 5.)    # overload: 13 -> 14
+        self.assertEqual(runner._autorange_sr830("830_a", 0., 4), 20.)   # overload: 13 -> 14
         self.assertEqual(state["SENS"], 14)
-        for _ in range(20):
+        for _ in range(10):
             runner._autorange_sr830("830_a", small, 0)
-        self.assertEqual(state["SENS"], 14, "never back down to the range that overloaded")
+        self.assertEqual(state["SENS"], 14, "not back below the range that overloaded for ten points")
+        for _ in range(2):
+            runner._autorange_sr830("830_a", small, 0)
+        self.assertLess(state["SENS"], 14, "then two points ask and it steps down")
+
+    def test_a_cleared_floor_steps_down_at_once(self):
+        state_obj, runner, state = self.sr830()
+        small = 0.01 * NONLOCAL_SR830_FULL_SCALE_V[13]
+        runner._autorange_sr830("830_a", 0., 4)                          # overload: 13 -> 14
         runner.clear_sr830_range_floor()
-        for _ in range(3):
+        for _ in range(2):
             runner._autorange_sr830("830_a", small, 0)
-        self.assertEqual(state["SENS"], 13, "after the floor is cleared it steps down again")
+        self.assertLess(state["SENS"], 14, "after the floor is cleared it steps down again")
 
     def test_later_readings_of_a_point_do_not_step_down_or_count(self):
         state_obj, runner, state = self.sr830()

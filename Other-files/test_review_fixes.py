@@ -67,7 +67,7 @@ class SR830AutoRangeTests(unittest.TestCase):
         runner = PPMSScanRunner(state, post_ui=lambda callback: None)
         runner.query_numbers = lambda key, command, n: (
             (float(sens["index"]),) if command == "SENS?" else (10.0,))
-        self.assertEqual(runner._autorange_sr830("830_a", 0.0, 4), 5.0)   # overload: 17 -> 18
+        self.assertEqual(runner._autorange_sr830("830_a", 0.0, 4), 20.0)   # overload: 17 -> 18
         self.assertEqual(instrument.log[:2], ["SENS 18", "SENS?"])
         range_state = state.sr830_range_states["830_a"]
         self.assertIsInstance(range_state, SR830RangeState)

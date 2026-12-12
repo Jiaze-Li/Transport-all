@@ -1,14 +1,17 @@
 """When a lock-in's range steps down, and that it never takes turns with
-the step up for ever (user, 2026-11-16: "when the measured voltage is below
-1%, then decrease the range of lock-in. pls make sure the auto-range
+the step up for ever (user, 2026-11-16: "pls make sure the auto-range
 function work well and not get stuck in an endless auto-ranging loop").
 
-The rule is 1 % of the range (LOCKIN_DOWNRANGE_FRACTION).  The loops it
-could run into, and what stops each:
+The PPMS SR830 rule (user, 2026-12-12): after two points in a row it steps
+straight down to the smallest range that keeps R at or under 20 % of full
+scale; every change of range or time constant waits max(20 s, 20 tau).  The
+Zurich's rule is still 1 % (LOCKIN_DOWNRANGE_FRACTION).  The loops it could
+run into, and what stops each:
 
 - an SR830 whose finer range overloads on the input while R stays small (a
-  harmonic beside the fundamental): down, overload, up, down ... the PPMS
-  rule keeps an "overload floor" until a new set-up, pass or sweep;
+  harmonic beside the fundamental): down, overload, up, down ... an overload
+  holds a floor for ten points, and after two failed step-downs in a row
+  the floor holds until a new set-up, pass or sweep;
 - the Zurich, whose firmware chooses the range: a "low" autorange that
   keeps the range was asked for again every few readings for good.
 
@@ -75,8 +78,9 @@ class Rule(unittest.TestCase):
 
 class PpmsSR830RuleTests(Rule):
     """The PPMS SR830 rule (PPMSScanRunner._autorange_sr830), reading by
-    reading against the stand-in: down after three readings under 1 %, up on
-    an overload, and an overload floor so it never loops."""
+    reading against the stand-in (each reading here stands for one point):
+    down after two points to the 20 % range, up on an overload, and a floor
+    so it never loops."""
 
     def make(self, index, overloads_below=0):
         import threading
@@ -109,32 +113,45 @@ class PpmsSR830RuleTests(Rule):
     def new_set_up(self):
         self.runner.clear_sr830_range_floor()
 
-    def test_the_rule_is_one_percent_of_the_range(self):
-        self.assertEqual(sr830_ctrl.LOCKIN_DOWNRANGE_FRACTION, 0.01)
-        self.assertEqual(runner_mod.PPMS_SR830_DOWNRANGE_FRACTION, sr830_ctrl.LOCKIN_DOWNRANGE_FRACTION)
-        self.assertEqual(runner_mod.PPMS_SR830_DOWNRANGE_READINGS, 3)
-        self.assertEqual(sr830_ctrl.LOCKIN_UPRANGE_FRACTION, 0.85)   # the Zurich's step-up rule
+    def test_the_rule_is_twenty_percent_after_two_points(self):
+        self.assertEqual(runner_mod.PPMS_SR830_DOWNRANGE_FRACTION, 0.20)
+        self.assertEqual(runner_mod.PPMS_SR830_DOWNRANGE_READINGS, 2)
+        self.assertEqual(runner_mod.PPMS_SR830_DOWNRANGE_MAX_STEPS, 6)
+        self.assertEqual(runner_mod.PPMS_SR830_FLOOR_POINTS, 10)
+        self.assertEqual(runner_mod.PPMS_SR830_FAILED_DOWNRANGES_TO_STOP, 2)
+        self.assertEqual(sr830_ctrl.LOCKIN_DOWNRANGE_FRACTION, 0.01)   # the Zurich's rule
+        self.assertEqual(sr830_ctrl.LOCKIN_UPRANGE_FRACTION, 0.85)     # the Zurich's step-up rule
 
-    def test_a_reading_above_one_percent_keeps_the_range(self):
-        for fraction in (0.012, 0.05, 0.14, 0.5, 0.98):
+    def test_the_wait_after_a_change_is_20_s_or_20_tau(self):
+        settle = runner_mod.sr830_change_settle_s
+        self.assertEqual((runner_mod.PPMS_SR830_CHANGE_SETTLE_MIN_S,
+                          runner_mod.PPMS_SR830_CHANGE_SETTLE_TAUS), (20.0, 20.0))
+        self.assertEqual(settle(8), 20.0)        # 100 ms
+        self.assertEqual(settle(10), 20.0)       # 1 s
+        self.assertEqual(settle(11), 60.0)       # 3 s
+        self.assertEqual(settle(12), 200.0)      # 10 s
+
+    def test_a_signal_the_next_range_would_hold_above_20_percent_keeps_the_range(self):
+        for fraction in (0.12, 0.14, 0.5, 0.98):
             with self.subTest(fraction=fraction):
                 device, step = self.make(17)
                 self.assertEqual(self.run_readings(device, step, fraction, 30), [""] * 30)
                 self.assertEqual(device.index, 17)
 
-    def test_three_readings_under_one_percent_step_one_code_down(self):
+    def test_two_points_jump_straight_to_the_20_percent_range(self):
         device, step = self.make(17)                      # 1 mV full scale
-        volts = 0.009 * SCALES[17]                        # 9 uV: 0.9 %
+        volts = 9e-6                                       # 0.9 % of 1 mV
         actions = self.run_readings(device, step, None, 12, volts=volts)
-        self.assertEqual(actions[:3], ["", "", "SENS 17->16 (low signal)"])
-        self.assertEqual(actions[3:], [""] * 9)           # 1.8 % of 500 uV: it stays
-        self.assertEqual(device.index, 16)
+        # 50 uV (SENS 13) is the smallest range that keeps 9 uV at or under 20 %.
+        self.assertEqual(actions[:2], ["", "SENS 17->13 (low signal)"])
+        self.assertEqual(actions[2:], [""] * 10)           # 18 % of 50 uV: it stays
+        self.assertEqual(device.index, 13)
 
-    def test_a_much_smaller_signal_walks_down_and_stops(self):
+    def test_a_much_smaller_signal_jumps_once_and_stops(self):
         device, step = self.make(17)
         volts = 3e-6                                       # 0.3 % of 1 mV
         actions = [a for a in self.run_readings(device, step, None, 60, volts=volts) if a]
-        self.assertEqual(actions, ["SENS 17->16 (low signal)", "SENS 16->15 (low signal)"])
+        self.assertEqual(actions, ["SENS 17->12 (low signal)"])     # 20 uV: 15 %
         self.assertEqual(self.run_readings(device, step, None, 60, volts=volts), [""] * 60)
 
     def test_an_unlocked_reference_never_steps_down(self):
@@ -148,26 +165,84 @@ class PpmsSR830RuleTests(Rule):
         self.assertEqual(step(0.1 * SCALES[11], device.status()), "SENS 11->12 (overload)")
         self.assertEqual(step(0.1 * SCALES[12], device.status()), "")
 
-    def test_a_range_that_overloaded_is_not_returned_to(self):
+    def test_two_failed_step_downs_hold_the_floor_for_the_run(self):
         """The endless loop: every range finer than 100 uV overloads on the
-        input (the fundamental) while R (a harmonic) is tiny on all of them."""
+        input (the fundamental) while R (a harmonic) is tiny on all of them.
+        One failure holds the floor for ten points; the retry goes no lower
+        than the range that failed; a second failure in a row holds it."""
         device, step = self.make(16, overloads_below=14)   # 500 uV; finer than 100 uV overloads
         volts = 20e-9
         actions = [a for a in self.run_readings(device, step, None, 400, volts=volts) if a]
-        self.assertEqual(actions, ["SENS 16->15 (low signal)", "SENS 15->14 (low signal)",
-                                   "SENS 14->13 (low signal)", "SENS 13->14 (overload)"])
+        climb = ["SENS 10->11 (overload)", "SENS 11->12 (overload)",
+                 "SENS 12->13 (overload)", "SENS 13->14 (overload)"]
+        self.assertEqual(actions, ["SENS 16->10 (low signal)", *climb,
+                                   "SENS 14->10 (low signal)", *climb])
         self.assertEqual(device.index, 14)
         self.assertEqual(self.run_readings(device, step, None, 400, volts=volts), [""] * 400)
 
+    def test_one_failure_waits_ten_points_before_the_retry(self):
+        device, step = self.make(14, overloads_below=14)
+        volts = 20e-9
+        first = self.run_readings(device, step, None, 2, volts=volts)
+        self.assertEqual(first, ["", "SENS 14->8 (low signal)"])
+        ups = self.run_readings(device, step, None, 6, volts=volts)
+        self.assertEqual(ups, [f"SENS {i}->{i + 1} (overload)" for i in range(8, 14)])
+        # The overload that reached 14 holds it for ten points ...
+        self.assertEqual(self.run_readings(device, step, None, 10, volts=volts), [""] * 10)
+        # ... then two points ask again, and the retry goes no lower than 8.
+        self.assertEqual(self.run_readings(device, step, None, 2, volts=volts),
+                         ["", "SENS 14->8 (low signal)"])
+
+    def test_a_step_down_that_holds_forgets_the_failure(self):
+        device, step = self.make(14, overloads_below=14)
+        volts = 20e-9
+        self.run_readings(device, step, None, 8, volts=volts)        # one failure, back at 14
+        self.assertEqual(device.index, 14)
+        device.overloads_below = 0                                    # the input calms down
+        # Ten points held, two that ask (14 -> 8), and the first reading after the wait.
+        self.run_readings(device, step, None, 13, volts=volts)
+        self.assertEqual(device.index, 8)
+        state = self.runner.state.sr830_range_states["830_a"]
+        self.assertEqual((state.failed_downranges, state.failed_range), (0, None))
+
     def test_a_new_set_up_forgets_the_floor(self):
         device, step = self.make(14, overloads_below=14)
-        self.run_readings(device, step, None, 60, volts=20e-9)   # one try of 13, and back
+        self.run_readings(device, step, None, 60, volts=20e-9)   # two failed tries, back at 14
         self.assertEqual(device.index, 14)
+        self.assertTrue(self.runner.state.sr830_range_states["830_a"].floor_for_run)
         device.overloads_below = 0
         self.assertEqual(self.run_readings(device, step, None, 30, volts=20e-9), [""] * 30)
         self.new_set_up()
-        self.assertEqual([a for a in self.run_readings(device, step, None, 4, volts=20e-9) if a],
-                         ["SENS 14->13 (low signal)"])
+        self.assertEqual([a for a in self.run_readings(device, step, None, 2, volts=20e-9) if a],
+                         ["SENS 14->8 (low signal)"])
+
+    def test_a_range_changed_by_hand_waits_and_forgets_the_floor(self):
+        """User, 2026-12-12: a range changed on the front panel waits like
+        any other change, and the range chosen there is the new start."""
+        device, step = self.make(14, overloads_below=14)
+        self.run_readings(device, step, None, 60, volts=20e-9)   # floor held for the run
+        device.index, device.overloads_below = 20, 0              # turned by hand
+        writes = len(device.writes)
+        self.assertEqual(self.runner._autorange_sr830("830_a", 20e-9, 0), 20.0)
+        self.assertEqual(len(device.writes), writes, "the program wrote nothing")
+        state = self.runner.state.sr830_range_states["830_a"]
+        self.assertFalse(state.floor_for_run)
+        self.assertIsNone(state.overload_floor)
+        self.assertTrue(state.clear_latch_pending)
+        # After the wait it judges afresh: two points, then down from 20.
+        self.assertEqual([a for a in self.run_readings(device, step, None, 2, volts=20e-9) if a],
+                         ["SENS 20->14 (low signal)"])
+
+    def test_a_time_constant_changed_by_hand_waits_too(self):
+        device, step = self.make(14)
+        codes = {"OFLT": 10}
+        self.runner.query_numbers = lambda key, command, n: (
+            (float(device.index),) if command == "SENS?" else (float(codes["OFLT"]),))
+        self.assertEqual(step(0.5 * SCALES[14], 0), "")
+        codes["OFLT"] = 11                                        # 3 s, on the front panel
+        self.assertEqual(self.runner._autorange_sr830("830_a", 0.5 * SCALES[14], 0), 60.0)
+        self.assertEqual(self.runner._autorange_sr830("830_a", 0.5 * SCALES[14], 0), 0.0)
+        self.assertEqual(device.writes, [])
 
     def test_a_later_reading_of_a_point_only_steps_up(self):
         device, step = self.make(17, overloads_below=18)
@@ -177,14 +252,18 @@ class PpmsSR830RuleTests(Rule):
 
     def test_no_pattern_of_overloads_makes_more_than_a_few_changes(self):
         """Whatever range overloads and however small R is, the number of
-        range changes in a long run is bounded by the codes passed once."""
+        range changes in a long run is bounded: the codes passed once, plus
+        two failed step-downs (a jump of at most six codes and the climb
+        back) before the floor holds for the run."""
         for start in (2, 9, 17, 26):
             for overloads_below in (0, 5, 12, 20, 26):
                 for volts in (1e-10, 3e-8, 4e-6, 2e-3):
                     with self.subTest(start=start, overloads_below=overloads_below, volts=volts):
                         device, step = self.make(start, overloads_below=overloads_below)
                         actions = [a for a in self.run_readings(device, step, None, 600, volts=volts) if a]
-                        self.assertLessEqual(len(actions), 28)
+                        bound = 27 + runner_mod.PPMS_SR830_FAILED_DOWNRANGES_TO_STOP * (
+                            1 + runner_mod.PPMS_SR830_DOWNRANGE_MAX_STEPS)
+                        self.assertLessEqual(len(actions), bound)
                         self.assertEqual(self.run_readings(device, step, None, 300, volts=volts), [""] * 300,
                                          "settled: no change in the next 300 readings")
 
