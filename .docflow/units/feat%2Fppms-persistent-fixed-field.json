@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-12T02:22:35.332Z",
+  "updatedAt": "2026-12-12T02:27:15.834Z",
   "task": {
     "id": "feat/ppms-persistent-fixed-field",
     "branch": "feat/ppms-persistent-fixed-field",
@@ -8,7 +8,7 @@
     "task": "Development branch: feat/ppms-persistent-fixed-field",
     "started": "2026-12-12T10:03:50+08:00",
     "status": "In progress",
-    "current": "revert(ppms): keep Field+Temperature Driven throughout",
+    "current": "fix(ppms): verify general field stability on Angle+Field per-point checks",
     "next": "",
     "history": [
       {
@@ -22,6 +22,10 @@
       {
         "at": "2026-12-12T10:22:09+08:00",
         "text": "test(ppms): align scan harnesses and expectations with Persistent fixed-field policy"
+      },
+      {
+        "at": "2026-12-12T10:26:43+08:00",
+        "text": "revert(ppms): keep Field+Temperature Driven throughout"
       }
     ],
     "commits": [
@@ -48,6 +52,12 @@
         "branch": "feat/ppms-persistent-fixed-field",
         "timestamp": "2026-12-12T10:22:09+08:00",
         "message": "revert(ppms): keep Field+Temperature Driven throughout"
+      },
+      {
+        "sha": "2c504b37b1f75f02c2a5d4094473eb66d69dcd18",
+        "branch": "feat/ppms-persistent-fixed-field",
+        "timestamp": "2026-12-12T10:26:43+08:00",
+        "message": "fix(ppms): verify general field stability on Angle+Field per-point checks"
       }
     ],
     "pr": {
