@@ -42,7 +42,9 @@ class CleanColumnTests(unittest.TestCase):
 
     def test_a_single_variable_scan(self):
         self.assertEqual(output.ppms_clean_columns(full_row(), "Field"), [
-            "time", "elapsed_s", "loop", "point", "measured_field_oe", "temperature_k",
+            "time", "elapsed_s", "loop", "point",
+            "harmonic_pass", "target_temperature_k", "target_angle_deg",
+            "measured_field_oe", "temperature_k",
             "6221_current_rms_ma", "6221_frequency_hz",
             "sr830_1_x_v", "sr830_1_y_v", "sr830_2_x_v", "sr830_2_y_v",
             "zurich_demod1_x_v", "zurich_demod1_y_v"])
@@ -52,29 +54,40 @@ class CleanColumnTests(unittest.TestCase):
         for mode in PPMS_SCAN_MODES:
             with self.subTest(mode=mode):
                 columns = output.ppms_clean_columns(full_row(), mode)
-                self.assertEqual(columns[:4], ["time", "elapsed_s", "loop", "point"])
+                self.assertEqual(columns[:7], ["time", "elapsed_s", "loop", "point", "harmonic_pass",
+                                               "target_temperature_k", "target_angle_deg"])
                 for name in ("measured_field_oe", "temperature_k", "6221_current_rms_ma",
                              "sr830_1_x_v", "sr830_1_y_v"):
                     self.assertIn(name, columns)
                 self.assertNotIn("sr830_1_r_v", columns)
                 self.assertNotIn("range_wait_s", columns)
 
-    def test_two_variable_scans_add_their_outer_target(self):
-        for mode, column in (("Field+Temperature", "target_temperature_k"),
-                             ("Angle+Temperature", "target_temperature_k"),
-                             ("Current+Temperature", "target_temperature_k"),
-                             ("Angle+Field", "target_field_oe")):
+    def test_the_targets_are_in_every_mode(self):
+        """SpinLab's 3-omega rule reads harmonic_pass, target_temperature_k
+        and target_angle_deg from the clean CSV, in every scan mode (user,
+        2026-12-12); Angle+Field adds its outer target field."""
+        from transport.ppms.engine.planning import PPMS_SCAN_MODES
+        for mode in PPMS_SCAN_MODES:
             with self.subTest(mode=mode):
-                columns = output.ppms_clean_columns(full_row(), mode)
-                self.assertEqual(columns[4], column)
-        self.assertNotIn("target_temperature_k", output.ppms_clean_columns(full_row(), "Frequency+Current"))
-        self.assertNotIn("target_field_oe", output.ppms_clean_columns(full_row(), "Field"))
+                columns = output.ppms_clean_columns(full_row(), mode, harmonic_passes=1)
+                for name in ("harmonic_pass", "target_temperature_k", "target_angle_deg"):
+                    self.assertEqual(columns.count(name), 1, name)
+                self.assertEqual("target_field_oe" in columns, mode == "Angle+Field")
+        columns = output.ppms_clean_columns(full_row(), "Angle+Field")
+        self.assertEqual(columns[7], "target_field_oe")
+        row = output.ppms_clean_row(full_row(target_angle_deg="45"), columns, now=WHEN)
+        self.assertEqual((row["harmonic_pass"], row["target_temperature_k"], row["target_angle_deg"]),
+                         ("1", "10", "45"))
+        row = output.ppms_clean_row({k: v for k, v in full_row().items() if k != "target_angle_deg"},
+                                    columns, now=WHEN)
+        self.assertEqual(row["target_angle_deg"], "", "blank where the run had none")
 
     def test_harmonic_passes_and_the_motor(self):
         columns = output.ppms_clean_columns(full_row(measured_angle_deg="30"), "Angle", harmonic_passes=2)
         self.assertEqual(columns[4], "harmonic_pass")
         self.assertIn("measured_angle_deg", columns)
-        self.assertNotIn("harmonic_pass", output.ppms_clean_columns(full_row(), "Field", harmonic_passes=1))
+        self.assertIn("harmonic_pass", output.ppms_clean_columns(full_row(), "Field", harmonic_passes=1),
+                      "one pass too (SpinLab reads it)")
 
     def test_a_clean_row(self):
         columns = ["time", "point", "sr830_1_x_v", "missing"]
@@ -165,8 +178,9 @@ class RunFolderTests(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in (run / "details").iterdir()), ["B1.log", "B1_full.csv"])
         with (run / "B1.csv").open(encoding="utf-8-sig", newline="") as handle:
             (clean,) = list(csv.DictReader(handle))
-        self.assertEqual(list(clean)[4:9], ["target_field_oe", "measured_field_oe", "temperature_k",
-                                            "measured_angle_deg", "6221_current_rms_ma"])
+        self.assertEqual(list(clean)[4:12], ["harmonic_pass", "target_temperature_k", "target_angle_deg",
+                                             "target_field_oe", "measured_field_oe", "temperature_k",
+                                             "measured_angle_deg", "6221_current_rms_ma"])
         self.assertEqual((clean["target_field_oe"], clean["measured_angle_deg"]), ("100", "26"))
         with (run / "details" / "B1_full.csv").open(encoding="utf-8-sig", newline="") as handle:
             header = next(csv.reader(handle))

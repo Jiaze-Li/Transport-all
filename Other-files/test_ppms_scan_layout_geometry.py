@@ -106,7 +106,12 @@ class PPMSScanLayoutGeometryTests(unittest.TestCase):
                             beside = not _overlap(shown, _rect(left))
                             room = page[2] - _rect(left)[2]
                             if room > box.winfo_reqwidth() + 40:
-                                self.assertTrue(beside, f"connections over the left column: {tag}")
+                                self.assertTrue(
+                                    beside,
+                                    f"connections over the left column: {tag}; panel {shown}, "
+                                    f"left {_rect(left)}, bar {_rect(panel.ppms_instruments_bar)}, "
+                                    f"page {page}, req {box.winfo_reqwidth()}",
+                                )
                             panel.show_ppms_connections(False)
                             root.update()
                             self.assertFalse(panel.ppms_connections_frame.winfo_ismapped(), tag)

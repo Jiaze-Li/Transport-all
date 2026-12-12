@@ -1346,10 +1346,10 @@ class PPMSPanelView:
         )
         self.ppms_connections_shadow = shadow
         self.ppms_connections_frame = panel
-        panel.columnconfigure(0, minsize=self._ppms_px(118))
+        panel.columnconfigure(0, minsize=self._ppms_px(104))
         panel.columnconfigure(1, weight=1)
-        panel.columnconfigure(2, minsize=self._ppms_px(96))
-        panel.columnconfigure(3, minsize=self._ppms_px(92))
+        panel.columnconfigure(2, minsize=self._ppms_px(84))
+        panel.columnconfigure(3, minsize=self._ppms_px(84))
         self.ppms_instruments_frame = panel
         labels = {
             "6221": "Keithley 6221",
@@ -1395,7 +1395,7 @@ class PPMSPanelView:
         )
         self.ppms_environment_lamp = ppms_lamp
         self.ppms_host_entry = ttk.Combobox(
-            address, textvariable=self.ppms_host_var, values=PPMS_HOST_CHOICES, width=14
+            address, textvariable=self.ppms_host_var, values=PPMS_HOST_CHOICES, width=13
         )
         self.ppms_host_entry.grid(row=0, column=0)
         self.ppms_host_label = ttk.Label(address, text=":")
@@ -1438,7 +1438,7 @@ class PPMSPanelView:
                 )
             else:
                 entry = ttk.Entry(
-                    cell, textvariable=self.ppms_resource_vars[key], width=17
+                    cell, textvariable=self.ppms_resource_vars[key], width=16
                 )
             entry.grid(row=0, column=0, sticky="w")
             self.ppms_device_resource_widgets[key] = entry
