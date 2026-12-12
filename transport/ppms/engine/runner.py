@@ -1962,9 +1962,7 @@ class PPMSScanRunner:
                 )
             try:
                 self.state.field_ownership.record_target(float(field))
-                remote.set_field(
-                    field, rate, approach, PPMS_FIELD_END_MODE_PERSISTENT
-                )
+                remote.set_field(field, rate, approach, PPMS_FIELD_END_MODE_PERSISTENT)
             except Exception as error:
                 raise PPMSFieldScanError(f"Field set failed: {error}") from error
             distance = (

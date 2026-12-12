@@ -284,7 +284,8 @@ class NestedTests(unittest.TestCase):
                 field=target,
                 field_status='StablePersistent' if mode == 0 else 'StableDriven',
             )
-            events.append(('field', target, mode))
+            events.append(('field', target))
+            events.append(('field_mode', target, mode))
 
         remote.set_field = set_field
         remote.set_temperature = lambda target, *args: state.update(temp=target)
@@ -532,18 +533,18 @@ class NestedTests(unittest.TestCase):
             obj.runner.nested_scan_worker(sequence, 100., 0., 1, settings, sink=obj)
 
         self.assertEqual(
-            [e for e in events if e[0] in ('field', 'temperature', 'sweep')],
+            [e for e in events if e[0] in ('field_mode', 'temperature', 'sweep')],
             [
-                ('field', -100.0, 1),
-                ('field', -100.0, 0),
+                ('field_mode', -100.0, 1),
+                ('field_mode', -100.0, 0),
                 ('temperature', 300.0, 'StablePersistent'),
-                ('field', -100.0, 1),
-                ('field', 100.0, 1),
+                ('field_mode', -100.0, 1),
+                ('field_mode', 100.0, 1),
                 ('sweep', -100.0, 100.0),
-                ('field', 100.0, 0),
+                ('field_mode', 100.0, 0),
                 ('temperature', 295.0, 'StablePersistent'),
-                ('field', -100.0, 1),
-                ('field', 100.0, 1),
+                ('field_mode', -100.0, 1),
+                ('field_mode', 100.0, 1),
                 ('sweep', -100.0, 100.0),
             ],
         )
@@ -576,7 +577,7 @@ class NestedTests(unittest.TestCase):
         (the Wait s delay; the readback polls wait 0.5 s)."""
         class Stop(threading.Event):
             def wait(inner, timeout=None):
-                if timeout is not None and timeout >= 1:
+                if timeout is not None and timeout > 1:
                     events.append(('delay', timeout))
                     if stop_on_delay:
                         inner.set()

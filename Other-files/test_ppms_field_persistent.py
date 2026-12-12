@@ -232,7 +232,7 @@ class PersistentSetpointTests(unittest.TestCase):
         hand_off = source.rindex('on_persistent_follow_up_ended("The field scan")', 0, command)
         self.assertIn("field kept, not zeroed", source)
         self.assertLess(source.index("PPMSMotorScanError("), hand_off)
-        outer_command = source.index("remote.set_field(field, rate, approach, 1)")
+        outer_command = source.index("remote.set_field(field, rate, approach, PPMS_FIELD_END_MODE_PERSISTENT)")
         outer_hand_off = source.rindex('on_persistent_follow_up_ended("The field scan")', 0, outer_command)
         self.assertLess(source.index('"Scan stopped; the next field was not set"'), outer_hand_off,
                         "a stopped Angle+Field scan ends no follow-up")

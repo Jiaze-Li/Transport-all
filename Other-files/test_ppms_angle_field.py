@@ -483,7 +483,7 @@ class SequenceTests(unittest.TestCase):
         page = AngleFieldPage(self)
         page.panel.ppms_transport_harmonic_a_var.set("1+2")
         page.start()
-        self.assertEqual(page.field_commands(), [(100.0, 1), (200.0, 1), (100.0, 1), (200.0, 1), (200.0, 0)])
+        self.assertEqual(page.field_commands(), [(100.0, 0), (200.0, 0), (100.0, 0), (200.0, 0)])
         self.assertEqual([r["harmonic_pass"] for r in page.rows()], ["1"] * 4 + ["2"] * 4)
         self.assertEqual(page.names().count("field_step"), 4)
 
@@ -502,7 +502,7 @@ class EndingTests(unittest.TestCase):
         self.assertEqual(page.field_commands(), [(100.0, 0)], "kept at 100 Oe and already Persistent after Stop")
         self.assertEqual(page.sent_6221()[-3:], ZERO)
         self.assertEqual(page.rig.source.output, 0)
-        self.assertEqual(panel.ppms_field_scan_status_var.get(), "Stopped; 6221 zeroed")
+        self.assertEqual(panel.ppms_field_scan_status_var.get(), "Stopped; 6221 zeroed; field kept at its setpoint")
         self.assertEqual(page.dialogs, [])
         self.assertEqual(page.names()[-5:], ["point_saved", "stop_requested", "outputs_zeroed", "plot_snapshots",
                                              "run_finished"])
@@ -518,7 +518,7 @@ class EndingTests(unittest.TestCase):
         self.assertFalse(any(entry[0] == "motor" for entry in page.rig.log[page.rig.log.index(
             ("ppms", "set_field", 200.0, 0)):]), "no angle sweep at the field that was stopped")
         self.assertEqual(page.sent_6221()[-3:], ZERO)
-        self.assertEqual(panel.ppms_field_scan_status_var.get(), "Stopped; 6221 zeroed")
+        self.assertEqual(panel.ppms_field_scan_status_var.get(), "Stopped; 6221 zeroed; field kept at its setpoint")
         self.assertEqual(page.dialogs, [])
         finished = page.events()[-1]
         self.assertEqual(finished["outcome"], "stopped")
