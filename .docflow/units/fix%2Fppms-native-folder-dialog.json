@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-12T03:28:29.504Z",
+  "updatedAt": "2026-12-12T03:31:51.319Z",
   "task": {
     "id": "fix/ppms-native-folder-dialog",
     "branch": "fix/ppms-native-folder-dialog",
     "title": "fix/ppms-native-folder-dialog",
     "task": "Development branch: fix/ppms-native-folder-dialog",
     "started": "2026-12-12T11:14:56+08:00",
-    "status": "In progress",
+    "status": "Completed",
     "current": "Use the system's native message boxes instead of the program's English ones",
     "next": "",
     "history": [
@@ -42,13 +42,15 @@
     ],
     "pr": {
       "number": 25,
-      "state": "open",
-      "title": "Use the system's native folder dialog when choosing a scan folder",
+      "state": "closed",
+      "title": "Use the system's native dialogs for folders, Save as and message boxes",
       "url": "https://github.com/Jiaze-Li/Transport-all/pull/25",
-      "merged": false,
-      "updatedAt": "2026-12-12T03:28:17Z"
+      "merged": true,
+      "mergedAt": "2026-12-12T03:31:39Z",
+      "closedAt": "2026-12-12T03:31:39Z",
+      "updatedAt": "2026-12-12T03:31:39Z"
     },
-    "completed": null,
-    "outcome": null
+    "completed": "2026-12-12T03:31:39Z",
+    "outcome": "Merged"
   }
 }
