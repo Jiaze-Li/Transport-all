@@ -322,7 +322,6 @@ class Rig:
         page.ppms_field_scan_save_button = mock.Mock()
         page.ppms_control_widgets = []
         page.ppms_control_safety_var = mock.Mock(get=lambda: False)
-        page.macro_runner = mock.Mock()
         page.ppms_field_scan_status_var = Var("")
         page.ppms_field_scan_eta_var = Var("")
         page.state.scan_context = {}

@@ -17,7 +17,6 @@ from transport.ppms import app as app_facade
 from transport.ppms import app_shell
 from transport.ppms import controllers as controllers_pkg
 from transport.ppms.controllers.environment import PPMS_QDINSTRUMENT_BACKEND
-from transport.ppms.engine.macro import MacroRunner
 from transport.ppms.engine.runner import PPMSScanRunner, ScanRequest
 from transport.ppms.state import PPMSAppState
 from transport.ppms.ui.dialogs import ScanRunRecorder
@@ -39,7 +38,6 @@ class SingleOwnershipContractTests(unittest.TestCase):
         try:
             self.assertEqual(state.ppms_executor._max_workers, 5)
             self.assertEqual(state.zurich_executor._max_workers, 1)
-            self.assertIsNot(state.scan_stop_event, state.macro_stop_event)
             self.assertEqual(
                 set(state.ppms_instrument_controllers),
                 {"6221", "830_a", "830_b", "830_c", "2400"},
@@ -158,108 +156,6 @@ class TkIndependentFinalizationTests(unittest.TestCase):
             state.safe_close()
 
 
-class MacroVsScanCancellationTests(unittest.TestCase):
-    def test_stop_macro_signals_macro_stop_and_stops_scan(self):
-        macro_stop = threading.Event()
-        scan_stop = threading.Event()
-        runner = MacroRunner(
-            environment_controller=mock.Mock(),
-            executor=mock.Mock(),
-            macro_stop_event=macro_stop,
-            is_closed=lambda: False,
-            field_ready_fn=lambda *_a, **_kw: True,
-            stop_scan_fn=scan_stop.set,
-            post_ui=lambda cb: cb(),
-        )
-        runner.running = True
-        runner.stop()
-        self.assertTrue(macro_stop.is_set())
-        self.assertTrue(scan_stop.is_set())
-
-    def test_macro_scan_handoff_waits_for_on_scan_finished_before_advancing(self):
-        state = PPMSAppState(lambda _msg: None)
-        try:
-            panel = PPMSPanelView.__new__(PPMSPanelView)
-            panel.state = state
-            panel.shell = types.SimpleNamespace(
-                closing=False,
-                post_ui=lambda cb: cb(),
-                thread_log=lambda _msg: None,
-            )
-            panel.root = None
-            panel._macro_scan_pending = False
-            panel.ppms_macro_status = mock.Mock()
-            panel.ppms_macro_editor = None
-            panel.ppms_macro_edit_buttons = []
-            panel.ppms_macro_window = None
-            panel._update_ppms_control_ui = mock.Mock()
-            panel._set_ppms_environment_ui = mock.Mock()
-            panel.ppms_field_scan_status_var = mock.Mock()
-            panel.ppms_field_scan_eta_var = mock.Mock()
-            panel.stop_ppms_field_scan = mock.Mock()
-
-            scheduled = []
-
-            def fake_start_scan():
-                state.scan_running = True
-
-            panel.start_ppms_field_scan = fake_start_scan
-            class ImmediateExecutor:
-                def submit(self, fn, *args, **kwargs):
-                    fn(*args, **kwargs)
-                    fut = mock.Mock()
-                    fut.result.return_value = None
-                    fut.add_done_callback = lambda cb: cb(fut)
-                    return fut
-
-            panel.macro_runner = MacroRunner(
-                environment_controller=mock.Mock(),
-                executor=ImmediateExecutor(),
-                macro_stop_event=state.macro_stop_event,
-                is_closed=lambda: state.closed,
-                field_ready_fn=lambda *_a, **_kw: True,
-                stop_scan_fn=panel.stop_ppms_field_scan,
-                post_ui=lambda cb: cb(),
-            )
-            commands = [(1, "SCAN", ()), (2, "WAIT", (0.0,))]
-            panel.macro_runner.start(
-                commands,
-                panel,
-                start_scan=panel._macro_start_scan,
-                is_scan_running=lambda: state.scan_running or panel._macro_scan_pending,
-                schedule_poll=lambda _ms, cb: scheduled.append(cb),
-            )
-            self.assertTrue(panel.macro_runner.running)
-            self.assertEqual(len(scheduled), 1)
-
-            # Worker clears state.scan_running before UI drains on_scan_finished
-            state.scan_running = False
-            poll_cb = scheduled.pop(0)
-            poll_cb()
-            self.assertTrue(panel.macro_runner.running)
-            self.assertEqual(len(scheduled), 1)
-
-            # UI drains on_scan_finished, then next poll advances and completes Macro
-            panel.on_scan_finished(
-                mode="Current",
-                outcome="completed",
-                status="Completed; 6221 zeroed",
-                results={"6221": "zeroed"},
-                outputs_confirmed=True,
-                field_note="",
-                error=None,
-                problems=[],
-            )
-            scheduled.pop(0)()
-            # WAIT 0 submits to executor; drain its scheduled advance
-            while scheduled:
-                scheduled.pop(0)()
-            self.assertFalse(panel.macro_runner.running)
-            panel.ppms_macro_status.set.assert_called_with("Macro completed.")
-        finally:
-            state.safe_close()
-
-
 class QueuedScanAndInflightShutdownTests(unittest.TestCase):
     def test_queued_scan_submitted_via_start_ppms_field_scan_defers_close_handoff(self):
         state = PPMSAppState(lambda _msg: None)
@@ -275,11 +171,9 @@ class QueuedScanAndInflightShutdownTests(unittest.TestCase):
         panel.root = types.SimpleNamespace(after_cancel=lambda _aid: None)
         panel.ppms_poll_after_id = None
         panel.zurich_after_id = None
-        panel._macro_scan_pending = False
         panel._require_ppms_control_ready = mock.Mock()
         panel._update_ppms_control_ui = mock.Mock()
         panel._redraw_ppms_transport_plot = mock.Mock()
-        panel.macro_runner = mock.Mock()
         panel.ppms_simple_mode = mock.Mock(get=lambda: "Current")
         panel.ppms_simple_range = [mock.Mock(get=lambda v=v: v) for v in ("0.01", "0.01", "0.01")]
         panel.ppms_temperature_scan_range = [mock.Mock(get=lambda v=v: v) for v in ("300", "290", "5")]

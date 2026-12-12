@@ -77,7 +77,7 @@ beside the exe. Tests: `test_update_bat.py`.
 Two pages:
 
 - **PPMS**: the page as in Transport-all, with the same scans (field, angle,
-  temperature, current, frequency and their combinations), the PPMS macro,
+  temperature, current, frequency and their combinations),
   the motor controls, the helium history and warning, the SR830 time-constant
   control, and the Zurich with one or several harmonics. Files, columns, run
   logs and start questions are the main program's.
@@ -100,7 +100,7 @@ per instrument address; it goes when the holder disconnects, closes or dies).
 | [`transport/ppms/app_shell.py`](transport/ppms/app_shell.py), [`state.py`](transport/ppms/state.py), [`ui/`](transport/ppms/ui) | The application shell, the single-owner application state, and the UI panel/theme/dialogs (`app.py` is a thin facade). |
 | [`transport/ppms/protocol.py`](transport/ppms/protocol.py) | PPMS limits and the checks of field and temperature commands. |
 | [`transport/ppms/controllers`](transport/ppms/controllers) | Instrument controllers (VISA/lease, SR830, Zurich MFLI, QDInstrument, MultiPyVu, remote environment). |
-| [`transport/ppms/engine`](transport/ppms/engine) | Hardware- and Tk-independent scan planning, macro parsing, and validation helpers. |
+| [`transport/ppms/engine`](transport/ppms/engine) | Hardware- and Tk-independent scan planning and validation helpers. |
 | [`transport/core`](transport/core) | Scan sequences, the run recorder (run folder, live CSV, JSON-lines log), and the end-of-scan zeroing and close hand-off. |
 | [`transport/common`](transport/common) | Harmonic planning, lock-in settling, and the check of the 6221 / SR830 scan settings. |
 
@@ -121,8 +121,7 @@ One rule since 2026-11-28 (the same on the four programs):
   second writer, used when no run is open, is not in this program).
 - Save CSV as suggests `<name>_copy.csv` in the run folder.
 - The program log is suggested as `Transport_PPMS_log_<date>_<time>.txt`.
-- `PPMS_He_history.csv`, beside the program, and a macro's `.seq` file are not
-  a run's files and are as they were.
+- `PPMS_He_history.csv`, beside the program, is not a run's file and is as it was.
 - The names of the CSV's columns and of the log's fields are unchanged.
 
 ## Tests
@@ -165,8 +164,6 @@ PPMS.
 - [`Other-files/README_PPMS_SIMPLE_MODES.md`](Other-files/README_PPMS_SIMPLE_MODES.md),
   [`Other-files/README_PPMS_NESTED.md`](Other-files/README_PPMS_NESTED.md):
   the scan modes.
-- [`Other-files/PPMS_Macro_README.md`](Other-files/PPMS_Macro_README.md): the
-  macro.
 - [`Other-files/README_PPMS_MOTOR_DEBUG.md`](Other-files/README_PPMS_MOTOR_DEBUG.md):
   the motor.
 

@@ -708,7 +708,6 @@ class AppShell:
             return
         self.closing = True
         self.state.scan_stop_event.set()
-        self.state.macro_stop_event.set()
 
         def finish_window_close() -> None:
             if self.state.closed and not self.state.wait_closed(timeout=0):

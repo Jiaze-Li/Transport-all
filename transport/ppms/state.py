@@ -73,7 +73,6 @@ class PPMSAppState:
             self.zurich_executor, self._zurich_futures
         )
         self.scan_stop_event = threading.Event()
-        self.macro_stop_event = threading.Event()
         self.close_handoff = ScanCloseHandoff()
 
         self.closed = False
@@ -278,7 +277,6 @@ class PPMSAppState:
             self.closed = True
             scan_was_running = self.scan_running
             self.scan_stop_event.set()
-            self.macro_stop_event.set()
 
             recorder = self.run_recorder
             if recorder is not None:

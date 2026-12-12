@@ -120,7 +120,7 @@ class ButtonRoleTests(unittest.TestCase):
         "Choose folder and start scan": "Accent", "Choose folder and start 2400-IV sweep": "Accent",
         "Start continuous measurement": "Accent",
         "Stop": "Danger", "Stop scan": "Danger", "Stop / zero": "Danger", "Stop/zero": "Danger",
-        "Stop stage": "Danger", "Stop sweep": "Danger", "Stop measurement": "Danger", "Stop Macro": "Danger",
+        "Stop stage": "Danger", "Stop sweep": "Danger", "Stop measurement": "Danger",
         "Zero": "Danger", "Zero current": "Danger", "Zero field": "Danger", "I off": "Danger",
         "KEPCO Zero / OFF": "Danger", "6221 / 2400 OFF": "Danger", "2400 / 6221 OFF": "Danger",
         "6221 / 2400 output off now": "Danger", "0 Oe + 300 K after scan": "Danger",

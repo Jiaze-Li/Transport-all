@@ -76,7 +76,7 @@ For any PR whose acceptance involves interactive or observable Preview behavior:
 - **Supported**:
   - Browsing `PPMS` and `Log` tabs.
   - Switching scan modes (`Field`, `Temperature`, `Field+Temperature`, `Angle`, etc.) and editing parameters.
-  - Opening dialogs (`PPMS Macro`, `ConnectionOverview`, scan start confirmation, folder/stem dialogs).
+  - Opening dialogs (`ConnectionOverview`, scan start confirmation, folder/stem dialogs).
   - Toggling `Connect Mock` / `Disconnect Mock` in the preview banner or clicking individual Connect/Disconnect buttons to inspect enabled vs. disabled control states.
   - Automatic export of the lightweight UI context snapshot (`preview_state.json`).
 - **Mock states**:
@@ -84,7 +84,6 @@ For any PR whose acceptance involves interactive or observable Preview behavior:
   - Mock 6221 / 2400 / SR830-1..3 / Zurich MFLI report `Connected (Preview Mock)` with zeroed sample readbacks.
 - **Unsupported (fail closed)**:
   - Live scan execution (`Start Scan` validates parameters and shows confirmation dialogs, then stops with a preview notice before submitting any scan).
-  - Macro execution (`PPMS Macro` validates scripts, then stops with a preview notice instead of running hardware commands).
   - Motor movement/debug actions (`_ppms_motor_action` stops with a preview notice).
   - Real instrument discovery, VISA/GPIB/USB/serial I/O, MultiVu/QDInstrument, and Zurich LabOne connections.
 

@@ -113,9 +113,7 @@ class PPMSFieldOwnershipState:
     def reset_for_run(self, owner: str) -> None:
         with self._lock:
             self.owner = owner
-            if owner == "macro":
-                self.last_target_oe = None
-            elif owner == "scan":
+            if owner == "scan":
                 self.last_target_oe = None
             self.release_state = "idle"
             self.last_release_result = None

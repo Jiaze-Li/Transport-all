@@ -23,7 +23,6 @@ from transport.ppms.ui.panel import PPMSPanelView, PPMS_PERSISTENT_CONFIRM_S, PP
 GOING = "Going to +5000 Oe, then Persistent…"
 CONFIRMED = "Field +5000 Oe reached; Persistent confirmed"
 SCAN_TOOK_OVER = "The field scan now sets the field; Persistent no longer followed"
-MACRO_TOOK_OVER = "The Macro now sets the field; Persistent no longer followed"
 
 
 class Var:
@@ -203,7 +202,7 @@ class PersistentSetpointTests(unittest.TestCase):
         self.assertEqual(self.feed(panel, 0.1, "StablePersistent", limit),
                          "Still Persistent at +0.1 Oe, +5000 Oe not reached; check MultiVu, not resent")
 
-    def test_readings_during_a_scan_or_macro_keep_following(self):
+    def test_readings_during_a_non_field_scan_keep_following(self):
         # A Temperature scan, or a temperature wait before a field block,
         # leaves the field alone: the Set H result is still reported.
         for mode in ("Temperature", "Angle", "Field+Temperature"):
@@ -214,15 +213,10 @@ class PersistentSetpointTests(unittest.TestCase):
                 panel.ppms_active_scan_mode = mode
                 self.feed(panel, 2000, "Charging", 20)
                 self.assertEqual(self.feed(panel, 5000, "StablePersistent", 90), CONFIRMED)
-        panel = self.make_panel()
-        self.press(panel, panel.set_ppms_field, (0, "StablePersistent"))
-        panel.ppms_macro_running = True
-        self.feed(panel, 2000, "Charging", 20)
-        self.assertEqual(self.feed(panel, 5000, "StablePersistent", 90), CONFIRMED)
 
     def test_the_hand_off_comes_with_the_field_command(self):
-        # Not when a scan or Macro starts: one stopped at its motor check, or
-        # a Macro without FIELD lines, never commands the field.
+        # Not when a scan starts: one stopped at its motor check
+        # never commands the field.
         source = inspect.getsource(PPMSScanRunner.nested_scan_worker)
         # The Field scans' block field: after the motor check.  Angle+Field
         # (user, 2026-10-18) has its own hand-off with each outer field's
@@ -240,51 +234,11 @@ class PersistentSetpointTests(unittest.TestCase):
                              (PPMSScanRunner._zero_field_after_interrupted_scan, 'on_persistent_follow_up_ended("The scan clean-up")')):
             with self.subTest(name=method.__name__):
                 self.assertIn(call, inspect.getsource(method))
-        for name in ("start_ppms_field_scan", "open_ppms_macro"):
-            with self.subTest(name=name):
-                self.assertNotIn("_end_ppms_persistent_follow_up", inspect.getsource(getattr(PPMSPanelView, name)))
+        self.assertNotIn("_end_ppms_persistent_follow_up", inspect.getsource(PPMSPanelView.start_ppms_field_scan))
         panel = self.make_panel()
-        self.press(panel, panel.set_ppms_field, (0, "StablePersistent"))
-        panel._end_ppms_persistent_follow_up("The Macro")
-        self.assertEqual(panel.ppms_connection_var.get(), MACRO_TOOK_OVER)
-        self.assertIsNone(panel.state.persistent_watch)
         panel.ppms_connection_var.set("Temperature command")
         panel._end_ppms_persistent_follow_up("The field scan")
         self.assertEqual(panel.ppms_connection_var.get(), "Temperature command", "nothing to end")
-
-    def test_only_a_macro_field_line_ends_the_follow_up(self):
-        from transport.ppms.engine.macro import MacroRunner
-
-        for op, args, ended in (("TEMP", (10., 1., 0), False), ("FIELD", (0., 100., 0, 1), True)):
-            with self.subTest(op=op):
-                panel = self.make_panel()
-                self.press(panel, panel.set_ppms_field, (0, "StablePersistent"))
-                panel.ppms_macro_status = Var("")
-                panel.ppms_macro_editor = Mock()
-                panel.ppms_macro_edit_buttons = []
-                panel.ppms_macro_window = None
-                panel.ppms_temperature_target_var = Var("300")
-                # A TEMP line with a rate also fills the rate box (audit, 2026-10-13).
-                panel.ppms_temperature_rate_var = Var("10")
-                panel.state.ppms_executor = Mock()
-                runner = MacroRunner(
-                    environment_controller=panel.state.ppms_environment_controller,
-                    executor=panel.state.ppms_executor,
-                    macro_stop_event=panel.state.macro_stop_event,
-                    is_closed=lambda: False,
-                    field_ready_fn=ppms_field_is_ready,
-                    stop_scan_fn=lambda: None,
-                    post_ui=lambda cb: cb(),
-                )
-                runner.start(
-                    [(1, op, args)],
-                    sink=panel,
-                    start_scan=lambda: False,
-                    is_scan_running=lambda: False,
-                    schedule_poll=lambda _ms, _cb: None,
-                )
-                self.assertEqual(panel.state.persistent_watch is None, ended)
-                self.assertEqual(panel.ppms_connection_var.get(), MACRO_TOOK_OVER if ended else GOING)
 
     def test_the_scan_clean_up_zeroing_ends_the_follow_up(self):
         # Also reached by "I off" during a Temperature, Angle or Current scan.
@@ -304,7 +258,6 @@ class PersistentSetpointTests(unittest.TestCase):
         self.press(panel, panel.set_ppms_field, (0, "StablePersistent"))
         panel.ppms_field_scan_status_var = Var("")
         panel.ppms_field_scan_eta_var = Var("")
-        panel.macro_runner = Mock()
         panel.ppms_field_scan_stop_button = Mock()
         panel.ppms_field_scan_save_button = Mock()
         panel.ppms_control_widgets = []
