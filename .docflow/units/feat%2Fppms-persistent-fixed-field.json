@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-12T02:08:15.659Z",
+  "updatedAt": "2026-12-12T02:11:44.054Z",
   "task": {
     "id": "feat/ppms-persistent-fixed-field",
     "branch": "feat/ppms-persistent-fixed-field",
@@ -8,12 +8,16 @@
     "task": "Development branch: feat/ppms-persistent-fixed-field",
     "started": "2026-12-12T10:03:50+08:00",
     "status": "In progress",
-    "current": "feat(ppms): hold magnet Persistent during Angle+Field and Field+Temperature waits",
+    "current": "test(ppms): align scan harnesses and expectations with Persistent fixed-field policy",
     "next": "",
     "history": [
       {
         "at": "2026-12-12T10:07:41+08:00",
         "text": "docs(ppms): plan Persistent while field is held fixed during scans"
+      },
+      {
+        "at": "2026-12-12T10:11:23+08:00",
+        "text": "feat(ppms): hold magnet Persistent during Angle+Field and Field+Temperature waits"
       }
     ],
     "commits": [
@@ -28,6 +32,12 @@
         "branch": "feat/ppms-persistent-fixed-field",
         "timestamp": "2026-12-12T10:07:41+08:00",
         "message": "feat(ppms): hold magnet Persistent during Angle+Field and Field+Temperature waits"
+      },
+      {
+        "sha": "a63990bf91d21217adb3d14854939c2af360dbc6",
+        "branch": "feat/ppms-persistent-fixed-field",
+        "timestamp": "2026-12-12T10:11:23+08:00",
+        "message": "test(ppms): align scan harnesses and expectations with Persistent fixed-field policy"
       }
     ],
     "pr": {
