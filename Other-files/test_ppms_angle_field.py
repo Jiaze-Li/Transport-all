@@ -660,7 +660,7 @@ class EndingTests(unittest.TestCase):
 
                 def point_read():
                     data = base_read()
-                    if page.panel.state.scan_rows:
+                    if page.panel.state.scan_rows and abs(float(data["field_oe"]) - 100.0) < 1e-6:
                         data["field_status"] = ok_status
                     return data
 
