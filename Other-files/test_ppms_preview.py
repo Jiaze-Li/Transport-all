@@ -79,6 +79,12 @@ class PPMSPreviewSeamTests(unittest.TestCase):
         self.assertEqual(readback["temperature_k"], 300.0)
         updated = env.set_temperature(10.0, 5.0, 0)
         self.assertEqual(updated["temperature_k"], 10.0)
+        persistent_field = env.set_field(100.0, 50.0, 0, 0)
+        self.assertEqual(persistent_field["field_oe"], 100.0)
+        self.assertEqual(persistent_field["field_status"], "Persistent")
+        driven_field = env.set_field(200.0, 50.0, 0, 1)
+        self.assertEqual(driven_field["field_oe"], 200.0)
+        self.assertEqual(driven_field["field_status"], "Stable Driven")
         with self.assertRaises(preview_mod.PreviewUnsupportedError):
             _ = env.nonexistent_hardware_method
         env.disconnect()
