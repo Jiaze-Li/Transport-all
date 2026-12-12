@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-12T08:03:28.477Z",
+  "updatedAt": "2026-12-12T08:03:54.513Z",
   "task": {
     "id": "ci/ppms-clean-output",
     "branch": "ci/ppms-clean-output",
@@ -19,7 +19,14 @@
         "message": "PPMS: clean run output (core-column CSV, details/, plain-text log)"
       }
     ],
-    "pr": null,
+    "pr": {
+      "number": 27,
+      "state": "open",
+      "title": "PPMS: clean run output (core CSV, details/, plain-text log)",
+      "url": "https://github.com/Jiaze-Li/Transport-all/pull/27",
+      "merged": false,
+      "updatedAt": "2026-12-12T08:03:31Z"
+    },
     "completed": null,
     "outcome": null
   }
