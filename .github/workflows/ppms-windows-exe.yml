@@ -143,6 +143,34 @@ jobs:
             Stop-Process -Name Transport_PPMS -Force
             Start-Sleep -Seconds 3
           }
+      # Pictures of the real program (the one-file .exe, no instrument), at
+      # 1920x1080, and at 1536x864, which is what the program sees on a
+      # 1920x1080 screen at 125 % scaling (user, 2026-12-12).  The pictures
+      # also go into the log as base64, between SHOT-BEGIN and SHOT-END.
+      - name: Pictures of the real window
+        if: success() || failure()
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms
+          foreach ($size in @(@{ w = 1920; h = 1080; name = "100" }, @{ w = 1536; h = 864; name = "125" })) {
+            Set-DisplayResolution -Width $size.w -Height $size.h -Force | Out-Null
+            Start-Sleep -Seconds 3
+            $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            "Screen for $($size.name): $($bounds.Width)x$($bounds.Height) (asked $($size.w)x$($size.h))"
+            $dir = Join-Path $pwd "exe-check/ui-$($size.name)"
+            $p = Start-Process (Resolve-Path dist/Transport_PPMS.exe).Path -ArgumentList "--ui-shots", "`"$dir`"" -PassThru
+            if (-not $p.WaitForExit(240000)) { Stop-Process -Id $p.Id -Force; "The program did not finish within 240 s" }
+            "Exit code $($p.ExitCode)"
+            if (Test-Path "$dir/ui_shots.txt") { Get-Content "$dir/ui_shots.txt" }
+            foreach ($png in Get-ChildItem "$dir/*.png" -ErrorAction SilentlyContinue) {
+              $text = [Convert]::ToBase64String([IO.File]::ReadAllBytes($png.FullName))
+              $tag = "ui-$($size.name)/$($png.Name)"
+              "SHOT-BEGIN $tag"
+              for ($i = 0; $i -lt $text.Length; $i += 3000) { "SHOT $($text.Substring($i, [Math]::Min(3000, $text.Length - $i)))" }
+              "SHOT-END $tag"
+            }
+          }
       - name: The lab computer's updater goes with the release
         run: Copy-Item Update_Transport_PPMS.bat dist/Update_Transport_PPMS.bat
       - uses: actions/upload-artifact@v4

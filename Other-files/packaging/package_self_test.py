@@ -11,6 +11,8 @@ instrument, port or VISA session.
 
 GitHub Actions runs it after every build; on a PC, in a terminal:
     Transport_PPMS.exe --package-self-test
+
+The same file also takes --ui-shots (below), for pictures of the real window.
 """
 
 import sys
@@ -72,3 +74,72 @@ if "--package-self-test" in sys.argv:
     finally:
         # Leave at once: the program itself must not start.
         os._exit(0 if passed else 1)
+
+
+# Pictures of the real window, for checking the layout on GitHub Actions
+# (user, 2026-12-12):
+#     Transport_PPMS.exe --ui-shots <folder>
+# opens the program as usual, with no instrument connected and nothing sent
+# to one, shows four states one after another (idle, Connections open,
+# Field+Temperature, After scan on), saves a picture of the screen for each
+# into <folder> (beside the .exe when not given) and closes the program.
+if "--ui-shots" in sys.argv:
+    import os
+    import traceback
+    from pathlib import Path
+
+    _at = sys.argv.index("--ui-shots")
+    _folder = Path(sys.argv[_at + 1]) if len(sys.argv) > _at + 1 else Path(sys.executable).parent / "ui-shots"
+    _folder.mkdir(parents=True, exist_ok=True)
+    _notes = []
+
+    def _shots():
+        import tkinter as tk
+
+        from PIL import ImageGrab
+
+        from transport.ppms.app_shell import AppShell, maximize_main_window
+
+        root = tk.Tk()
+        app = AppShell(root)
+        panel = app.ppms_panel
+        root.after_idle(lambda: maximize_main_window(root))
+
+        def settle(ms=1500):
+            end = root.tk.call("clock", "milliseconds") + ms
+            while root.tk.call("clock", "milliseconds") < end:
+                root.update()
+
+        def grab(name):
+            settle()
+            ImageGrab.grab(all_screens=False).save(_folder / f"{name}.png")
+            _notes.append(f"{name}.png: window {root.winfo_width()}x{root.winfo_height()}, "
+                          f"screen {root.winfo_screenwidth()}x{root.winfo_screenheight()}, "
+                          f"tk scaling {float(root.tk.call('tk', 'scaling')):.3f}")
+
+        def mode(name):
+            panel.ppms_simple_mode.set(name)
+            panel.ppms_scan_mode_combo.event_generate("<<ComboboxSelected>>")
+
+        try:
+            settle(6000)
+            grab("1_idle")
+            panel.show_ppms_connections(True)
+            grab("2_connections_open")
+            panel.show_ppms_connections(False)
+            mode("Field+Temperature")
+            grab("3_field_temperature")
+            panel.ppms_after_scan_var.set(True)
+            grab("4_after_scan_on")
+        finally:
+            app.safe_close_hardware()
+            root.destroy()
+
+    _code = 0
+    try:
+        _shots()
+    except BaseException:
+        _notes.append(traceback.format_exc())
+        _code = 1
+    (_folder / "ui_shots.txt").write_text("\n".join(_notes) + "\n", encoding="utf-8")
+    os._exit(_code)
