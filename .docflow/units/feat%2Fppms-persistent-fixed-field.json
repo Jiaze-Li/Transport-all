@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-12T02:04:09.010Z",
+  "updatedAt": "2026-12-12T02:04:14.132Z",
   "task": {
     "id": "feat/ppms-persistent-fixed-field",
     "branch": "feat/ppms-persistent-fixed-field",
@@ -19,7 +19,14 @@
         "message": "docs(ppms): plan Persistent while field is held fixed during scans"
       }
     ],
-    "pr": null,
+    "pr": {
+      "number": 23,
+      "state": "open",
+      "title": "feat(ppms): keep magnet Persistent while field is held fixed during scans",
+      "url": "https://github.com/Jiaze-Li/Transport-all/pull/23",
+      "merged": false,
+      "updatedAt": "2026-12-12T02:04:02Z"
+    },
     "completed": null,
     "outcome": null
   }
