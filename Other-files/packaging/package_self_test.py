@@ -204,6 +204,10 @@ if "--ui-shots" in sys.argv:
                         row[prefix + "y_v"] = y
                         row[prefix + "theta_deg"] = math.degrees(math.atan2(y, x))
                     rows.append(row)
+            # As it looks once the PPMS is connected: Safe to control on
+            # the Manual card's title line in place of the red note.
+            panel.ppms_manual_note_var.set("")
+            panel.ppms_safety_check.grid()
             panel.ppms_plot_addresses = dict(addresses)
             panel.state.scan_rows = rows
             panel.ppms_plot_axis = "field"

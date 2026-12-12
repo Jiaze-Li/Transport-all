@@ -632,12 +632,12 @@ class PPMSPanelView:
             font=(family, max(size - 1, 8)),
         )
         style.configure(
-            "PPMSTopBar.TCheckbutton",
+            "PPMSSafety.TCheckbutton",
             background=surface,
             foreground=colors["text"],
-            font=(family, max(size - 1, 8)),
+            font=(family, size, "bold"),
         )
-        style.map("PPMSTopBar.TCheckbutton", background=[("active", surface)])
+        style.map("PPMSSafety.TCheckbutton", background=[("active", surface)])
         try:
             measure = tkfont.Font(
                 root=self.root, family=family, size=max(size - 1, 8), weight="bold"
@@ -1091,6 +1091,7 @@ class PPMSPanelView:
         ttk.Label(
             header, textvariable=self.ppms_manual_note_var, style="PPMSLock.TLabel"
         ).grid(row=0, column=1, sticky="e")
+        self.ppms_manual_header = header
 
         def row_frame(row: int, name: str):
             ttk.Separator(manual, orient="horizontal").grid(
@@ -1259,7 +1260,7 @@ class PPMSPanelView:
         if missing:
             text = "Needed for this scan: " + ", ".join(missing) + " not connected"
         elif not safety:
-            text = "Tick Safe to control (top right)"
+            text = "Tick Safe to control (Manual)"
         elif offline:
             text = ", ".join(offline) + " not connected"
         else:
@@ -1571,17 +1572,20 @@ class PPMSPanelView:
             variable.trace_add("write", self._refresh_ppms_connections_error)
 
     def _build_ppms_safety_check(self) -> None:
-        """"Safe to control" at the right end of the tab row (user,
-        2026-12-12), its longer note in a tooltip."""
-        root = getattr(self.shell, "root", None) or self.root
-        notebook = getattr(self.shell, "notebook", None)
+        """"Safe to control" on the Manual card's title line, beside the
+        buttons it unlocks (Jack, 2026-12-12).  It shows once the PPMS is
+        connected; before that the line says "Connect the PPMS first".  Its
+        longer note is in a tooltip."""
+        header = self.ppms_manual_header
         check = ttk.Checkbutton(
-            root,
+            header,
             text="Safe to control",
             variable=self.ppms_control_safety_var,
             command=self._update_ppms_control_ui,
-            style="PPMSTopBar.TCheckbutton",
+            style="PPMSSafety.TCheckbutton",
         )
+        check.grid(row=0, column=2, sticky="e", padx=(self._ppms_px(8), 0))
+        check.grid_remove()
         self.ppms_safety_check = check
         try:
             check._look_keep = True
@@ -1592,15 +1596,6 @@ class PPMSPanelView:
             "Sample, ranges, wiring and motor clearance checked; no other "
             "program in control, MultiVu stays usable.",
         )
-        if notebook is None:
-            return
-        try:
-            check.place(
-                in_=notebook, relx=1.0, x=-self._ppms_px(16), y=self._ppms_px(7), anchor="ne"
-            )
-            check.lift()
-        except (tk.TclError, AttributeError, TypeError):
-            pass
 
     def _build_ppms_lockin_choice(self, master, key) -> None:
         ttk.Label(master, text="H", style="PPMSCaption.TLabel").grid(row=0, column=0, padx=(0, 2))
@@ -2240,11 +2235,16 @@ class PPMSPanelView:
             note = "Waiting for the PPMS"
         elif not connected:
             note = "Connect the PPMS first"
-        elif not confirmed:
-            note = "Tick Safe to control (top right)"
         else:
+            # Connected: the Safe to control box beside this line says it.
             note = ""
         self.ppms_manual_note_var.set(note)
+        check = getattr(self, "ppms_safety_check", None)
+        if check is not None:
+            if connected:
+                check.grid()
+            else:
+                check.grid_remove()
         self._refresh_ppms_instruments_bar()
 
     def _update_ppms_scan_target_widgets(self, enabled: bool) -> None:
