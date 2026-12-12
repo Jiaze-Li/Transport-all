@@ -112,6 +112,11 @@ NONLOCAL_FSCAN_STOP_HZ = 97
 NONLOCAL_FSCAN_SETTLE_PERIODS = 5.0
 NONLOCAL_IV6221_REFERENCE_WAIT_S = 20.0
 PPMS_TEMPERATURE_DELAY_S = 0.0
+# Wait s runs only after the temperature changed (user, 2026-12-12: "如果变了
+# 温度，才hold", so the chamber evens out). A new setpoint always counts; at a
+# run's first temperature the chamber counts as unchanged when its reading
+# was already within this of the target.
+PPMS_TEMPERATURE_UNCHANGED_K = 0.1
 PPMS_SCAN_POLL_S = 0.5
 PPMS_PERSISTENT_CONFIRM_S = 10.0
 PPMS_PERSISTENT_MARGIN_S = 1800.0
@@ -307,6 +312,8 @@ class PPMSScanRunner:
         self._read_live_override = read_live_fn
         self._active_request: ScanRequest | None = None
         self._zurich_configured: bool = False
+        # The last scan temperature set in this run, for the Wait s rule.
+        self._temperature_held_at: float | None = None
 
     def _log(self, sink: ScanEventSink | None, message: str) -> None:
         if sink is not None:
@@ -1913,6 +1920,13 @@ class PPMSScanRunner:
                 raise PPMSScanCancelled("Scan stopped")
             accepted = {"near", "stable", "stableat target", "stableattarget"}
             current = float(self.read_live()["temperature_k"])
+            previous = getattr(self, "_temperature_held_at", None)
+            changed = (
+                abs(current - temperature) > PPMS_TEMPERATURE_UNCHANGED_K
+                if previous is None
+                else temperature != previous
+            )
+            self._temperature_held_at = temperature
             typed_rate = float(settings["temperature_rate"])
             segments = ppms_scan_temperature_segments(current, temperature, typed_rate)
             for target, seg_rate in segments:
@@ -1997,7 +2011,12 @@ class PPMSScanRunner:
                 wait_until(temperature_ready, 14400, "temperature")
 
             delay = float(settings.get("temperature_delay_s", 0.0) or 0.0)
-            if delay > 0:
+            if delay > 0 and not changed:
+                self._log(
+                    sink,
+                    f"Temperature {temperature:g} K unchanged; no wait before the scan at it",
+                )
+            elif delay > 0:
                 self._log(
                     sink,
                     f"Temperature {temperature:g} K reached; waiting {delay:g} s before the scan at it",
@@ -2253,6 +2272,7 @@ class PPMSScanRunner:
     def run(self, request: ScanRequest, sink: ScanEventSink | None = None) -> None:
         """Execute a full scan under ScanCloseHandoff, with Tk-independent finalization."""
         self._active_request = request
+        self._temperature_held_at = None
         self._zurich_configured = False
         self.state.field_ownership.reset_for_run("scan")
         self.state.zero_persist_completed = False
@@ -2544,6 +2564,7 @@ __all__ = [
     "PPMS_SR830_REFERENCE_SLOPE",
     "PPMS_TEMPERATURE_ACQUISITION_S",
     "PPMS_TEMPERATURE_DELAY_S",
+    "PPMS_TEMPERATURE_UNCHANGED_K",
     "PPMS_TRANSPORT_COMPLIANCE_V",
     "PPMS_TRANSPORT_CURRENT_RMS_MA",
     "PPMS_TRANSPORT_FREQUENCY_HZ",
