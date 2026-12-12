@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-12T03:15:22.089Z",
+  "updatedAt": "2026-12-12T03:15:23.042Z",
   "task": {
     "id": "fix/ppms-native-folder-dialog",
     "branch": "fix/ppms-native-folder-dialog",
@@ -19,7 +19,14 @@
         "message": "Use the system's native folder dialog when choosing a scan folder"
       }
     ],
-    "pr": null,
+    "pr": {
+      "number": 25,
+      "state": "open",
+      "title": "Use the system's native folder dialog when choosing a scan folder",
+      "url": "https://github.com/Jiaze-Li/Transport-all/pull/25",
+      "merged": false,
+      "updatedAt": "2026-12-12T03:15:08Z"
+    },
     "completed": null,
     "outcome": null
   }
