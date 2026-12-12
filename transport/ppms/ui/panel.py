@@ -316,10 +316,16 @@ def ppms_metric_texts(key: str, *texts: str) -> tuple[str, str, str]:
                 tone = "Muted"
         return shown, sub, tone
     if key == "scan":
-        count, eta = texts
+        count, eta, *rest = texts
         left = eta.replace("Remaining:", "").replace("about", "").strip()
         sub = "" if left in ("", "--") else f"{left} left"
-        return count or "--", sub, "Accent" if sub else "Muted"
+        if sub:
+            return count or "--", sub, "Accent"
+        # No time left to show: the scan's own status, without "Scan:".
+        status = str(rest[0] if rest else "").strip()
+        if status.lower().startswith("scan:"):
+            status = status[5:].strip()
+        return count or "--", status[:1].upper() + status[1:], "Muted"
     return texts[0] if texts else "--", "", "Muted"
 
 
@@ -773,12 +779,11 @@ class PPMSPanelView:
             scan_cell, mode="determinate", maximum=1, style="Thin.Horizontal.TProgressbar"
         )
         self.ppms_field_scan_progress.grid(
-            row=3, column=0, sticky="ew", pady=(self._ppms_px(3), 0)
+            row=3, column=0, sticky="ew", pady=(self._ppms_px(4), 0)
         )
-        status = ttk.Label(scan_cell, style="PPMSScanStatus.TLabel", width=1)
-        status.grid(row=4, column=0, sticky="ew")
-        show_trimmed(status, self.ppms_field_scan_status_var)
-        self.ppms_scan_status_label = status
+        # The scan's status is the cell's short line when no time is left
+        # to show, so every cell keeps the same three lines.
+        self.ppms_scan_status_label = self.ppms_metric_cells["scan"][3]
         helium_cell = self.ppms_metric_cells["helium"][0]
         for widget in (helium_cell, *helium_cell.winfo_children()):
             widget.bind("<Button-1>", lambda _event: self._toggle_ppms_helium_panel(), add="+")
@@ -789,7 +794,11 @@ class PPMSPanelView:
             "current": (self.ppms_current_live_var,),
             "angle": (self.ppms_angle_live_var,),
             "helium": (self.ppms_helium_live_var, self.ppms_pressure_live_var),
-            "scan": (self.ppms_scan_count_var, self.ppms_field_scan_eta_var),
+            "scan": (
+                self.ppms_scan_count_var,
+                self.ppms_field_scan_eta_var,
+                self.ppms_field_scan_status_var,
+            ),
         }
         for key, variables in sources.items():
             def refresh(*_args, key=key, variables=variables) -> None:

@@ -200,6 +200,12 @@ def configure_tk_font_system(root: tk.Misc) -> tuple[str, str]:
             family=family, size=size, weight=weight
         )
     root.option_add("*Font", "TkDefaultFont", "widgetDefault")
+    # ttk labels, buttons and check buttons take their type from their
+    # style: a font from the option database would replace every style's
+    # font (the real window showed no large readings or bold titles,
+    # 2026-12-12).
+    for kind in ("TLabel", "TButton", "TCheckbutton", "TRadiobutton", "TMenubutton"):
+        root.option_add(f"*{kind}.Font", "", "widgetDefault")
     root.option_add("*Menu.Font", "TkMenuFont", "widgetDefault")
     setattr(top_level, "_moke_ui_font_family", ui_family)
     setattr(top_level, "_moke_mono_font_family", mono_family)
@@ -596,6 +602,14 @@ def configure_rounded_look(root, style, card_radius: int = 9, button_radius: int
                 border=(1, 1, 1, 2), sticky="nsew",
             )
 
+        if "Flat.separator" not in style.element_names():
+            # A plain light line: clam draws a separator as a dark and a
+            # light line, which shows dark grey on white.
+            style.element_create(
+                "Flat.separator", "image", strip_image([colors["separator"]]),
+                sticky="nsew",
+            )
+        style.layout("TSeparator", [("Flat.separator", {"sticky": "nsew"})])
         card_layout = [("Card.border", {"sticky": "nsew"})]
         for name in ("TLabelframe", "Card.TLabelframe"):
             style.layout(name, card_layout)

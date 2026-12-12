@@ -353,9 +353,12 @@ class AppShell:
         # A card with a title keeps its contents under the title: see
         # card_title_padding.
         self.ui_card_title_line = line
+        # The card is its rounded white picture; what ttk paints around it
+        # (the corners, the room it keeps for a label) is the page's grey,
+        # so no white strip shows above a card (2026-12-12 real window).
         style.configure(
             "TLabelframe",
-            background=palette["surface"],
+            background=palette["background"],
             labeloutside=False,
             labelmargins=(px(10), line + px(4), px(10), 0),
         )
@@ -367,10 +370,16 @@ class AppShell:
         )
         style.configure(
             "Card.TLabelframe",
-            background=palette["surface"],
+            background=palette["background"],
             labeloutside=False,
             labelmargins=(0, 0, 0, 0),
         )
+        # A card or band with no title keeps no room for one.
+        for name in ("Card.TLabelframe.Label", "Strip.TLabelframe.Label"):
+            try:
+                style.layout(name, [])
+            except Exception:
+                pass
         style.configure(
             "Card.TLabelframe.Label",
             background=palette["surface"],
