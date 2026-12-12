@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-12T02:10:24.716Z",
+  "updatedAt": "2026-12-12T02:10:25.227Z",
   "task": {
     "id": "refactor/ppms-remove-macro",
     "branch": "refactor/ppms-remove-macro",
@@ -19,7 +19,14 @@
         "message": "docs(ppms): plan removal of the unused Macro feature"
       }
     ],
-    "pr": null,
+    "pr": {
+      "number": 24,
+      "state": "open",
+      "title": "refactor(ppms): remove the unused Macro feature",
+      "url": "https://github.com/Jiaze-Li/Transport-all/pull/24",
+      "merged": false,
+      "updatedAt": "2026-12-12T02:10:13Z"
+    },
     "completed": null,
     "outcome": null
   }
