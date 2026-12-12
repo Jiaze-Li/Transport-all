@@ -86,32 +86,25 @@ class PPMSScanLayoutGeometryTests(unittest.TestCase):
                                     _rect(scan)[2] >= _rect(button)[2] and _rect(scan)[3] >= _rect(button)[3],
                                     f"button clipped by scan frame: {tag}",
                                 )
-                            # Connections opens as its own small window
-                            # (2026-12-12): the page does not move, and
-                            # all of the window is on the screen.
-                            before = (_rect(left), _rect(panel.ppms_plot_frame))
+                            if mode != MODES[0]:
+                                continue
+                            # Connections is a page of its own (2026-12-12),
+                            # the first tab; all of its card is on the page.
                             panel.show_ppms_connections(True)
                             for _ in range(3):
                                 root.update()
-                            window = panel.ppms_connections_window
+                            page = panel.ppms_connections_window
                             box = panel.ppms_connections_frame
-                            self.assertIsInstance(window, tk.Toplevel, tag)
-                            self.assertTrue(window.winfo_ismapped(), tag)
-                            self.assertEqual(
-                                (_rect(left), _rect(panel.ppms_plot_frame)), before,
-                                f"the page moved when Connections opened: {tag}",
-                            )
+                            self.assertEqual(str(app.notebook.select()), str(page), tag)
+                            self.assertEqual(app.notebook.index(page), 0, tag)
+                            self.assertTrue(box.winfo_ismapped(), tag)
                             self.assertGreaterEqual(box.winfo_width(), box.winfo_reqwidth() - 1, tag)
-                            shown = _rect(window)
-                            self.assertTrue(
-                                shown[0] >= 0 and shown[1] >= 0
-                                and shown[2] <= window.winfo_screenwidth() + 1
-                                and shown[3] <= window.winfo_screenheight() + 1,
-                                f"connections window {shown} off the screen: {tag}",
-                            )
+                            self.assertTrue(panel.ppms_connections_open, tag)
                             panel.show_ppms_connections(False)
-                            root.update()
-                            self.assertFalse(panel.ppms_connections_window.winfo_ismapped(), tag)
+                            for _ in range(3):
+                                root.update()
+                            self.assertEqual(str(app.notebook.select()), str(app.ppms_panel_tab), tag)
+                            self.assertFalse(panel.ppms_connections_open, tag)
             finally:
                 try:
                     root.destroy()

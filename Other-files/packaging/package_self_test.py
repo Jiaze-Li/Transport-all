@@ -218,8 +218,7 @@ if "--ui-shots" in sys.argv:
 
         try:
             settle(6000)
-            # Connections opens by itself when an instrument is not
-            # connected; the first picture is the page without it.
+            # The Measure page, then the Connections page (the first tab).
             panel.show_ppms_connections(False)
             grab("1_idle")
             panel.show_ppms_connections(True)

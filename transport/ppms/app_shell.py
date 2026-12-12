@@ -568,6 +568,11 @@ class AppShell:
             self.root, padding=(notebook_pad, notebook_pad, notebook_pad, 0)
         )
         self.notebook.grid(row=notebook_row, column=0, sticky="nsew")
+        # Connections first, then Measure and Log (Jack, 2026-12-12: connect
+        # first, then measure).  The program opens on Measure.
+        self.connections_tab = ttk.Frame(self.notebook)
+        self.notebook.add(self.connections_tab, text="Connections")
+        self.connections_tab.columnconfigure(0, weight=1)
         self.ppms_panel_tab = ttk.Frame(self.notebook)
         self.notebook.add(self.ppms_panel_tab, text="Measure")
         self.log_tab = ttk.Frame(self.notebook)
@@ -575,6 +580,7 @@ class AppShell:
         self.log_tab.rowconfigure(0, weight=1)
         self.log_tab.columnconfigure(0, weight=1)
         self.ppms_panel = PPMSPanelView(self, self.ppms_panel_tab, self.state)
+        self.notebook.select(self.ppms_panel_tab)
 
         self.led_log_frame = ttk.LabelFrame(
             self.log_tab,

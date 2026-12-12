@@ -125,7 +125,6 @@ from transport.ppms.ui.theme import (
     PPMS_PLOT_ROW_MIN_HEIGHT_PX,
     THEME_COLORS,
     _PROGRAM_FILE,
-    apply_look_to_tree,
     draw_nonlocal_series,
     save_scan_plot_snapshots,
     shade_color,
@@ -727,6 +726,9 @@ class PPMSPanelView:
         self._build_ppms_transport_plots(transport_plot)
 
         self._build_ppms_connections_panel(outer)
+        notebook = getattr(self.shell, "notebook", None)
+        if isinstance(notebook, ttk.Notebook):
+            notebook.bind("<<NotebookTabChanged>>", self._ppms_tab_changed, add="+")
         self._build_ppms_safety_check()
         outer.bind("<Configure>", self._ppms_page_resized, add="+")
         self._build_ppms_helium_panel(outer)
@@ -1270,10 +1272,7 @@ class PPMSPanelView:
             style="PPMSError.TLabel" if missing or not safety else "PPMSCaption.TLabel"
         )
         blockers = tuple(missing) + (() if safety else ("safety",))
-        newly = [item for item in blockers if item not in self.ppms_missing_shown]
         self.ppms_missing_shown = blockers
-        if newly and not self.state.scan_running and not self.ppms_connections_open:
-            self.show_ppms_connections(True)
 
     def _ppms_dot_hover(self, event) -> None:
         dot = self._ppms_px(9) + self._ppms_px(5)
@@ -1357,27 +1356,14 @@ class PPMSPanelView:
         return shown
 
     def _make_ppms_connections_window(self, outer):
-        """Connections opens as its own small window (Jack, 2026-12-12: a
-        pop-up instead of a card floating over the page), so the page's
-        layout never changes when it opens or closes.  Hidden until shown;
-        its close button hides it again."""
-        root = getattr(self, "root", None)
-        if not isinstance(root, tk.Misc):
-            # Stand-in widgets in the tests have no real window.
-            return ttk.Frame(outer)
-        window = tk.Toplevel(root)
-        window.withdraw()
-        window.title("Connections")
-        window.resizable(False, False)
-        window.configure(background=THEME_COLORS["page"])
-        try:
-            window.transient(root)
-        except tk.TclError:
-            pass
-        window.protocol("WM_DELETE_WINDOW", lambda: self.show_ppms_connections(False))
-        window.columnconfigure(0, weight=1)
-        window.rowconfigure(0, weight=1)
-        return window
+        """Connections is a page of its own, the first tab before Measure
+        and Log (Jack, 2026-12-12: connect first, then measure), so the
+        Measure page never changes when it is shown."""
+        tab = getattr(self.shell, "connections_tab", None)
+        if isinstance(tab, tk.Misc):
+            return tab
+        # Stand-in widgets in the tests have no real notebook.
+        return ttk.Frame(outer)
 
     def _build_ppms_connections_panel(self, outer) -> None:
         """The Connections window (2026-12-12 mockup's card): a header with
@@ -1390,8 +1376,8 @@ class PPMSPanelView:
             style="Card.TLabelframe",
             padding=(self._ppms_px(16), self._ppms_px(12)),
         )
-        panel.grid(row=0, column=0, sticky="nsew",
-                   padx=self._ppms_px(10), pady=self._ppms_px(10))
+        panel.grid(row=0, column=0, sticky="nw",
+                   padx=self._ppms_px(16), pady=self._ppms_px(16))
         self.ppms_connections_window = window
         self.ppms_connections_frame = panel
         panel.columnconfigure(0, minsize=self._ppms_px(104))
@@ -1420,13 +1406,12 @@ class PPMSPanelView:
         )
         self.ppms_connect_all_button.grid(row=0, column=2, sticky="e")
         ttk.Button(
-            header, text="Close", style="Compact.TButton",
+            header, text="Go to Measure", style="Compact.TButton",
             command=lambda: self.show_ppms_connections(False),
         ).grid(row=0, column=3, sticky="e", padx=(self._ppms_px(6), 0))
         ttk.Label(
             panel,
             text=(
-                "Opens by itself when an instrument is not connected. "
                 "A wrong address shows an error within 3 s."
             ),
             style="PPMSCaption.TLabel",
@@ -1646,45 +1631,36 @@ class PPMSPanelView:
         self.ppms_connections_error_var.set("")
 
     def show_ppms_connections(self, show: bool) -> None:
-        window = getattr(self, "ppms_connections_window", None)
-        if window is None:
+        """Show the Connections page, or go back to Measure."""
+        tab = getattr(self, "ppms_connections_window", None)
+        notebook = getattr(self.shell, "notebook", None)
+        if tab is None:
             return
-        self.ppms_connections_open = bool(show)
-        if isinstance(window, tk.Toplevel):
+        if isinstance(tab, tk.Misc) and isinstance(notebook, ttk.Notebook):
             try:
-                if show:
-                    first = not window.winfo_ismapped()
-                    if first:
-                        self._place_ppms_connections_window(window)
-                    if not getattr(self, "_ppms_connections_styled", False):
-                        # Once: restyling sets ttk styles, and each style
-                        # change makes Tk lay out every widget of the
-                        # program again (seconds, if done on every open).
-                        self._ppms_connections_styled = True
-                        apply_look_to_tree(window, ttk.Style(window))
-                    window.deiconify()
-                    window.lift()
-                else:
-                    window.withdraw()
+                target = tab if show else self.ppms_tab
+                if str(notebook.select()) != str(target):
+                    notebook.select(target)
             except tk.TclError:
                 pass
+        self._ppms_connections_shown(bool(show))
+
+    def _ppms_connections_shown(self, shown: bool) -> None:
+        self.ppms_connections_open = shown
         self.ppms_connections_button.configure(
-            text="Connections ▴" if show else "Connections ▸",
+            text="Connections ▴" if shown else "Connections ▸",
             style=self._ppms_style("Accent.Compact.TButton", "Compact.TButton")
-            if show
+            if shown
             else "Compact.TButton",
         )
 
-    def _place_ppms_connections_window(self, window) -> None:
-        """Over the middle of the program's window, a little above centre."""
-        root = self.root
-        window.update_idletasks()
-        width, height = window.winfo_reqwidth(), window.winfo_reqheight()
-        x = root.winfo_rootx() + (root.winfo_width() - width) // 2
-        y = root.winfo_rooty() + (root.winfo_height() - height) // 3
-        x = min(x, window.winfo_screenwidth() - width)
-        y = min(y, window.winfo_screenheight() - height)
-        window.geometry(f"+{max(0, x)}+{max(0, y)}")
+    def _ppms_tab_changed(self, _event=None) -> None:
+        notebook = getattr(self.shell, "notebook", None)
+        tab = getattr(self, "ppms_connections_window", None)
+        try:
+            self._ppms_connections_shown(str(notebook.select()) == str(tab))
+        except (tk.TclError, AttributeError):
+            pass
 
     def _ppms_page_changed(self, _event=None) -> None:
         """A size changed: fit the left column once, after Tk has finished

@@ -34,7 +34,7 @@ SCREENS = (  # (screen width, height, window width or 0 for the program's own)
     (1920, 1080, 0),
     (1600, 1586, 0),
 )
-PAGES = ("Measure", "Log")
+PAGES = ("Connections", "Measure", "Log")
 
 
 def build(module, screen_w, screen_h, window_w):
@@ -243,18 +243,7 @@ def main():
                     shot = args.shots / f"{name}_{root.winfo_width()}px.png"
                     print(f"       screenshot: {screenshot(root, tab, shot)}")
                     if name == "Measure":
-                        # Connections opens as its own small window; shoot it open.
-                        panel.show_ppms_connections(True)
-                        for _ in range(3):
-                            root.update()
-                        box = panel.ppms_connections_window
-                        print(f"       connections window {box.winfo_width()}x{box.winfo_height()} px at "
-                              f"{box.winfo_rootx()},{box.winfo_rooty()}, "
-                              f"clipped {inspect(box)[0] or 'none'}")
-                        shot = args.shots / f"Measure_connections_{root.winfo_width()}px.png"
-                        print(f"       screenshot: {screenshot(root, tab, shot)}")
-                        panel.show_ppms_connections(False)
-                        root.update()
+                        # Connections is its own page now; its pictures come with the pages.
                         # Every scan mode builds its rows; Field+Temperature is shot.
                         was = panel.ppms_simple_mode.get()
                         for mode in (*panel.ppms_scan_mode_combo.cget("values"), was):
