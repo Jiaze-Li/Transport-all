@@ -1104,11 +1104,16 @@ class PPMSPanelView:
             )
             return frame
 
+        self.ppms_manual_captions = []
+
         def entry(frame, column, caption, variable, target=None):
-            ttk.Label(frame, text=caption, style="PPMSCaption.TLabel").grid(
-                row=1, column=column, sticky="w", padx=2
-            )
+            shown = ttk.Label(frame, text=caption, style="PPMSCaption.TLabel")
+            shown.grid(row=1, column=column, sticky="w", padx=2)
+            self.ppms_manual_captions.append(shown)
             widget = ttk.Entry(frame, textvariable=variable, width=6)
+            # The caption also shows on the field itself, for a short
+            # window that leaves the captions out.
+            attach_tooltip(widget, caption)
             widget.grid(row=2, column=column, sticky="ew", padx=2, pady=(0, 2))
             self.ppms_control_widgets.append(widget)
             if target:
@@ -1663,18 +1668,46 @@ class PPMSPanelView:
         self._replace_ppms_connections()
 
     def _fit_ppms_left_column(self, _event=None) -> None:
+        """A window too short for the left column (a laptop at 125 %
+        scaling) first leaves out the grey line under the file name, then
+        the small captions over the Manual fields (each field still shows
+        its caption when the pointer rests on it); both come back when
+        there is room."""
         line = getattr(self, "ppms_save_preview_label", None)
         left = getattr(self, "ppms_left_column", None)
+        captions = list(getattr(self, "ppms_manual_captions", []) or [])
         if line is None or left is None:
             return
         try:
             room = int(left.winfo_height())
             need = int(left.winfo_reqheight())
-            shown = bool(line.winfo_manager())
-            if shown and need > room:
-                line.grid_remove()
-            elif not shown and need + int(line.winfo_reqheight()) + self._ppms_px(6) <= room:
-                line.grid()
+            if room <= 1:
+                return
+            line_shown = bool(line.winfo_manager())
+            captions_shown = bool(captions) and bool(captions[0].winfo_manager())
+            line_h = int(line.winfo_reqheight()) + self._ppms_px(3)
+            # One caption line per Manual row (two fields share a line).
+            captions_h = sum(
+                int(caption.winfo_reqheight()) for caption in captions[::2]
+            )
+            slack = self._ppms_px(6)
+            if need > room:
+                deficit = need - room
+                if line_shown:
+                    line.grid_remove()
+                    deficit -= line_h
+                if deficit > 0 and captions_shown:
+                    for caption in captions:
+                        caption.grid_remove()
+            else:
+                spare = room - need
+                if not captions_shown and captions and spare >= captions_h + slack:
+                    for caption in captions:
+                        caption.grid()
+                    spare -= captions_h
+                    captions_shown = True
+                if captions_shown and not line_shown and spare >= line_h + slack:
+                    line.grid()
         except Exception:
             return
 
