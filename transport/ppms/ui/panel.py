@@ -1357,7 +1357,7 @@ class PPMSPanelView:
         self.ppms_connections_frame = panel
         panel.columnconfigure(0, minsize=self._ppms_px(104))
         panel.columnconfigure(1, weight=1)
-        panel.columnconfigure(2, minsize=self._ppms_px(84))
+        panel.columnconfigure(2, minsize=self._ppms_px(104))
         panel.columnconfigure(3, minsize=self._ppms_px(84))
         self.ppms_instruments_frame = panel
         labels = {
@@ -1510,7 +1510,7 @@ class PPMSPanelView:
             textvariable=self.ppms_backend_var,
             values=(PPMS_QDINSTRUMENT_BACKEND, PPMS_MULTIPYVU_BACKEND),
             state="readonly",
-            width=14,
+            width=19,
         )
         self.ppms_backend_combo.grid(row=0, column=1)
         self.ppms_backend_combo.bind(
