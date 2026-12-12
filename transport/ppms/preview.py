@@ -33,6 +33,7 @@ from transport.ppms.engine.planning import PPMS_SR830_KEYS, PPMS_SR830_LABELS
 from transport.ppms.protocol import (
     PPMS_FIELD_APPROACH_DEFAULT,
     PPMS_FIELD_END_MODE_DRIVEN,
+    PPMS_FIELD_END_MODE_PERSISTENT,
     PPMS_TEMPERATURE_APPROACH_DEFAULT,
     normalize_ppms_field_command,
     normalize_ppms_temperature_command,
@@ -232,7 +233,11 @@ class PreviewEnvironmentController:
             approach_label = ppms_field_approach_label(approach_code)
             mode_label = ppms_field_mode_label(mode_code)
             self._field_oe = target_oe
-            self._field_status = f"Preview Mock (Target {target_oe:g} Oe)"
+            self._field_status = (
+                "Persistent"
+                if mode_code == PPMS_FIELD_END_MODE_PERSISTENT
+                else "Stable Driven"
+            )
             self.logger(
                 f"[PREVIEW] Mock set_field: {target_oe:g} Oe @ {rate_oe_s:g} Oe/s "
                 f"(approach {approach_code}: {approach_label}, mode {mode_code}: {mode_label})"
