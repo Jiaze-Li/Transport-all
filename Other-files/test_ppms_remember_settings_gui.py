@@ -42,7 +42,7 @@ class Session:
 
     def __init__(self, settings_dir: Path, scratch_dir: Path) -> None:
         import tkinter as tk
-        from tkinter import messagebox, simpledialog
+        from tkinter import filedialog, messagebox, simpledialog
 
         from transport.ppms import preview as preview_mod
         from transport.ppms.app_shell import AppShell
@@ -51,6 +51,7 @@ class Session:
         self.dialogs: list[list[str]] = []
         self.yes_answers: dict[str, list[bool]] = {}
         self.names: list[str | None] = []
+        self.folders: list[str] = []
         self.name_prompts: list[str] = []
         self.snapshots: dict[str, dict] = {}
         self.errors: list[str] = []
@@ -78,6 +79,12 @@ class Session:
         messagebox.showerror = note("showerror")
         messagebox.askyesno = askyesno
         simpledialog.askstring = askstring
+
+        def askdirectory(**options):
+            self.dialogs.append(["askdirectory", str(options.get("title")), ""])
+            return self.folders.pop(0) if self.folders else ""
+
+        filedialog.askdirectory = askdirectory
 
         self.root = tk.Tk()
         self.root.withdraw()
@@ -133,12 +140,15 @@ class Session:
             # The name in the box, and "(edited)" when "edited" shows
             # under the row's name.
             "preset_shown": panel.ppms_preset_shown_var.get()
-            + (
-                f" ({panel.ppms_preset_caption_var.get()})"
-                if panel.ppms_preset_caption_var.get()
-                else ""
-            ),
-            "preset_names": list(self.root.tk.splitlist(panel.ppms_preset_combo.cget("values"))),
+            + (" (edited)" if panel.ppms_preset_is_edited else ""),
+            "preset_caption": panel.ppms_preset_caption_var.get(),
+            # The drop-down without its last line, "Choose folder…".
+            "preset_names": list(
+                self.root.tk.splitlist(panel.ppms_preset_combo.cget("values"))
+            )[:-1],
+            "preset_list_last": list(
+                self.root.tk.splitlist(panel.ppms_preset_combo.cget("values"))
+            )[-1],
             "presets_on_disk": self.presets_on_disk(),
             "outer_rows_shown": len(panel.ppms_scan_card.grid_slaves(row=4)),
             "row_name": panel.ppms_scan_row_name_var.get(),
@@ -303,7 +313,31 @@ def steps_fixed_layout(s: Session) -> None:
         s.snapshots[f"widths_mode_{mode}"] = layout_widths(s)
 
 
+def steps_my_folder(s: Session) -> None:
+    """Choose a folder of one's own, save a preset there."""
+    p = s.panel
+    s.snapshot("start")
+    mine = s.scratch_dir / "Jack presets"
+    mine.mkdir(exist_ok=True)
+    s.folders.append(str(mine))
+    s.choose(p.ppms_preset_combo, "Choose folder…")
+    s.snapshot("folder_chosen")
+    s.type(p.ppms_simple_range[2], "250")
+    s.names.append("Jack 250")
+    s.press(p.ppms_preset_save_button)
+    s.snapshot("saved_in_my_folder")
+
+
+def steps_folder_cancelled(s: Session) -> None:
+    p = s.panel
+    s.snapshot("start")
+    s.choose(p.ppms_preset_combo, "Choose folder…")  # the picker is cancelled
+    s.snapshot("cancelled")
+
+
 STEPS = {
+    "my_folder": steps_my_folder,
+    "folder_cancelled": steps_folder_cancelled,
     "fixed_layout": steps_fixed_layout,
     "first": steps_first_start,
     "second": steps_second_start,
@@ -496,6 +530,48 @@ class RememberSettingsAcrossRestarts(unittest.TestCase):
         after = self.start_program("look")
         self.assertNotEqual(after["snapshots"]["start"]["values"]["connections.ppms_host"], "10.0.0.99")
         self.assertFalse([d for d in after["dialogs"] if d[0] == "showwarning"])
+
+    def test_each_user_sees_the_presets_of_their_folder(self):
+        """User, 2026-12-13: choose a folder, the drop-down lists only the
+        presets in it, Save… saves there, and the folder is remembered."""
+        self.start_program("first")  # PRESET, saved beside the program
+        mine = self.start_program("my_folder")
+        shots = mine["snapshots"]
+        self.assertEqual(shots["start"]["preset_names"], [PRESET])
+        self.assertEqual(shots["start"]["preset_list_last"], "Choose folder…")
+        self.assertEqual(shots["start"]["preset_caption"], "edited · program folder")
+        chosen = shots["folder_chosen"]
+        self.assertEqual(chosen["preset_names"], [])
+        self.assertEqual(chosen["preset_shown"], "")
+        self.assertEqual(chosen["preset_caption"], "Jack presets")
+        self.assertEqual(chosen["values"], shots["start"]["values"], "no box changed")
+        self.assertNothingStarted(chosen)
+        self.assertEqual(shots["saved_in_my_folder"]["preset_names"], ["Jack 250"])
+        my_file = self.scratch_dir / "Jack presets" / "PPMS_presets.json"
+        self.assertIn("Jack 250", json.loads(my_file.read_text(encoding="utf-8"))["presets"])
+        beside = json.loads(
+            (self.settings_dir / "PPMS_presets.json").read_text(encoding="utf-8")
+        )["presets"]
+        self.assertEqual(sorted(beside), [PRESET], "the program folder's presets untouched")
+        # Next start: the same folder, its presets only.
+        again = self.start_program("look")["snapshots"]["start"]
+        self.assertEqual(again["preset_names"], ["Jack 250"])
+        self.assertEqual(again["preset_shown"], "Jack 250")
+        self.assertEqual(again["preset_caption"], "Jack presets")
+        # A cancelled picker changes nothing.
+        cancelled = self.start_program("folder_cancelled")["snapshots"]
+        self.assertEqual(cancelled["cancelled"]["preset_names"], ["Jack 250"])
+        self.assertEqual(cancelled["cancelled"]["preset_shown"], "Jack 250")
+        # The folder is gone (a network drive): said, and still remembered.
+        import shutil
+
+        shutil.move(str(self.scratch_dir / "Jack presets"), str(self.scratch_dir / "away"))
+        gone = self.start_program("look")
+        warnings = [d for d in gone["dialogs"] if d[0] == "showwarning"]
+        self.assertEqual(len(warnings), 1, gone["dialogs"])
+        self.assertIn("Jack presets", warnings[0][2])
+        self.assertEqual(gone["snapshots"]["start"]["preset_names"], [PRESET])
+        self.assertIn("Jack presets", self.last_file()["values"]["preset.folder"])
 
     def test_long_values_do_not_move_the_layout(self):
         """The left column and the Connections card keep their width when

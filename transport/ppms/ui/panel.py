@@ -113,6 +113,7 @@ from transport.ppms.protocol import (
 )
 from transport.ppms.state import PPMS_DEFAULT_RESOURCES, PPMSAppState
 from transport.ppms.settings import (
+    CHOOSE_PRESET_FOLDER,
     PPMSSettingsStore,
     PRESET_NAME_MAX_CHARS,
     SettingsError,
@@ -1274,15 +1275,25 @@ class PPMSPanelView:
     def _build_ppms_preset_row(self, scan, row: int) -> None:
         self.ppms_preset_selected: str | None = None
         self.ppms_preset_shown_var = tk.StringVar(value="")
-        # "edited" shows small under the row's name, like "sweep" under
-        # "Field (Oe)", so the box itself keeps its room for the name.
-        _name_var, self.ppms_preset_caption_var = self._ppms_row_name(
-            scan, row, "Preset"
+        self.ppms_preset_is_edited = False
+        # Under the row's name, small like "sweep" under "Field (Oe)": the
+        # preset folder's name, and "edited" first after a box was changed,
+        # so the box itself keeps its room for the preset's name.
+        box = ttk.Frame(scan)
+        box.grid(row=row, column=0, sticky="ew")
+        box.columnconfigure(0, weight=1)
+        ttk.Label(box, text="Preset", style="PPMSRowName.TLabel").grid(
+            row=0, column=0, sticky="w"
         )
+        self.ppms_preset_caption_var = tk.StringVar(value="")
+        caption = ttk.Label(box, style="PPMSHint.TLabel", width=1)
+        caption.grid(row=1, column=0, sticky="ew")
+        show_trimmed(caption, self.ppms_preset_caption_var)
+        self.ppms_preset_caption_label = caption
         combo = ttk.Combobox(
             scan,
             textvariable=self.ppms_preset_shown_var,
-            values=tuple(self._ppms_preset_names()),
+            values=self._ppms_preset_choices(),
             state="readonly",
             # Narrow, like the boxes below it, so this row never widens
             # the card's shared columns.
@@ -1292,13 +1303,15 @@ class PPMSPanelView:
             row=row, column=1, columnspan=2, sticky="ew", padx=2,
             pady=(0, self._ppms_px(6)),
         )
+        combo.configure(postcommand=self._ppms_preset_list_opening)
         combo.bind("<<ComboboxSelected>>", self._on_ppms_preset_chosen)
         for sequence in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
             combo.bind(sequence, lambda _event: "break")
         attach_tooltip(
             combo,
             "Saved Scan and Manual values: choose one to fill in the boxes "
-            "(nothing is set or started)",
+            "(nothing is set or started). The presets of one folder show; "
+            f'"{CHOOSE_PRESET_FOLDER}" at the end changes the folder.',
         )
         self.ppms_control_widgets.append(combo)
         self.ppms_preset_combo = combo
@@ -1328,6 +1341,30 @@ class PPMSPanelView:
         store = self._ppms_settings_store()
         return store.preset_names() if store is not None else []
 
+    def _ppms_preset_list_opening(self) -> None:
+        """The drop-down opens: list the folder's presets as they are now."""
+        store = self._ppms_settings_store()
+        if store is None:
+            return
+        try:
+            store.refresh_presets()
+        except SettingsError:
+            pass  # said when saving; the list stays as it was
+        self._refresh_ppms_preset_shown()
+
+    def _ppms_preset_choices(self) -> tuple[str, ...]:
+        """The drop-down: the folder's presets, then "Choose folder…"."""
+        if self._ppms_settings_store() is None:
+            return ()
+        return (*self._ppms_preset_names(), CHOOSE_PRESET_FOLDER)
+
+    def _ppms_preset_folder_shown(self) -> str:
+        store = self._ppms_settings_store()
+        if store is None:
+            return ""
+        folder = Path(store.preset_folder)
+        return folder.name or str(folder)
+
     def _ppms_preset_edited(self, name: str) -> bool:
         store = self._ppms_settings_store()
         saved = store.presets.get(name) if store is not None else None
@@ -1351,17 +1388,20 @@ class PPMSPanelView:
         names = self._ppms_preset_names()
         combo = getattr(self, "ppms_preset_combo", None)
         if combo is not None:
-            combo.configure(values=tuple(names))
+            combo.configure(values=self._ppms_preset_choices())
         name = getattr(self, "ppms_preset_selected", None)
         if name not in names:
             self.ppms_preset_selected = name = None
         text = "" if name is None else name
         if shown.get() != text:
             shown.set(text)
-        caption = getattr(self, "ppms_preset_caption_var", None)
         edited = name is not None and self._ppms_preset_edited(name)
-        if caption is not None and caption.get() != ("edited" if edited else ""):
-            caption.set("edited" if edited else "")
+        self.ppms_preset_is_edited = edited
+        folder = self._ppms_preset_folder_shown()
+        caption_text = " · ".join(part for part in ("edited" if edited else "", folder) if part)
+        caption = getattr(self, "ppms_preset_caption_var", None)
+        if caption is not None and caption.get() != caption_text:
+            caption.set(caption_text)
 
     def _watch_ppms_preset_fields(self) -> None:
         if getattr(self, "ppms_preset_shown_var", None) is None:
@@ -1372,6 +1412,11 @@ class PPMSPanelView:
     def _on_ppms_preset_chosen(self, _event=None) -> None:
         store = self._ppms_settings_store()
         name = str(self.ppms_preset_shown_var.get())
+        if name == CHOOSE_PRESET_FOLDER:
+            self._refresh_ppms_preset_shown()
+            if store is not None and not self.state.scan_running:
+                self.choose_ppms_preset_folder()
+            return
         values = store.presets.get(name) if store is not None else None
         if values is None or self.state.scan_running:
             self._refresh_ppms_preset_shown()
@@ -1381,6 +1426,39 @@ class PPMSPanelView:
         self.shell.thread_log(
             f"PPMS preset {name!r} filled in ({len(filled)} values; nothing was set or started)"
         )
+
+    def choose_ppms_preset_folder(self) -> None:
+        """The folder picker for the presets: from then on the drop-down
+        shows that folder's presets and Save… saves there.  Nothing in the
+        boxes changes."""
+        store = self._ppms_settings_store()
+        if store is None:
+            return
+        current = Path(store.preset_folder)
+        folder = filedialog.askdirectory(
+            parent=self.root,
+            title="Select the folder of your PPMS presets",
+            initialdir=str(current),
+        )
+        if not folder:
+            return
+        try:
+            warning = store.use_preset_folder(folder)
+        except SettingsError as error:
+            self.shell.thread_log(f"PPMS presets: {error}")
+            messagebox.showerror("Preset folder", str(error), parent=self.root)
+            return
+        self.ppms_preset_folder_missing = None
+        self.ppms_preset_selected = None
+        self._refresh_ppms_preset_shown()
+        count = len(store.presets)
+        self.shell.thread_log(
+            f"PPMS presets: folder {store.preset_folder} ({count} preset"
+            f"{'' if count == 1 else 's'}; nothing in the boxes changed)"
+        )
+        if warning:
+            self.shell.thread_log(f"PPMS settings warning: {warning}")
+            messagebox.showwarning("PPMS settings", warning, parent=self.root)
 
     def save_ppms_preset(self) -> None:
         title = "Save preset"
@@ -1393,7 +1471,8 @@ class PPMSPanelView:
         typed = simpledialog.askstring(
             title,
             "Name for the current Scan and Manual values\n"
-            f"(at most {PRESET_NAME_MAX_CHARS} characters):",
+            f"(at most {PRESET_NAME_MAX_CHARS} characters), saved in the folder\n"
+            f"{store.preset_folder}:",
             initialvalue=getattr(self, "ppms_preset_selected", None) or "",
             parent=self.root,
         )
@@ -1405,6 +1484,12 @@ class PPMSPanelView:
             messagebox.showerror(title, str(error), parent=self.root)
             return
         values = self._ppms_values(self._ppms_preset_fields())
+        try:
+            store.refresh_presets()  # someone else may have saved this name
+        except SettingsError as error:
+            self.shell.thread_log(f"PPMS preset {name!r} not saved: {error}")
+            messagebox.showerror("Preset not saved", str(error), parent=self.root)
+            return
         if name in store.presets:
             if store.presets[name] == values:
                 self.ppms_preset_selected = name
@@ -1468,6 +1553,19 @@ class PPMSPanelView:
             return
         values = store.load()
         filled = self._ppms_fill_values(self._ppms_last_fields(), values)
+        folder = values.get("preset.folder")
+        if isinstance(folder, str) and folder:
+            try:
+                warning = store.use_preset_folder(folder)
+            except SettingsError as error:
+                # Kept for next time (a network drive may be back then).
+                self.ppms_preset_folder_missing = folder
+                warning = (
+                    f"{error} The presets beside the program show until you "
+                    f'choose a folder ("{CHOOSE_PRESET_FOLDER}").'
+                )
+            if warning:
+                store.warnings.append(warning)
         name = values.get("preset.selected")
         if isinstance(name, str) and name in store.presets:
             self.ppms_preset_selected = name
@@ -1501,6 +1599,10 @@ class PPMSPanelView:
         name = getattr(self, "ppms_preset_selected", None)
         if name:
             values["preset.selected"] = name
+        if Path(store.preset_folder) != Path(store.directory):
+            values["preset.folder"] = str(store.preset_folder)
+        elif getattr(self, "ppms_preset_folder_missing", None):
+            values["preset.folder"] = self.ppms_preset_folder_missing
         try:
             store.save_last(values, app_version=APP_VERSION)
         except SettingsError as error:
