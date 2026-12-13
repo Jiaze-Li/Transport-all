@@ -731,6 +731,9 @@ class PPMSPanelView:
         # line under the file name, so the Manual card keeps its rows.
         if callable(getattr(outer, "bind", None)):
             outer.bind("<Configure>", self._ppms_page_changed, add="+")
+            # The column sits one frame deeper (in its holder) and gets its
+            # height a moment after the page: fit again when it does.
+            left.bind("<Configure>", self._ppms_page_changed, add="+")
         self._build_ppms_scan_card(left)
         self._build_ppms_manual_card(left)
         self._fix_ppms_left_width(holder, left)
