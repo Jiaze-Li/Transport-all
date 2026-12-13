@@ -894,7 +894,7 @@ class PPMSPanelView:
         pad = self._ppms_px(10)
         scan = ttk.LabelFrame(
             left, text="", style="Card.TLabelframe",
-            padding=(self._ppms_px(14), self._ppms_px(10)),
+            padding=(self._ppms_px(14), self._ppms_px(8)),
         )
         scan.grid(row=0, column=0, sticky="ew")
         self._ppms_card_grid(scan)
@@ -910,7 +910,7 @@ class PPMSPanelView:
             state="readonly",
             width=18,
         )
-        mode.grid(row=0, column=2, columnspan=3, sticky="ew", padx=2, pady=(0, self._ppms_px(6)))
+        mode.grid(row=0, column=2, columnspan=3, sticky="ew", padx=2, pady=(0, self._ppms_px(4)))
         self.ppms_control_widgets.append(mode)
         self.ppms_scan_mode_combo = mode
 
@@ -982,7 +982,7 @@ class PPMSPanelView:
         self._build_ppms_save_box(scan)
 
         actions = ttk.Frame(scan)
-        actions.grid(row=8, column=0, columnspan=5, sticky="ew", pady=(self._ppms_px(8), 0))
+        actions.grid(row=8, column=0, columnspan=5, sticky="ew", pady=(self._ppms_px(6), 0))
         actions.columnconfigure(0, weight=5, uniform="ppms_scan_actions")
         actions.columnconfigure(1, weight=7, uniform="ppms_scan_actions")
         # One red button: Start when idle, Stop while a scan runs (two
@@ -1057,8 +1057,11 @@ class PPMSPanelView:
         self.ppms_change_scan_mode = change_mode
 
     def _build_ppms_save_box(self, scan) -> None:
-        box = ttk.Frame(scan, style="PPMSSave.TFrame", padding=self._ppms_px(6))
-        box.grid(row=7, column=0, columnspan=5, sticky="ew", pady=(self._ppms_px(6), 0))
+        box = ttk.Frame(
+            scan, style="PPMSSave.TFrame",
+            padding=(self._ppms_px(6), self._ppms_px(4)),
+        )
+        box.grid(row=7, column=0, columnspan=5, sticky="ew", pady=(self._ppms_px(5), 0))
         box.columnconfigure(0, minsize=max(1, self._ppms_label_px() - self._ppms_px(6)))
         box.columnconfigure(1, weight=1)
         ttk.Label(box, text="Folder", style="PPMSSaveName.TLabel").grid(
@@ -1645,9 +1648,9 @@ class PPMSPanelView:
         pad = self._ppms_px(10)
         manual = ttk.LabelFrame(
             left, text="", style="Card.TLabelframe",
-            padding=(self._ppms_px(14), self._ppms_px(10)),
+            padding=(self._ppms_px(14), self._ppms_px(7)),
         )
-        manual.grid(row=1, column=0, sticky="nsew", pady=(self._ppms_px(10), 0))
+        manual.grid(row=1, column=0, sticky="nsew", pady=(self._ppms_px(8), 0))
         manual.columnconfigure(0, weight=1)
         self.ppms_manual_card = manual
         header = ttk.Frame(manual)

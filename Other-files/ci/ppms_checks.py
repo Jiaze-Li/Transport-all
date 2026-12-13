@@ -151,7 +151,8 @@ def entry_fits(widget):
     font = widget_font(widget)
     if widget.winfo_class() == "TEntry" and not str(widget.cget("font")):
         font = tkinter.font.nametofont("TkTextFont")
-    extra = 8 + (int(widget.winfo_height()) if widget.winfo_class() == "TCombobox" else 0)
+    # The frame and padding, and a drop-down's arrow (about 0.7 of its height).
+    extra = 6 + (int(0.7 * widget.winfo_height()) if widget.winfo_class() == "TCombobox" else 0)
     return font.measure(text) <= widget.winfo_width() - extra
 
 
