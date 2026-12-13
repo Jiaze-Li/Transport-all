@@ -207,6 +207,14 @@ def session_two(p: Pictures) -> None:
     p.save("8_restart_connections_restored", p.box(p.panel.ppms_connections_frame))
     p.page("Measure")
     p.save("9_restart_measure_restored", p.box(p.root.nametowidget(p.app.notebook.select())))
+    # Very long values: the layout stays as it is, the text is cut.
+    panel = p.panel
+    panel.ppms_save_folder_var.set("D:/Data/" + "a very long folder name/" * 6)
+    panel.ppms_file_name_var.set("a very long file name " * 5)
+    panel.ppms_simple_range[0].set("-150000000000000000000")
+    for _ in range(4):
+        p.root.update()
+    p.save("10_long_values_layout_unchanged", p.box(p.root.nametowidget(p.app.notebook.select())))
     p.app.closing = True
     p.app.safe_close_hardware()
     p.root.destroy()
