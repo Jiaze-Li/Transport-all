@@ -13,6 +13,7 @@ from unittest import mock
 
 import transport.ppms.settings as settings_mod
 from transport.ppms.settings import (
+    CHOOSE_PRESET_FOLDER,
     LAST_SETTINGS_FILENAME,
     PRESETS_FILENAME,
     PPMSSettingsStore,
@@ -182,6 +183,47 @@ class SettingsStoreTests(unittest.TestCase):
                 store.delete_preset("kept")
         self.assertEqual(store.presets, {"kept": {"scan.mode": "Field"}})
         self.assertEqual(self.presets.read_bytes(), before)
+
+    def test_each_folder_has_its_own_presets(self):
+        """User, 2026-12-13: each user picks their own folder and sees only
+        the presets in it."""
+        mine = self.folder / "Jack"
+        mine.mkdir()
+        store = PPMSSettingsStore(self.folder)
+        store.load()
+        store.save_preset("shared", {"scan.mode": "Field"})
+        self.assertIsNone(store.use_preset_folder(mine))
+        self.assertEqual(store.presets, {})
+        store.save_preset("30-70 K", {"scan.mode": "Field+Temperature"})
+        self.assertEqual(store.preset_names(), ["30-70 K"])
+        self.assertTrue((mine / PRESETS_FILENAME).exists())
+        on_disk = json.loads(self.presets.read_text(encoding="utf-8"))["presets"]
+        self.assertEqual(sorted(on_disk), ["shared"], "the other folder is untouched")
+        store.use_preset_folder(self.folder)
+        self.assertEqual(store.preset_names(), ["shared"])
+
+    def test_a_missing_preset_folder_changes_nothing(self):
+        store = PPMSSettingsStore(self.folder)
+        store.load()
+        store.save_preset("kept", {"scan.mode": "Field"})
+        with self.assertRaises(SettingsError):
+            store.use_preset_folder(self.folder / "not there")
+        self.assertEqual(store.preset_folder, self.folder)
+        self.assertEqual(store.preset_names(), ["kept"])
+
+    def test_a_preset_saved_by_another_user_shows_after_a_refresh(self):
+        shared = PPMSSettingsStore(self.folder)
+        shared.load()
+        other = PPMSSettingsStore(self.folder)
+        other.load()
+        other.save_preset("theirs", {"scan.mode": "Field"})
+        self.assertEqual(shared.preset_names(), [])
+        shared.refresh_presets()
+        self.assertEqual(shared.preset_names(), ["theirs"])
+
+    def test_the_folder_line_is_never_a_preset_name(self):
+        with self.assertRaises(ValueError):
+            validate_preset_name(CHOOSE_PRESET_FOLDER)
 
     def test_preset_names(self):
         self.assertEqual(validate_preset_name("  a \n b "), "a b")

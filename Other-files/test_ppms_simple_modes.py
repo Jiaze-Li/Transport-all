@@ -93,7 +93,10 @@ class ModeTests(unittest.TestCase):
             return parents
 
         parents = parents_of(PPMSPanelView._build_ui)
-        self.assertEqual(parents["left"], "outer")
+        # The left column sits in a holder of fixed width (2026-12-13:
+        # long values must not move the layout).
+        self.assertEqual(parents["holder"], "outer")
+        self.assertEqual(parents["left"], "holder")
         self.assertEqual(parents["transport_plot"], "outer")
         self.assertNotIn("scroller", parents)
         self.assertEqual(parents_of(PPMSPanelView._build_ppms_metrics_row)["strip"], "outer")

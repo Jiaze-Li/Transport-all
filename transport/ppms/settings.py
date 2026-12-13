@@ -37,6 +37,8 @@ LAST_SETTINGS_FILENAME = "PPMS_last_settings.json"
 PRESETS_FILENAME = "PPMS_presets.json"
 SETTINGS_FORMAT = 1
 PRESET_NAME_MAX_CHARS = 60
+# The last line of the Preset drop-down; never a preset's name.
+CHOOSE_PRESET_FOLDER = "Choose folder…"
 
 
 class SettingsError(Exception):
@@ -159,6 +161,8 @@ def validate_preset_name(name) -> str:
     text = " ".join(str(name or "").split())
     if not text:
         raise ValueError("Type a name for the preset.")
+    if text == CHOOSE_PRESET_FOLDER:
+        raise ValueError(f'"{CHOOSE_PRESET_FOLDER}" cannot be a preset name.')
     if len(text) > PRESET_NAME_MAX_CHARS:
         raise ValueError(
             f"The preset name is too long ({len(text)} characters; at most "
@@ -168,13 +172,16 @@ def validate_preset_name(name) -> str:
 
 
 class PPMSSettingsStore:
-    """The last settings and the presets, in one folder."""
+    """The last settings, beside the program, and the presets, in the
+    preset folder: the program's folder until the user chooses another
+    (each user can keep their own presets in their own folder)."""
 
     def __init__(self, directory: Path) -> None:
         self.directory = Path(directory)
         self.last_file = _SettingsFile(
             self.directory / LAST_SETTINGS_FILENAME, "last-settings"
         )
+        self.preset_folder = self.directory
         self.presets_file = _SettingsFile(self.directory / PRESETS_FILENAME, "presets")
         self.presets: dict[str, dict[str, object]] = {}
         self.warnings: list[str] = []
@@ -206,6 +213,20 @@ class PPMSSettingsStore:
             if values:
                 kept[name] = values
         return kept
+
+    def use_preset_folder(self, folder) -> str | None:
+        """Show and save the presets of this folder from now on.  Returns a
+        warning to show (a broken presets file there was set aside, or it
+        cannot be read), or None."""
+        folder = Path(folder)
+        if not folder.is_dir():
+            raise SettingsError(f"The preset folder {folder} was not found.")
+        presets_file = _SettingsFile(folder / PRESETS_FILENAME, "presets")
+        presets = self._presets_from(presets_file.read())
+        self.preset_folder = folder
+        self.presets_file = presets_file
+        self.presets = presets
+        return presets_file.warning
 
     # --- the last settings ---
 
@@ -257,6 +278,11 @@ class PPMSSettingsStore:
             )
         return self._presets_from(content)
 
+    def refresh_presets(self) -> None:
+        """Read the presets again (another copy of the program, or another
+        user of the same folder, may have saved some)."""
+        self.presets = self._presets_on_disk()
+
     def save_preset(self, name: str, values: dict[str, object]) -> str:
         name = validate_preset_name(name)
         presets = self._presets_on_disk()
@@ -271,6 +297,7 @@ class PPMSSettingsStore:
 
 
 __all__ = [
+    "CHOOSE_PRESET_FOLDER",
     "LAST_SETTINGS_FILENAME",
     "PPMSSettingsStore",
     "PRESETS_FILENAME",

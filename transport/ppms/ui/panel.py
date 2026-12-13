@@ -113,6 +113,7 @@ from transport.ppms.protocol import (
 )
 from transport.ppms.state import PPMS_DEFAULT_RESOURCES, PPMSAppState
 from transport.ppms.settings import (
+    CHOOSE_PRESET_FOLDER,
     PPMSSettingsStore,
     PRESET_NAME_MAX_CHARS,
     SettingsError,
@@ -393,6 +394,9 @@ class PPMSPanelView:
         tab.columnconfigure(0, weight=1)
         self._build_ui()
         self._build_zurich_ui()
+        # The Zurich row is built after the Connections page got its larger
+        # type: give it the same (2026-12-13: it showed one size smaller).
+        self._ppms_bigger_fonts(getattr(self, "ppms_connections_column", None))
         self._ui_built = True
         self._watch_ppms_preset_fields()
         self.restore_ppms_last_settings()
@@ -585,7 +589,7 @@ class PPMSPanelView:
             "PPMSMetricValue.TLabel",
             background=surface,
             foreground=colors["text"],
-            font=(family, size + 7, "bold"),
+            font=(family, size + 5, "bold"),
         )
         for tone, color in PPMS_METRIC_TONE_COLORS.items():
             style.configure(
@@ -714,8 +718,16 @@ class PPMSPanelView:
         self._build_ppms_metrics_row(outer)
 
         margin = self._ppms_px(16)
-        left = ttk.Frame(outer)
-        left.grid(row=1, column=0, sticky="nsew", padx=(margin, 0), pady=margin)
+        # The left column sits in a holder whose width is fixed once the
+        # cards are built (see _fix_ppms_left_width), so nothing typed,
+        # chosen or shown later can widen it; what does not fit is cut.
+        holder = ttk.Frame(outer)
+        holder.grid(row=1, column=0, sticky="nsew", padx=(margin, 0), pady=margin)
+        holder.columnconfigure(0, weight=1)
+        holder.rowconfigure(0, weight=1)
+        self.ppms_left_holder = holder
+        left = ttk.Frame(holder)
+        left.grid(row=0, column=0, sticky="nsew")
         left.columnconfigure(0, weight=1)
         left.rowconfigure(1, weight=1)
         self.ppms_left_column = left
@@ -723,8 +735,12 @@ class PPMSPanelView:
         # line under the file name, so the Manual card keeps its rows.
         if callable(getattr(outer, "bind", None)):
             outer.bind("<Configure>", self._ppms_page_changed, add="+")
+            # The column sits one frame deeper (in its holder) and gets its
+            # height a moment after the page: fit again when it does.
+            left.bind("<Configure>", self._ppms_page_changed, add="+")
         self._build_ppms_scan_card(left)
         self._build_ppms_manual_card(left)
+        self._fix_ppms_left_width(holder, left)
 
         # The plots fill the rest, the full height, with no header: each
         # plot is its own white card with its title inside.
@@ -752,13 +768,15 @@ class PPMSPanelView:
     # --- the readings row ---
 
     def _build_ppms_metrics_row(self, outer) -> None:
-        # One white band the full width of the window, six equal cells:
-        # the title, the reading large, and a short coloured line under it.
+        # One white band the full width of the window, six equal cells of
+        # two lines each: the title with its short coloured status beside
+        # it, then the reading large under them (user, 2026-12-13: one page
+        # with nothing hidden, so the band gives its third line to the plots).
         strip = ttk.LabelFrame(
             outer,
             text="",
             style="Strip.TLabelframe",
-            padding=(self._ppms_px(24), self._ppms_px(8), self._ppms_px(24), self._ppms_px(10)),
+            padding=(self._ppms_px(20), self._ppms_px(4), self._ppms_px(20), self._ppms_px(5)),
         )
         strip.grid(row=0, column=0, columnspan=2, sticky="ew")
         self.ppms_metrics_frame = strip
@@ -780,30 +798,37 @@ class PPMSPanelView:
                 row=0,
                 column=column,
                 sticky="nsew",
-                padx=(0 if column == 0 else self._ppms_px(20), 0),
+                padx=(0 if column == 0 else self._ppms_px(16), 0),
             )
-            cell.columnconfigure(0, weight=1)
+            cell.columnconfigure(1, weight=1)
             ttk.Label(cell, text=title, style="PPMSMetricTitle.TLabel").grid(
                 row=0, column=0, sticky="w"
             )
             value = tk.StringVar(value="--")
-            ttk.Label(
+            value_label = ttk.Label(
                 cell, textvariable=value, style="PPMSMetricValue.TLabel", width=1
-            ).grid(row=1, column=0, sticky="ew")
+            )
+            # The Scan count shares its line with the progress bar.
+            if key == "scan":
+                value_label.configure(width=9)
+                value_label.grid(row=1, column=0, sticky="w")
+            else:
+                value_label.grid(row=1, column=0, columnspan=2, sticky="ew")
             sub = tk.StringVar(value="")
             sub_shown = ttk.Label(cell, style="PPMSMetricMuted.TLabel", width=1)
-            sub_shown.grid(row=2, column=0, sticky="ew")
+            sub_shown.grid(row=0, column=1, sticky="ew", padx=(self._ppms_px(8), 0))
             show_trimmed(sub_shown, sub)
             self.ppms_metric_cells[key] = (cell, value, sub, sub_shown)
         scan_cell = self.ppms_metric_cells["scan"][0]
         self.ppms_field_scan_progress = ttk.Progressbar(
             scan_cell, mode="determinate", maximum=1, style="Thin.Horizontal.TProgressbar"
         )
+        # Beside the count, so the Scan cell keeps the band's two lines.
         self.ppms_field_scan_progress.grid(
-            row=3, column=0, sticky="ew", pady=(self._ppms_px(4), 0)
+            row=1, column=1, sticky="ew", padx=(self._ppms_px(8), 0)
         )
         # The scan's status is the cell's short line when no time is left
-        # to show, so every cell keeps the same three lines.
+        # to show, so every cell keeps the same two lines.
         self.ppms_scan_status_label = self.ppms_metric_cells["scan"][3]
         helium_cell = self.ppms_metric_cells["helium"][0]
         for widget in (helium_cell, *helium_cell.winfo_children()):
@@ -828,8 +853,9 @@ class PPMSPanelView:
                     key, *(str(variable.get()) for variable in variables)
                 )
                 value.set(shown)
-                sub.set(detail)
+                # The tone first: the short line is fitted in its font.
                 label.configure(style=f"PPMSMetric{tone}.TLabel")
+                sub.set(detail)
 
             for variable in variables:
                 variable.trace_add("write", refresh)
@@ -868,7 +894,7 @@ class PPMSPanelView:
         pad = self._ppms_px(10)
         scan = ttk.LabelFrame(
             left, text="", style="Card.TLabelframe",
-            padding=(self._ppms_px(14), self._ppms_px(10)),
+            padding=(self._ppms_px(14), self._ppms_px(8)),
         )
         scan.grid(row=0, column=0, sticky="ew")
         self._ppms_card_grid(scan)
@@ -884,7 +910,7 @@ class PPMSPanelView:
             state="readonly",
             width=18,
         )
-        mode.grid(row=0, column=2, columnspan=3, sticky="ew", padx=2, pady=(0, self._ppms_px(6)))
+        mode.grid(row=0, column=2, columnspan=3, sticky="ew", padx=2, pady=(0, self._ppms_px(4)))
         self.ppms_control_widgets.append(mode)
         self.ppms_scan_mode_combo = mode
 
@@ -943,20 +969,25 @@ class PPMSPanelView:
             self._ppms_scan_entry(field_range_frame, 0, column, var)
         self.ppms_outer_field_range_frame = field_range_frame
 
-        for column, text in enumerate(("Settle (s)", "Acquire (s)"), 1):
-            ttk.Label(scan, text=text, style="PPMSCaption.TLabel").grid(
-                row=5, column=column, sticky="w", padx=2, pady=(4, 0)
-            )
+        # Each point: the two boxes, with what they are beside them (one
+        # line, not a caption line over them: 2026-12-13, one page at 125 %).
         ttk.Label(scan, text="Each point", style="PPMSRowName.TLabel").grid(
-            row=6, column=0, sticky="w"
+            row=6, column=0, sticky="w", pady=(self._ppms_px(3), 0)
         )
-        self._ppms_scan_entry(scan, 6, 1, self.ppms_field_scan_stable_var)
-        self._ppms_scan_entry(scan, 6, 2, self.ppms_acquisition_time_var)
+        settle = self._ppms_scan_entry(scan, 6, 1, self.ppms_field_scan_stable_var)
+        acquire = self._ppms_scan_entry(scan, 6, 2, self.ppms_acquisition_time_var)
+        for widget in (settle, acquire):
+            widget.grid_configure(pady=(self._ppms_px(3), 1))
+        attach_tooltip(settle, "Settle (s)")
+        attach_tooltip(acquire, "Acquire (s)")
+        ttk.Label(
+            scan, text="← Settle, Acquire (s)", style="PPMSCaption.TLabel"
+        ).grid(row=6, column=3, columnspan=2, sticky="w", padx=2, pady=(self._ppms_px(3), 0))
 
         self._build_ppms_save_box(scan)
 
         actions = ttk.Frame(scan)
-        actions.grid(row=8, column=0, columnspan=5, sticky="ew", pady=(self._ppms_px(8), 0))
+        actions.grid(row=8, column=0, columnspan=5, sticky="ew", pady=(self._ppms_px(6), 0))
         actions.columnconfigure(0, weight=5, uniform="ppms_scan_actions")
         actions.columnconfigure(1, weight=7, uniform="ppms_scan_actions")
         # One red button: Start when idle, Stop while a scan runs (two
@@ -1031,8 +1062,11 @@ class PPMSPanelView:
         self.ppms_change_scan_mode = change_mode
 
     def _build_ppms_save_box(self, scan) -> None:
-        box = ttk.Frame(scan, style="PPMSSave.TFrame", padding=self._ppms_px(6))
-        box.grid(row=7, column=0, columnspan=5, sticky="ew", pady=(self._ppms_px(6), 0))
+        box = ttk.Frame(
+            scan, style="PPMSSave.TFrame",
+            padding=(self._ppms_px(6), self._ppms_px(4)),
+        )
+        box.grid(row=7, column=0, columnspan=5, sticky="ew", pady=(self._ppms_px(5), 0))
         box.columnconfigure(0, minsize=max(1, self._ppms_label_px() - self._ppms_px(6)))
         box.columnconfigure(1, weight=1)
         ttk.Label(box, text="Folder", style="PPMSSaveName.TLabel").grid(
@@ -1084,7 +1118,7 @@ class PPMSPanelView:
     #   when a scan starts, filled in again on the next start;
     # - presets: the Scan card and Manual card values (what a scan does),
     #   saved under a name only by Save…, filled in by choosing the name.
-    #   Changing a box afterwards marks the name "(edited)"; the preset
+    #   Changing a box afterwards shows "edited" under "Preset"; the preset
     #   changes only by Save… with that name, which asks first.
     #
     # Not remembered: "Safe to control" (confirmed again each time), the
@@ -1262,36 +1296,54 @@ class PPMSPanelView:
     def _build_ppms_preset_row(self, scan, row: int) -> None:
         self.ppms_preset_selected: str | None = None
         self.ppms_preset_shown_var = tk.StringVar(value="")
-        ttk.Label(scan, text="Preset", style="PPMSRowName.TLabel").grid(
-            row=row, column=0, sticky="w", pady=(0, self._ppms_px(6))
+        self.ppms_preset_is_edited = False
+        # Under the row's name, small like "sweep" under "Field (Oe)": the
+        # preset folder's name, and "edited" first after a box was changed,
+        # so the box itself keeps its room for the preset's name.
+        box = ttk.Frame(scan)
+        box.grid(row=row, column=0, sticky="ew")
+        box.columnconfigure(0, weight=1)
+        ttk.Label(box, text="Preset", style="PPMSRowName.TLabel").grid(
+            row=0, column=0, sticky="w"
         )
+        self.ppms_preset_caption_var = tk.StringVar(value="")
+        caption = ttk.Label(box, style="PPMSHint.TLabel", width=1)
+        caption.grid(row=1, column=0, sticky="ew")
+        show_trimmed(caption, self.ppms_preset_caption_var)
+        self.ppms_preset_caption_label = caption
         combo = ttk.Combobox(
             scan,
             textvariable=self.ppms_preset_shown_var,
-            values=tuple(self._ppms_preset_names()),
+            values=self._ppms_preset_choices(),
             state="readonly",
-            width=10,
+            # Narrow, like the boxes below it, so this row never widens
+            # the card's shared columns.
+            width=6,
         )
         combo.grid(
             row=row, column=1, columnspan=2, sticky="ew", padx=2,
             pady=(0, self._ppms_px(6)),
         )
+        combo.configure(postcommand=self._ppms_preset_list_opening)
         combo.bind("<<ComboboxSelected>>", self._on_ppms_preset_chosen)
         for sequence in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
             combo.bind(sequence, lambda _event: "break")
         attach_tooltip(
             combo,
             "Saved Scan and Manual values: choose one to fill in the boxes "
-            "(nothing is set or started)",
+            "(nothing is set or started). The presets of one folder show; "
+            f'"{CHOOSE_PRESET_FOLDER}" at the end changes the folder.',
         )
         self.ppms_control_widgets.append(combo)
         self.ppms_preset_combo = combo
         save = ttk.Button(
-            scan, text="Save…", style="Compact.TButton", command=self.save_ppms_preset
+            scan, text="Save…", style="Compact.TButton",
+            command=self.save_ppms_preset, width=4,
         )
         save.grid(row=row, column=3, sticky="ew", padx=2, pady=(0, self._ppms_px(6)))
         delete = ttk.Button(
-            scan, text="Delete", style="Compact.TButton", command=self.delete_ppms_preset
+            scan, text="Delete", style="Compact.TButton",
+            command=self.delete_ppms_preset, width=4,
         )
         delete.grid(row=row, column=4, sticky="ew", padx=2, pady=(0, self._ppms_px(6)))
         self.ppms_preset_save_button = save
@@ -1310,6 +1362,30 @@ class PPMSPanelView:
         store = self._ppms_settings_store()
         return store.preset_names() if store is not None else []
 
+    def _ppms_preset_list_opening(self) -> None:
+        """The drop-down opens: list the folder's presets as they are now."""
+        store = self._ppms_settings_store()
+        if store is None:
+            return
+        try:
+            store.refresh_presets()
+        except SettingsError:
+            pass  # said when saving; the list stays as it was
+        self._refresh_ppms_preset_shown()
+
+    def _ppms_preset_choices(self) -> tuple[str, ...]:
+        """The drop-down: the folder's presets, then "Choose folder…"."""
+        if self._ppms_settings_store() is None:
+            return ()
+        return (*self._ppms_preset_names(), CHOOSE_PRESET_FOLDER)
+
+    def _ppms_preset_folder_shown(self) -> str:
+        store = self._ppms_settings_store()
+        if store is None:
+            return ""
+        folder = Path(store.preset_folder)
+        return folder.name or str(folder)
+
     def _ppms_preset_edited(self, name: str) -> bool:
         store = self._ppms_settings_store()
         saved = store.presets.get(name) if store is not None else None
@@ -1322,8 +1398,9 @@ class PPMSPanelView:
         )
 
     def _refresh_ppms_preset_shown(self, *_args) -> None:
-        """The Preset box: the preset's name, "(edited)" after a box was
-        changed, empty when none was chosen or it was deleted."""
+        """The Preset box: the preset's name, empty when none was chosen or
+        it was deleted; "edited" under the row's name after a box was
+        changed."""
         if getattr(self, "_ppms_filling_values", False):
             return
         shown = getattr(self, "ppms_preset_shown_var", None)
@@ -1332,15 +1409,20 @@ class PPMSPanelView:
         names = self._ppms_preset_names()
         combo = getattr(self, "ppms_preset_combo", None)
         if combo is not None:
-            combo.configure(values=tuple(names))
+            combo.configure(values=self._ppms_preset_choices())
         name = getattr(self, "ppms_preset_selected", None)
         if name not in names:
             self.ppms_preset_selected = name = None
-        text = "" if name is None else (
-            f"{name} (edited)" if self._ppms_preset_edited(name) else name
-        )
+        text = "" if name is None else name
         if shown.get() != text:
             shown.set(text)
+        edited = name is not None and self._ppms_preset_edited(name)
+        self.ppms_preset_is_edited = edited
+        folder = self._ppms_preset_folder_shown()
+        caption_text = " · ".join(part for part in ("edited" if edited else "", folder) if part)
+        caption = getattr(self, "ppms_preset_caption_var", None)
+        if caption is not None and caption.get() != caption_text:
+            caption.set(caption_text)
 
     def _watch_ppms_preset_fields(self) -> None:
         if getattr(self, "ppms_preset_shown_var", None) is None:
@@ -1351,6 +1433,11 @@ class PPMSPanelView:
     def _on_ppms_preset_chosen(self, _event=None) -> None:
         store = self._ppms_settings_store()
         name = str(self.ppms_preset_shown_var.get())
+        if name == CHOOSE_PRESET_FOLDER:
+            self._refresh_ppms_preset_shown()
+            if store is not None and not self.state.scan_running:
+                self.choose_ppms_preset_folder()
+            return
         values = store.presets.get(name) if store is not None else None
         if values is None or self.state.scan_running:
             self._refresh_ppms_preset_shown()
@@ -1360,6 +1447,39 @@ class PPMSPanelView:
         self.shell.thread_log(
             f"PPMS preset {name!r} filled in ({len(filled)} values; nothing was set or started)"
         )
+
+    def choose_ppms_preset_folder(self) -> None:
+        """The folder picker for the presets: from then on the drop-down
+        shows that folder's presets and Save… saves there.  Nothing in the
+        boxes changes."""
+        store = self._ppms_settings_store()
+        if store is None:
+            return
+        current = Path(store.preset_folder)
+        folder = filedialog.askdirectory(
+            parent=self.root,
+            title="Select the folder of your PPMS presets",
+            initialdir=str(current),
+        )
+        if not folder:
+            return
+        try:
+            warning = store.use_preset_folder(folder)
+        except SettingsError as error:
+            self.shell.thread_log(f"PPMS presets: {error}")
+            messagebox.showerror("Preset folder", str(error), parent=self.root)
+            return
+        self.ppms_preset_folder_missing = None
+        self.ppms_preset_selected = None
+        self._refresh_ppms_preset_shown()
+        count = len(store.presets)
+        self.shell.thread_log(
+            f"PPMS presets: folder {store.preset_folder} ({count} preset"
+            f"{'' if count == 1 else 's'}; nothing in the boxes changed)"
+        )
+        if warning:
+            self.shell.thread_log(f"PPMS settings warning: {warning}")
+            messagebox.showwarning("PPMS settings", warning, parent=self.root)
 
     def save_ppms_preset(self) -> None:
         title = "Save preset"
@@ -1372,7 +1492,8 @@ class PPMSPanelView:
         typed = simpledialog.askstring(
             title,
             "Name for the current Scan and Manual values\n"
-            f"(at most {PRESET_NAME_MAX_CHARS} characters):",
+            f"(at most {PRESET_NAME_MAX_CHARS} characters), saved in the folder\n"
+            f"{store.preset_folder}:",
             initialvalue=getattr(self, "ppms_preset_selected", None) or "",
             parent=self.root,
         )
@@ -1384,6 +1505,12 @@ class PPMSPanelView:
             messagebox.showerror(title, str(error), parent=self.root)
             return
         values = self._ppms_values(self._ppms_preset_fields())
+        try:
+            store.refresh_presets()  # someone else may have saved this name
+        except SettingsError as error:
+            self.shell.thread_log(f"PPMS preset {name!r} not saved: {error}")
+            messagebox.showerror("Preset not saved", str(error), parent=self.root)
+            return
         if name in store.presets:
             if store.presets[name] == values:
                 self.ppms_preset_selected = name
@@ -1447,6 +1574,19 @@ class PPMSPanelView:
             return
         values = store.load()
         filled = self._ppms_fill_values(self._ppms_last_fields(), values)
+        folder = values.get("preset.folder")
+        if isinstance(folder, str) and folder:
+            try:
+                warning = store.use_preset_folder(folder)
+            except SettingsError as error:
+                # Kept for next time (a network drive may be back then).
+                self.ppms_preset_folder_missing = folder
+                warning = (
+                    f"{error} The presets beside the program show until you "
+                    f'choose a folder ("{CHOOSE_PRESET_FOLDER}").'
+                )
+            if warning:
+                store.warnings.append(warning)
         name = values.get("preset.selected")
         if isinstance(name, str) and name in store.presets:
             self.ppms_preset_selected = name
@@ -1480,6 +1620,10 @@ class PPMSPanelView:
         name = getattr(self, "ppms_preset_selected", None)
         if name:
             values["preset.selected"] = name
+        if Path(store.preset_folder) != Path(store.directory):
+            values["preset.folder"] = str(store.preset_folder)
+        elif getattr(self, "ppms_preset_folder_missing", None):
+            values["preset.folder"] = self.ppms_preset_folder_missing
         try:
             store.save_last(values, app_version=APP_VERSION)
         except SettingsError as error:
@@ -1509,27 +1653,17 @@ class PPMSPanelView:
         pad = self._ppms_px(10)
         manual = ttk.LabelFrame(
             left, text="", style="Card.TLabelframe",
-            padding=(self._ppms_px(14), self._ppms_px(10)),
+            padding=(self._ppms_px(14), self._ppms_px(7)),
         )
-        manual.grid(row=1, column=0, sticky="nsew", pady=(self._ppms_px(10), 0))
+        manual.grid(row=1, column=0, sticky="nsew", pady=(self._ppms_px(8), 0))
         manual.columnconfigure(0, weight=1)
         self.ppms_manual_card = manual
-        header = ttk.Frame(manual)
-        header.grid(row=0, column=0, sticky="ew")
-        header.columnconfigure(1, weight=1)
-        ttk.Label(header, text="Manual", style="PPMSCardTitle.TLabel").grid(
-            row=0, column=0, sticky="w"
-        )
-        self.ppms_manual_note_var = tk.StringVar(value="")
-        note = ttk.Label(header, style="PPMSLock.TLabel", width=1, anchor="e")
-        note.grid(row=0, column=1, sticky="ew", padx=(self._ppms_px(8), 0))
-        show_trimmed(note, self.ppms_manual_note_var)
-        self.ppms_manual_header = header
 
         def row_frame(row: int, name: str):
-            ttk.Separator(manual, orient="horizontal").grid(
-                row=2 * row - 1, column=0, sticky="ew", pady=(self._ppms_px(3), 0)
-            )
+            if row > 1:
+                ttk.Separator(manual, orient="horizontal").grid(
+                    row=2 * row - 1, column=0, sticky="ew", pady=(self._ppms_px(3), 0)
+                )
             frame = ttk.Frame(manual)
             frame.grid(row=2 * row, column=0, sticky="nsew")
             manual.rowconfigure(2 * row, weight=1)
@@ -1572,6 +1706,19 @@ class PPMSPanelView:
             return widget
 
         temperature = row_frame(1, "Temp")
+        # The card's title and its lock note share the first row's caption
+        # line (the label column and the two button columns are free there),
+        # so the card has no title line of its own (2026-12-13: one page at
+        # 125 % with every caption shown).
+        header = temperature
+        ttk.Label(header, text="Manual", style="PPMSCardTitle.TLabel").grid(
+            row=1, column=0, sticky="w"
+        )
+        self.ppms_manual_note_var = tk.StringVar(value="")
+        note = ttk.Label(header, style="PPMSLock.TLabel", width=1, anchor="e")
+        note.grid(row=1, column=3, columnspan=2, sticky="ew", padx=(self._ppms_px(4), 2))
+        show_trimmed(note, self.ppms_manual_note_var)
+        self.ppms_manual_header = header
         entry(temperature, 1, "Target (K)", self.ppms_temperature_target_var, "Temperature")
         entry(temperature, 2, "Rate (K/min)", self.ppms_temperature_rate_var)
         button(temperature, 4, "Set", self.set_ppms_temperature, "Temperature")
@@ -2021,7 +2168,7 @@ class PPMSPanelView:
                 widget._look_keep = True
             except (AttributeError, TypeError):
                 pass
-        ttk.Label(
+        caption = ttk.Label(
             card,
             text=(
                 "Tick when the sample, ranges, wiring and motor clearance are "
@@ -2031,7 +2178,23 @@ class PPMSPanelView:
             style="PPMSCaption.TLabel",
             wraplength=self._ppms_px(420),
             justify="left",
-        ).grid(row=1, column=0, sticky="w", pady=(self._ppms_px(6), 0))
+        )
+        caption.grid(row=1, column=0, sticky="ew", pady=(self._ppms_px(6), 0))
+        self.ppms_safety_caption = caption
+
+        def rewrap(event, label=caption):
+            # Lines as wide as the card, so the text takes fewer lines
+            # (2026-12-13: it wrapped at half the card's width).
+            width = int(getattr(event, "width", 0) or 0)
+            try:
+                current = int(float(str(label.cget("wraplength") or 0)))
+            except (tk.TclError, ValueError):
+                current = 0
+            if width > 50 and current != width:
+                label.configure(wraplength=width)
+
+        if callable(getattr(caption, "bind", None)):
+            caption.bind("<Configure>", rewrap, add="+")
 
     def _arrange_ppms_connections(self, _event=None) -> None:
         """Instruments and Safe to control go under the table when the page
@@ -2098,6 +2261,15 @@ class PPMSPanelView:
                     kind = child.winfo_class()
                     if getattr(child, "_look_keep", False):
                         continue
+                    # Once only: the Zurich row is built later and the
+                    # page is walked again for it (2026-12-13).
+                    if getattr(child, "_ppms_bigger_done", False):
+                        walk(child)
+                        continue
+                    try:
+                        child._ppms_bigger_done = True
+                    except (AttributeError, TypeError):
+                        pass
                     if kind in ("TLabel", "TButton", "TCheckbutton", "TRadiobutton"):
                         current = str(child.cget("style")) or kind
                         if kind == "TButton" and current in BUTTON_BASE_STYLES:
@@ -2226,7 +2398,34 @@ class PPMSPanelView:
 
     def _ppms_relayout(self) -> None:
         self._ppms_relayout_due = False
+        # Let Tk finish sizing first (a new scan mode adds a row), so the
+        # fit sees the column's new height (2026-12-13).
+        left = getattr(self, "ppms_left_column", None)
+        try:
+            if isinstance(left, tk.Misc):
+                left.update_idletasks()
+        except tk.TclError:
+            pass
         self._fit_ppms_left_column()
+
+    def _fix_ppms_left_width(self, holder, left) -> None:
+        """Fix the left column at the width its cards ask for when they are
+        first built, before any value is filled in.  From then on a long
+        preset name, folder, file name or message cannot change the
+        layout: the column keeps its width and what is too long is cut.
+        The height still follows the window (the holder fills its row)."""
+        if not isinstance(holder, tk.Widget):
+            return  # a page built from stand-ins (tests)
+        try:
+            left.update_idletasks()
+            width = int(left.winfo_reqwidth())
+        except tk.TclError:
+            return
+        if width <= 1:
+            return
+        holder.configure(width=width, height=1)
+        holder.grid_propagate(False)
+        self.ppms_left_width_px = width
 
     def _fit_ppms_left_column(self, _event=None) -> None:
         """A window too short for the left column (a laptop at 125 %
@@ -2422,7 +2621,8 @@ class PPMSPanelView:
             textvariable=self.zurich_harmonic,
             values=(1, 2, 3, "1+2", "1+2+3"),
             state="readonly",
-            width=5,
+            # Wide enough for "1+2+3" (2026-12-13: it showed as "1+2+").
+            width=6,
         )
         self.zurich_harmonic_combo.grid(row=0, column=1)
         self.zurich_harmonic_combo.bind(
