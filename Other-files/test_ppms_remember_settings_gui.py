@@ -11,7 +11,7 @@ What the user asked for, as checked here:
 - the Connections and Measure boxes come back after a restart;
 - a preset saved by "Save…" fills the Scan and Manual boxes when chosen;
 - choosing a preset or restoring never connects, sets or starts anything;
-- a box changed after choosing a preset marks it "(edited)" and the saved
+- a box changed after choosing a preset shows "edited" and the saved
   preset stays as it was until "Save…" with its name is confirmed;
 - a broken settings file is kept aside and reported, never silently lost;
 - a settings file that cannot be written is reported at close, and the old
@@ -130,7 +130,14 @@ class Session:
         log = self.app.log_text.get("1.0", "end-1c")
         self.snapshots[name] = {
             "values": panel._ppms_values(panel._ppms_last_fields()),
-            "preset_shown": panel.ppms_preset_shown_var.get(),
+            # The name in the box, and "(edited)" when "edited" shows
+            # under the row's name.
+            "preset_shown": panel.ppms_preset_shown_var.get()
+            + (
+                f" ({panel.ppms_preset_caption_var.get()})"
+                if panel.ppms_preset_caption_var.get()
+                else ""
+            ),
             "preset_names": list(self.root.tk.splitlist(panel.ppms_preset_combo.cget("values"))),
             "presets_on_disk": self.presets_on_disk(),
             "outer_rows_shown": len(panel.ppms_scan_card.grid_slaves(row=4)),

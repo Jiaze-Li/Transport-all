@@ -1084,7 +1084,7 @@ class PPMSPanelView:
     #   when a scan starts, filled in again on the next start;
     # - presets: the Scan card and Manual card values (what a scan does),
     #   saved under a name only by Save…, filled in by choosing the name.
-    #   Changing a box afterwards marks the name "(edited)"; the preset
+    #   Changing a box afterwards shows "edited" under "Preset"; the preset
     #   changes only by Save… with that name, which asks first.
     #
     # Not remembered: "Safe to control" (confirmed again each time), the
@@ -1262,8 +1262,10 @@ class PPMSPanelView:
     def _build_ppms_preset_row(self, scan, row: int) -> None:
         self.ppms_preset_selected: str | None = None
         self.ppms_preset_shown_var = tk.StringVar(value="")
-        ttk.Label(scan, text="Preset", style="PPMSRowName.TLabel").grid(
-            row=row, column=0, sticky="w", pady=(0, self._ppms_px(6))
+        # "edited" shows small under the row's name, like "sweep" under
+        # "Field (Oe)", so the box itself keeps its room for the name.
+        _name_var, self.ppms_preset_caption_var = self._ppms_row_name(
+            scan, row, "Preset"
         )
         combo = ttk.Combobox(
             scan,
@@ -1326,8 +1328,9 @@ class PPMSPanelView:
         )
 
     def _refresh_ppms_preset_shown(self, *_args) -> None:
-        """The Preset box: the preset's name, "(edited)" after a box was
-        changed, empty when none was chosen or it was deleted."""
+        """The Preset box: the preset's name, empty when none was chosen or
+        it was deleted; "edited" under the row's name after a box was
+        changed."""
         if getattr(self, "_ppms_filling_values", False):
             return
         shown = getattr(self, "ppms_preset_shown_var", None)
@@ -1340,11 +1343,13 @@ class PPMSPanelView:
         name = getattr(self, "ppms_preset_selected", None)
         if name not in names:
             self.ppms_preset_selected = name = None
-        text = "" if name is None else (
-            f"{name} (edited)" if self._ppms_preset_edited(name) else name
-        )
+        text = "" if name is None else name
         if shown.get() != text:
             shown.set(text)
+        caption = getattr(self, "ppms_preset_caption_var", None)
+        edited = name is not None and self._ppms_preset_edited(name)
+        if caption is not None and caption.get() != ("edited" if edited else ""):
+            caption.set("edited" if edited else "")
 
     def _watch_ppms_preset_fields(self) -> None:
         if getattr(self, "ppms_preset_shown_var", None) is None:

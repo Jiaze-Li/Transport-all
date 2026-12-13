@@ -155,7 +155,7 @@ One rule since 2026-11-28 (the same on the four programs):
     when a scan starts; filled in again at the next start.
   - `PPMS_presets.json`: named presets of the Scan and Manual boxes, from the
     Preset row of the Scan card (Save…, Delete, choose to fill in). A box
-    changed after choosing a preset shows "(edited)"; the preset changes only
+    changed after choosing a preset shows "edited" under "Preset"; the preset changes only
     by Save… with its name, which asks before replacing it.
   - Not remembered: "Safe to control", the "After scan: 0 Oe, 300 K" toggle,
     readings and connection states.
