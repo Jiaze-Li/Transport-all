@@ -39,6 +39,10 @@ SETTINGS_FORMAT = 1
 PRESET_NAME_MAX_CHARS = 60
 # The last line of the Preset drop-down; never a preset's name.
 CHOOSE_PRESET_FOLDER = "Choose folder…"
+# The folder and file name of the last scan that started, kept with the
+# last settings so Start can ask when they are unchanged (user, 2026-12-13).
+LAST_RUN_FOLDER_KEY = "last_run.folder"
+LAST_RUN_NAME_KEY = "last_run.file_name"
 
 
 class SettingsError(Exception):
