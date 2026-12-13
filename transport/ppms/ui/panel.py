@@ -1270,7 +1270,9 @@ class PPMSPanelView:
             textvariable=self.ppms_preset_shown_var,
             values=tuple(self._ppms_preset_names()),
             state="readonly",
-            width=10,
+            # Narrow, like the boxes below it, so this row never widens
+            # the card's shared columns.
+            width=6,
         )
         combo.grid(
             row=row, column=1, columnspan=2, sticky="ew", padx=2,
@@ -1287,11 +1289,13 @@ class PPMSPanelView:
         self.ppms_control_widgets.append(combo)
         self.ppms_preset_combo = combo
         save = ttk.Button(
-            scan, text="Save…", style="Compact.TButton", command=self.save_ppms_preset
+            scan, text="Save…", style="Compact.TButton",
+            command=self.save_ppms_preset, width=4,
         )
         save.grid(row=row, column=3, sticky="ew", padx=2, pady=(0, self._ppms_px(6)))
         delete = ttk.Button(
-            scan, text="Delete", style="Compact.TButton", command=self.delete_ppms_preset
+            scan, text="Delete", style="Compact.TButton",
+            command=self.delete_ppms_preset, width=4,
         )
         delete.grid(row=row, column=4, sticky="ew", padx=2, pady=(0, self._ppms_px(6)))
         self.ppms_preset_save_button = save
