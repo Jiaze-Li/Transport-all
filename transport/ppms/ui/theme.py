@@ -1181,6 +1181,45 @@ def draw_nonlocal_series(
             )
         return (0, order.get(base_series_key(series_key), 99), str(series_key))
 
+    def legend_name(series_key):
+        name = series_labels.get(series_key)
+        if name is None:
+            base = base_series_key(series_key)
+            name = (
+                "Keithley 2182A"
+                if base == "2182"
+                else "Zurich MFLI"
+                if base == "mfli"
+                else f"SR830 #{base}"
+            )
+        return name
+
+    # When the legend would run past the plot's right edge, and every name
+    # starts with the same meter (the plot's title names it too), the
+    # legend leaves that word out (2026-12-13: "SR830-1 280.0 K" was cut
+    # at 125 % scaling).
+    legend_shown: dict[str, str] = {}
+    if show_legend:
+        names = []
+        for series_key in sorted(finite_series, key=series_sort_key):
+            name = legend_name(series_key)
+            if finite_series[series_key] and name and name not in names:
+                names.append(name)
+
+        def legend_width(labels):
+            return sum(
+                max(82.0, 22 + _canvas_text_width(canvas, label) + 14) for label in labels
+            )
+
+        firsts = {str(name).split(" ", 1)[0] for name in names}
+        if (
+            len(names) > 1
+            and len(firsts) == 1
+            and all(" " in str(name) for name in names)
+            and left + 8 + legend_width(names) > width - right
+        ):
+            legend_shown = {name: str(name).split(" ", 1)[1] for name in names}
+
     for key in sorted(finite_series, key=series_sort_key):
         rows = finite_series[key]
         if not rows:
@@ -1230,17 +1269,10 @@ def draw_nonlocal_series(
                     outline=outline,
                     width=marker_width,
                 )
-        legend_label = series_labels.get(key)
-        if legend_label is None:
-            legend_label = (
-                "Keithley 2182A"
-                if base_key == "2182"
-                else "Zurich MFLI"
-                if base_key == "mfli"
-                else f"SR830 #{base_key}"
-            )
+        legend_label = legend_name(key)
         if show_legend and legend_label and legend_label not in legend_drawn:
             legend_drawn.add(legend_label)
+            legend_label = legend_shown.get(legend_label, legend_label)
             canvas.create_line(legend_x, 12, legend_x + 18, 12, fill=color, width=2)
             if series_markers:
                 marker = (
