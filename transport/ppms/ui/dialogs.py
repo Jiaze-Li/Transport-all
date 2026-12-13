@@ -326,13 +326,17 @@ def show_trimmed(label, variable) -> None:
     if not isinstance(label, tk.Widget):
         label.configure(textvariable=variable)
         return
-    spec = (
-        str(label.cget("font"))
-        or ttk.Style(label).lookup(label.winfo_class(), "font")
-        or "TkDefaultFont"
-    )
-
     def measure(text: str) -> int:
+        # The label's own font, else its style's (which can change with a
+        # reading's tone), else its class's.
+        spec = str(label.cget("font"))
+        if not spec:
+            style = ttk.Style(label)
+            spec = (
+                str(style.lookup(str(label.cget("style") or label.winfo_class()), "font"))
+                or str(style.lookup(label.winfo_class(), "font"))
+                or "TkDefaultFont"
+            )
         return int(label.tk.call("font", "measure", spec, "-displayof", label, text))
 
     def refresh(*_args) -> None:

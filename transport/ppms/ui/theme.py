@@ -534,17 +534,37 @@ def _photo(root, pixels):
     return image
 
 
+def square_rectangle_rows(fill: str, border: str) -> list[list[str]]:
+    """The pixels of a small square card or button: a 1 px border round
+    the fill, with square corners (user, 2026-12-13: no rounded corners;
+    they cost Windows time to draw)."""
+    return [
+        [border, border, border],
+        [border, fill, border],
+        [border, border, border],
+    ]
+
+
 def _rounded_image(root, radius, fill, border, outside):
+    if int(radius) <= 0:
+        return _photo(root, widen_center(square_rectangle_rows(fill, border), (1, 1, 1, 1)))
     radius = max(2, int(radius))
     pixels = [row[1:-1].split(" ") for row in rounded_rectangle_rows(radius, fill, border, outside)]
     edge = radius + 1
     return _photo(root, widen_center(pixels, (edge, edge, edge, edge)))
 
 
-def configure_rounded_look(root, style, card_radius: int = 9, button_radius: int = 6) -> bool:
-    """White rounded cards and flat rounded buttons, drawn with small image
-    elements (ttk has no rounded corners of its own).  Returns False, with
-    the plain flat look left in place, when Tk cannot make the images."""
+def _element_edge(radius) -> int:
+    """The width of an image element's fixed edge: 1 px when square."""
+    return 1 if int(radius) <= 0 else max(2, int(radius)) + 1
+
+
+def configure_rounded_look(root, style, card_radius: int = 0, button_radius: int = 0) -> bool:
+    """White cards and flat buttons, drawn with small image elements.
+    A radius of 0 (the default since 2026-12-13, user: rounded corners
+    are a burden on Windows) gives square corners; a positive radius
+    rounds them.  Returns False, with the plain flat look left in place,
+    when Tk cannot make the images."""
     colors = THEME_COLORS
     try:
         keep = root.__dict__.setdefault("_look_images", [])
@@ -560,10 +580,10 @@ def configure_rounded_look(root, style, card_radius: int = 9, button_radius: int
             keep.extend(image for _state, image in images)
             default = images[0][1]
             specs = [(state, image) for state, image in images[1:]]
-            border = max(2, int(radius)) + 1
+            border = _element_edge(radius)
             # width/height: the small size it had before its middle was
             # widened, so a button does not grow with the image.
-            small = 2 * max(2, int(radius)) + 3
+            small = 3 if int(radius) <= 0 else 2 * max(2, int(radius)) + 3
             style.element_create(
                 name, "image", default, *specs, border=border, sticky="nsew",
                 padding=2, width=small, height=small,
@@ -804,19 +824,14 @@ def calculate_window_layout(root: tk.Tk):
         taskbar_reserve = 42
     usable_height = max(400, screen_height - taskbar_reserve)
     edge = max(4, int(round(min(screen_width, screen_height) * 0.008)))
-    gap = max(6, int(round(WINDOW_GAP)))
+    # The PPMS program has no camera window beside it: it opens as wide as
+    # the screen, so the plots get the room and nothing on its pages needs
+    # scrolling (user, 2026-12-13).  "camera" is kept for older callers.
     wide_split = screen_width >= 1700
-    if wide_split:
-        control_width = int(round(screen_width * CONTROL_WIDTH_FRACTION))
-        control_width = max(720, min(control_width, screen_width - 620 - gap))
-        control_x = max(edge, screen_width - control_width - edge)
-        camera_x = edge
-        camera_width = max(600, control_x - gap - camera_x)
-    else:
-        control_x = edge
-        camera_x = edge
-        control_width = max(480, screen_width - 2 * edge)
-        camera_width = control_width
+    control_x = edge
+    camera_x = edge
+    control_width = max(480, screen_width - 2 * edge)
+    camera_width = control_width
     window_height = max(380, usable_height - edge)
     ui_scale = _clamp(
         min(control_width / 960.0, window_height / 1000.0), 0.72, 1.18
@@ -962,6 +977,21 @@ def draw_plot_grid(canvas, left, top, plot_width, plot_height) -> None:
         )
 
 
+def _canvas_text_width(canvas, text: str) -> float:
+    """The width of a canvas text in the canvas's default font."""
+    try:
+        return float(canvas.tk.call("font", "measure", "TkDefaultFont", "-displayof", canvas, text))
+    except Exception:
+        return 7.0 * len(str(text))
+
+
+def _canvas_line_height(canvas) -> float:
+    try:
+        return float(canvas.tk.call("font", "metrics", "TkDefaultFont", "-displayof", canvas, "-linespace"))
+    except Exception:
+        return 14.0
+
+
 def draw_nonlocal_series(
     canvas,
     series,
@@ -1075,24 +1105,46 @@ def draw_nonlocal_series(
     else:
         x_min, x_max, x_ticks, x_tick_step = nice_linear_ticks(min(xs), max(xs))
     y_min, y_max, y_ticks, y_tick_step = nice_linear_ticks(min(ys), max(ys))
-    for tick_index, x_value in enumerate(x_ticks):
-        x = left + (x_value - x_min) / (x_max - x_min) * plot_width
+    x_positions = [
+        left + (x_value - x_min) / (x_max - x_min) * plot_width for x_value in x_ticks
+    ]
+    for x in x_positions:
         canvas.create_line(x, top + plot_height, x, top + plot_height + 4)
-        if not hide_x_labels:
+    if not hide_x_labels and x_positions:
+        texts = [format_nice_tick(x_value, x_tick_step) for x_value in x_ticks]
+        last = len(texts) - 1
+
+        def span(index):
+            # The first label starts at its tick, the last ends at its
+            # tick, the others are centred on theirs.
+            width = _canvas_text_width(canvas, texts[index])
+            x = x_positions[index]
+            if index == 0:
+                return x, x + width
+            if index == last:
+                return x - width, x
+            return x - width / 2, x + width / 2
+
+        # Every n-th label, the fewest that do not run into each other
+        # (2026-12-13: "-15000" and "-10000" were drawn over each other).
+        every = 1
+        while every < len(texts):
+            chosen = list(range(0, len(texts), every))
+            spans = [span(index) for index in chosen]
+            if all(a[1] + 6 <= b[0] for a, b in zip(spans, spans[1:])):
+                break
+            every += 1
+        for index in range(0, len(texts), every):
             canvas.create_text(
-                x,
+                x_positions[index],
                 top + plot_height + 15,
-                text=format_nice_tick(x_value, x_tick_step),
-                anchor=(
-                    "w"
-                    if tick_index == 0
-                    else "e"
-                    if tick_index == len(x_ticks) - 1
-                    else "center"
-                ),
+                text=texts[index],
+                anchor="w" if index == 0 else "e" if index == last else "center",
             )
     spacing = plot_height / max(1, len(y_ticks) - 1)
-    label_every = max(1, math.ceil(16.0 / spacing)) if spacing > 0 else 1
+    # A label every few ticks when the ticks are closer than a text line.
+    line_height = _canvas_line_height(canvas) + 2
+    label_every = max(1, math.ceil(line_height / spacing)) if spacing > 0 else 1
     for index, y_value in enumerate(reversed(y_ticks)):
         y = top + (y_max - y_value) / (y_max - y_min) * plot_height
         canvas.create_line(left - 4, y, left, y)

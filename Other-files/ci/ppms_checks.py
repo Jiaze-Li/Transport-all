@@ -23,6 +23,7 @@ import time
 import sys
 import tkinter as tk
 import tkinter.font
+import tkinter.ttk
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -32,6 +33,8 @@ SCREENS = (  # (screen width, height, window width or 0 for the program's own)
     (2560, 1440, 2000),  # the lab PC, window widened by hand
     (2560, 1440, 0),     # the lab PC, the program's default window
     (1920, 1080, 0),
+    (1536, 864, 0),      # a 1920x1080 laptop at 125 % scaling, as a program
+                         # that leaves the scaling to Windows sees it
     (1600, 1586, 0),
 )
 PAGES = ("Connections", "Measure", "Log")
@@ -63,7 +66,10 @@ def build(module, screen_w, screen_h, window_w):
     if tuple(app.window_layout["screen"]) != (screen_w, screen_h):
         raise RuntimeError(f"the emulated {screen_w}x{screen_h} screen did not reach the window layout")
     width = window_w or app.window_layout["control"][0]
-    root.geometry(f"{width}x1300+0+0")
+    # As tall as the program's window when it is maximized: the screen less
+    # the taskbar and the window's own title bar.
+    height = max(300, int(app.window_layout["usable_height"]) - 40)
+    root.geometry(f"{width}x{height}+0+0")
     root.update()
     return root, app, app.notebook
 
@@ -78,6 +84,30 @@ def show(root, notebook, name):
     raise KeyError(name)
 
 
+def widget_font(widget):
+    """The font the widget draws in: its own, else its style's, else its
+    class's (a ttk widget's font option is empty when the style sets it)."""
+    spec = ""
+    try:
+        if "font" in widget.keys():
+            spec = str(widget.cget("font"))
+        if not spec:
+            style = tk.ttk.Style(widget)
+            name = str(widget.cget("style")) if "style" in widget.keys() else ""
+            spec = str(style.lookup(name or widget.winfo_class(), "font") or "")
+            if not spec:
+                spec = str(style.lookup(widget.winfo_class(), "font") or "")
+    except tk.TclError:
+        spec = ""
+    try:
+        return tkinter.font.nametofont(spec or "TkDefaultFont")
+    except (tk.TclError, KeyError):
+        try:
+            return tkinter.font.Font(root=widget, font=spec)
+        except tk.TclError:
+            return tkinter.font.nametofont("TkDefaultFont")
+
+
 def text_fits(widget):
     try:
         text = widget.cget("text")
@@ -85,10 +115,7 @@ def text_fits(widget):
         return True
     if not text or ("textvariable" in widget.keys() and str(widget.cget("textvariable"))):
         return True
-    try:
-        font = tkinter.font.nametofont(str(widget.cget("font")) or "TkDefaultFont")
-    except (tk.TclError, KeyError):
-        font = tkinter.font.nametofont("TkDefaultFont")
+    font = widget_font(widget)
     slack = {"TButton": 10, "TCheckbutton": 22, "TLabel": 0}.get(widget.winfo_class(), 0)
     # Text with a wrap width shows in full on several lines, as long as the
     # wrap width fits the widget.
@@ -108,8 +135,41 @@ def text_fits(widget):
     return longest <= widget.winfo_width() - slack
 
 
+def entry_text(widget):
+    try:
+        return str(widget.get())
+    except (tk.TclError, AttributeError):
+        return ""
+
+
+def entry_fits(widget):
+    """Whether the text in an entry or drop-down shows whole: the box's
+    width less its frame, padding and (for a drop-down) the arrow."""
+    text = entry_text(widget)
+    if not text:
+        return True
+    font = widget_font(widget)
+    if widget.winfo_class() == "TEntry" and not str(widget.cget("font")):
+        font = tkinter.font.nametofont("TkTextFont")
+    extra = 8 + (int(widget.winfo_height()) if widget.winfo_class() == "TCombobox" else 0)
+    return font.measure(text) <= widget.winfo_width() - extra
+
+
+def hidden_on_measure(panel):
+    """Measure-page text left out to save height (should be none)."""
+    hidden = []
+    captions = list(getattr(panel, "ppms_manual_captions", []) or [])
+    if captions and not captions[0].winfo_ismapped():
+        hidden.append("Manual captions")
+    line = getattr(panel, "ppms_save_preview_label", None)
+    if line is not None and not line.winfo_ismapped():
+        hidden.append("save hint line")
+    return hidden
+
+
 def inspect(tab):
     right = tab.winfo_rootx() + tab.winfo_width()
+    bottom = tab.winfo_rooty() + tab.winfo_height()
     clipped, cut, pairs = [], [], []
 
     def walk(widget):
@@ -119,6 +179,12 @@ def inspect(tab):
                 if over > 1:
                     label = child.cget("text") if "text" in child.keys() else ""
                     clipped.append(f"{child.winfo_class()}[{str(label)[:24]}] over by {over}px")
+                under = child.winfo_rooty() + child.winfo_height() - bottom
+                if under > 1:
+                    label = child.cget("text") if "text" in child.keys() else ""
+                    clipped.append(f"{child.winfo_class()}[{str(label)[:24]}] below by {under}px")
+                if child.winfo_class() in ("TEntry", "TCombobox") and not entry_fits(child):
+                    cut.append(f"box: {entry_text(child)[:28]}")
                 if child.winfo_class() in ("TButton", "TCheckbutton", "TLabel") and not text_fits(child):
                     cut.append(str(child.cget("text"))[:28])
                 if getattr(child, "zurich_chooser", False) is True:
@@ -268,10 +334,15 @@ def main():
                 tab = show(root, notebook, name)
                 clipped, cut, pairs = inspect(tab)
                 marker = "note" if clipped or cut else "ok  "
-                print(f"  {marker} {name:5s} layouts {pairs} | clipped {clipped or 'none'} | text cut {cut or 'none'}")
-                if args.shots and screen_w == 2560:
+                hidden = hidden_on_measure(panel) if name == "Measure" else []
+                if hidden:
+                    marker = "note"
+                print(f"  {marker} {name:5s} layouts {pairs} | clipped {clipped or 'none'} | text cut {cut or 'none'}"
+                      f" | hidden {hidden or 'none'}")
+                if args.shots and screen_h != 1586:
                     args.shots.mkdir(parents=True, exist_ok=True)
-                    shot = args.shots / f"{name}_{root.winfo_width()}px.png"
+                    size = f"{screen_w}x{screen_h}_{root.winfo_width()}x{root.winfo_height()}"
+                    shot = args.shots / f"{name}_{size}.png"
                     print(f"       screenshot: {screenshot(root, tab, shot)}")
                     if name == "Measure":
                         # Connections is its own page now; its pictures come with the pages.
@@ -282,11 +353,15 @@ def main():
                             panel.ppms_scan_mode_combo.event_generate("<<ComboboxSelected>>")
                             root.update()
                             if mode == "Field+Temperature":
-                                shot = args.shots / f"Measure_Field-Temperature-mode_{root.winfo_width()}px.png"
+                                m_clipped, m_cut, _pairs = inspect(tab)
+                                m_hidden = hidden_on_measure(panel)
+                                print(f"       Field+Temperature | clipped {m_clipped or 'none'} | "
+                                      f"text cut {m_cut or 'none'} | hidden {m_hidden or 'none'}")
+                                shot = args.shots / f"Measure_Field-Temperature-mode_{size}.png"
                                 print(f"       screenshot: {screenshot(root, tab, shot)}")
                                 # The Preset row with a preset chosen (2026-12-12),
                                 # saved to a folder of its own for the picture.
-                                shot = args.shots / f"Measure_preset-chosen_{root.winfo_width()}px.png"
+                                shot = args.shots / f"Measure_preset-chosen_{size}.png"
                                 print(f"       screenshot: {preset_shot(root, app, tab, shot)}")
             shown = app.log_text.get("1.0", "end")
             if "PPMS checks: the log page shows this line" not in shown:

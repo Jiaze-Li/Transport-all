@@ -339,14 +339,14 @@ class AppShell:
         )
 
     def _configure_flat_look(self, style, palette, family, size, small) -> None:
-        """The mockup's details on top of the base styles: rounded white
-        cards, rounded flat buttons, light checkboxes, separators and tabs,
+        """The mockup's details on top of the base styles: square white
+        cards, flat buttons, light checkboxes, separators and tabs,
         and plot titles above their plot cards."""
         colors = THEME_COLORS
         px = self._ui_px
-        rounded = configure_rounded_look(
-            self.root, style, card_radius=px(9, 4), button_radius=px(6, 3)
-        )
+        # Square corners: rounded ones cost Windows time to draw and the
+        # user asked for none (2026-12-13).
+        rounded = configure_rounded_look(self.root, style, card_radius=0, button_radius=0)
         self.ui_rounded_look = rounded
         # A titled card (a plot, the helium history): the title inside the
         # white card at its top left.  ttk puts a label that is not outside

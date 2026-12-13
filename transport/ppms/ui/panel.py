@@ -394,6 +394,9 @@ class PPMSPanelView:
         tab.columnconfigure(0, weight=1)
         self._build_ui()
         self._build_zurich_ui()
+        # The Zurich row is built after the Connections page got its larger
+        # type: give it the same (2026-12-13: it showed one size smaller).
+        self._ppms_bigger_fonts(getattr(self, "ppms_connections_column", None))
         self._ui_built = True
         self._watch_ppms_preset_fields()
         self.restore_ppms_last_settings()
@@ -586,7 +589,7 @@ class PPMSPanelView:
             "PPMSMetricValue.TLabel",
             background=surface,
             foreground=colors["text"],
-            font=(family, size + 7, "bold"),
+            font=(family, size + 5, "bold"),
         )
         for tone, color in PPMS_METRIC_TONE_COLORS.items():
             style.configure(
@@ -765,13 +768,15 @@ class PPMSPanelView:
     # --- the readings row ---
 
     def _build_ppms_metrics_row(self, outer) -> None:
-        # One white band the full width of the window, six equal cells:
-        # the title, the reading large, and a short coloured line under it.
+        # One white band the full width of the window, six equal cells of
+        # two lines each: the title with its short coloured status beside
+        # it, then the reading large under them (user, 2026-12-13: one page
+        # with nothing hidden, so the band gives its third line to the plots).
         strip = ttk.LabelFrame(
             outer,
             text="",
             style="Strip.TLabelframe",
-            padding=(self._ppms_px(24), self._ppms_px(8), self._ppms_px(24), self._ppms_px(10)),
+            padding=(self._ppms_px(20), self._ppms_px(4), self._ppms_px(20), self._ppms_px(5)),
         )
         strip.grid(row=0, column=0, columnspan=2, sticky="ew")
         self.ppms_metrics_frame = strip
@@ -793,30 +798,37 @@ class PPMSPanelView:
                 row=0,
                 column=column,
                 sticky="nsew",
-                padx=(0 if column == 0 else self._ppms_px(20), 0),
+                padx=(0 if column == 0 else self._ppms_px(16), 0),
             )
-            cell.columnconfigure(0, weight=1)
+            cell.columnconfigure(1, weight=1)
             ttk.Label(cell, text=title, style="PPMSMetricTitle.TLabel").grid(
                 row=0, column=0, sticky="w"
             )
             value = tk.StringVar(value="--")
-            ttk.Label(
+            value_label = ttk.Label(
                 cell, textvariable=value, style="PPMSMetricValue.TLabel", width=1
-            ).grid(row=1, column=0, sticky="ew")
+            )
+            # The Scan count shares its line with the progress bar.
+            if key == "scan":
+                value_label.configure(width=9)
+                value_label.grid(row=1, column=0, sticky="w")
+            else:
+                value_label.grid(row=1, column=0, columnspan=2, sticky="ew")
             sub = tk.StringVar(value="")
             sub_shown = ttk.Label(cell, style="PPMSMetricMuted.TLabel", width=1)
-            sub_shown.grid(row=2, column=0, sticky="ew")
+            sub_shown.grid(row=0, column=1, sticky="ew", padx=(self._ppms_px(8), 0))
             show_trimmed(sub_shown, sub)
             self.ppms_metric_cells[key] = (cell, value, sub, sub_shown)
         scan_cell = self.ppms_metric_cells["scan"][0]
         self.ppms_field_scan_progress = ttk.Progressbar(
             scan_cell, mode="determinate", maximum=1, style="Thin.Horizontal.TProgressbar"
         )
+        # Beside the count, so the Scan cell keeps the band's two lines.
         self.ppms_field_scan_progress.grid(
-            row=3, column=0, sticky="ew", pady=(self._ppms_px(4), 0)
+            row=1, column=1, sticky="ew", padx=(self._ppms_px(8), 0)
         )
         # The scan's status is the cell's short line when no time is left
-        # to show, so every cell keeps the same three lines.
+        # to show, so every cell keeps the same two lines.
         self.ppms_scan_status_label = self.ppms_metric_cells["scan"][3]
         helium_cell = self.ppms_metric_cells["helium"][0]
         for widget in (helium_cell, *helium_cell.winfo_children()):
@@ -841,8 +853,9 @@ class PPMSPanelView:
                     key, *(str(variable.get()) for variable in variables)
                 )
                 value.set(shown)
-                sub.set(detail)
+                # The tone first: the short line is fitted in its font.
                 label.configure(style=f"PPMSMetric{tone}.TLabel")
+                sub.set(detail)
 
             for variable in variables:
                 variable.trace_add("write", refresh)
@@ -2144,7 +2157,7 @@ class PPMSPanelView:
                 widget._look_keep = True
             except (AttributeError, TypeError):
                 pass
-        ttk.Label(
+        caption = ttk.Label(
             card,
             text=(
                 "Tick when the sample, ranges, wiring and motor clearance are "
@@ -2154,7 +2167,23 @@ class PPMSPanelView:
             style="PPMSCaption.TLabel",
             wraplength=self._ppms_px(420),
             justify="left",
-        ).grid(row=1, column=0, sticky="w", pady=(self._ppms_px(6), 0))
+        )
+        caption.grid(row=1, column=0, sticky="ew", pady=(self._ppms_px(6), 0))
+        self.ppms_safety_caption = caption
+
+        def rewrap(event, label=caption):
+            # Lines as wide as the card, so the text takes fewer lines
+            # (2026-12-13: it wrapped at half the card's width).
+            width = int(getattr(event, "width", 0) or 0)
+            try:
+                current = int(float(str(label.cget("wraplength") or 0)))
+            except (tk.TclError, ValueError):
+                current = 0
+            if width > 50 and current != width:
+                label.configure(wraplength=width)
+
+        if callable(getattr(caption, "bind", None)):
+            caption.bind("<Configure>", rewrap, add="+")
 
     def _arrange_ppms_connections(self, _event=None) -> None:
         """Instruments and Safe to control go under the table when the page
@@ -2221,6 +2250,15 @@ class PPMSPanelView:
                     kind = child.winfo_class()
                     if getattr(child, "_look_keep", False):
                         continue
+                    # Once only: the Zurich row is built later and the
+                    # page is walked again for it (2026-12-13).
+                    if getattr(child, "_ppms_bigger_done", False):
+                        walk(child)
+                        continue
+                    try:
+                        child._ppms_bigger_done = True
+                    except (AttributeError, TypeError):
+                        pass
                     if kind in ("TLabel", "TButton", "TCheckbutton", "TRadiobutton"):
                         current = str(child.cget("style")) or kind
                         if kind == "TButton" and current in BUTTON_BASE_STYLES:
@@ -2564,7 +2602,8 @@ class PPMSPanelView:
             textvariable=self.zurich_harmonic,
             values=(1, 2, 3, "1+2", "1+2+3"),
             state="readonly",
-            width=5,
+            # Wide enough for "1+2+3" (2026-12-13: it showed as "1+2+").
+            width=6,
         )
         self.zurich_harmonic_combo.grid(row=0, column=1)
         self.zurich_harmonic_combo.bind(
