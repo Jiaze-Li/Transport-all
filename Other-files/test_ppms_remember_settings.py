@@ -101,3 +101,98 @@ class FillOnlyWhatFits(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StartAsksWhenTheSavePlaceIsUnchanged(unittest.TestCase):
+    """Start asks (No by default) when the folder and the file name are the
+    ones of the last run, presets or not (user, 2026-12-13)."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.settings = Path(self._tmp.name)
+
+    def page(self):
+        page = Page(self, mode="Current", main_row=("0.5", "1", "0.5"))
+        page.panel.shell.settings_store = PPMSSettingsStore(self.settings)
+        page.panel.ppms_save_folder_var.set(page.folder.name)
+        return page
+
+    def start(self, page, name, answer=True):
+        """Start with the folder already on the card; True when the
+        unchanged-place question came up."""
+        page.panel.state.run_folder = None
+        asked = []
+        same = page.panel._ppms_same_save_place
+
+        def spy():
+            asked.append(same())
+            return asked[-1]
+        with mock.patch.object(page.panel, "_ppms_same_save_place", spy), \
+                mock.patch.object(panel_mod.messagebox, "showwarning"):
+            page.start(name, answer=answer)
+        return asked == [True]
+
+    def test_first_run_is_not_asked(self):
+        page = self.page()
+        self.assertFalse(self.start(page, "run1"))
+        self.assertIsNotNone(page.panel.state.run_folder, "the scan started")
+
+    def test_same_folder_and_name_asks_and_no_does_not_start(self):
+        page = self.page()
+        self.start(page, "run1")
+        self.assertTrue(self.start(page, "run1", answer=False))
+        self.assertIsNone(page.panel.state.run_folder, "No: the scan did not start")
+        self.assertIn(
+            "change the folder or file name first",
+            page.panel.ppms_field_scan_status_var.get(),
+        )
+
+    def test_same_folder_and_name_yes_starts(self):
+        page = self.page()
+        self.start(page, "run1")
+        self.assertTrue(self.start(page, "run1"))
+        self.assertIsNotNone(page.panel.state.run_folder, "Yes: the scan started")
+
+    def test_a_new_name_or_folder_is_not_asked(self):
+        page = self.page()
+        self.start(page, "run1")
+        self.assertFalse(self.start(page, "run2"))
+        self.assertIsNotNone(page.panel.state.run_folder)
+        other = tempfile.TemporaryDirectory()
+        self.addCleanup(other.cleanup)
+        page.panel.ppms_save_folder_var.set(other.name)
+        self.assertFalse(self.start(page, "run2"))
+
+    def test_the_question_says_what_is_unchanged_and_defaults_to_no(self):
+        panel = self.page().panel
+        panel.ppms_last_run_place = (panel.ppms_save_folder_var.get(), "run1")
+        panel.ppms_file_name_var.set(" run1 ")
+        with mock.patch.object(panel_mod.messagebox, "askyesno", return_value=False) as ask:
+            self.assertFalse(panel._ppms_confirm_new_save_place())
+        title, text = ask.call_args.args[:2]
+        self.assertEqual(title, "Folder and file name not changed")
+        self.assertIn("same as the last run", text)
+        self.assertIn("File name: run1", text)
+        self.assertTrue(text.endswith("Start anyway?"))
+        self.assertEqual(ask.call_args.kwargs.get("default"), "no")
+        panel.ppms_file_name_var.set("run2")
+        with mock.patch.object(panel_mod.messagebox, "askyesno") as ask:
+            self.assertTrue(panel._ppms_confirm_new_save_place())
+        ask.assert_not_called()
+
+    def test_the_last_run_is_remembered_across_sessions(self):
+        page = self.page()
+        self.start(page, "run1")
+        values = json.loads(
+            (self.settings / LAST_SETTINGS_FILENAME).read_text(encoding="utf-8")
+        )["values"]
+        self.assertEqual(values["last_run.file_name"], "run1")
+        later = Page(self, mode="Current", main_row=("0.5", "1", "0.5"))
+        later.panel.shell.settings_store = PPMSSettingsStore(self.settings)
+        later.panel.restore_ppms_last_settings()
+        later.panel.ppms_save_folder_var.set(page.folder.name)
+        later.panel.ppms_file_name_var.set("run1")
+        self.assertTrue(later.panel._ppms_same_save_place())
+        later.panel.ppms_file_name_var.set("run2")
+        self.assertFalse(later.panel._ppms_same_save_place())

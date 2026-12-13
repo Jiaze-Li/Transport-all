@@ -114,6 +114,8 @@ from transport.ppms.protocol import (
 from transport.ppms.state import PPMS_DEFAULT_RESOURCES, PPMSAppState
 from transport.ppms.settings import (
     CHOOSE_PRESET_FOLDER,
+    LAST_RUN_FOLDER_KEY,
+    LAST_RUN_NAME_KEY,
     PPMSSettingsStore,
     PRESET_NAME_MAX_CHARS,
     SettingsError,
@@ -1587,6 +1589,10 @@ class PPMSPanelView:
                 )
             if warning:
                 store.warnings.append(warning)
+        run_folder = values.get(LAST_RUN_FOLDER_KEY)
+        run_name = values.get(LAST_RUN_NAME_KEY)
+        if isinstance(run_folder, str) and isinstance(run_name, str):
+            self.ppms_last_run_place = (run_folder, run_name)
         name = values.get("preset.selected")
         if isinstance(name, str) and name in store.presets:
             self.ppms_preset_selected = name
@@ -1620,6 +1626,9 @@ class PPMSPanelView:
         name = getattr(self, "ppms_preset_selected", None)
         if name:
             values["preset.selected"] = name
+        last_run = getattr(self, "ppms_last_run_place", None)
+        if last_run:
+            values[LAST_RUN_FOLDER_KEY], values[LAST_RUN_NAME_KEY] = last_run
         if Path(store.preset_folder) != Path(store.directory):
             values["preset.folder"] = str(store.preset_folder)
         elif getattr(self, "ppms_preset_folder_missing", None):
@@ -1630,6 +1639,44 @@ class PPMSPanelView:
             self.shell.thread_log(f"PPMS settings not saved: {error}")
             return str(error)
         return None
+
+    def _ppms_same_save_place(self) -> bool:
+        """The folder and the file name on the Scan card are the ones of the
+        last scan that started (this session or, from the last settings, an
+        earlier one).  Presets play no part (user, 2026-12-13)."""
+        last = getattr(self, "ppms_last_run_place", None)
+        folder = getattr(self, "ppms_save_folder_var", None)
+        name = getattr(self, "ppms_file_name_var", None)
+        if not last or folder is None or name is None:
+            return False
+        folder_text = str(folder.get()).strip()
+        if not folder_text:
+            return False
+
+        def same_folder(a: str, b: str) -> bool:
+            return os.path.normcase(os.path.normpath(a)) == os.path.normcase(
+                os.path.normpath(b)
+            )
+
+        return same_folder(folder_text, last[0]) and str(name.get()).strip() == last[1]
+
+    def _ppms_confirm_new_save_place(self) -> bool:
+        """At Start: when the folder and the file name are unchanged since
+        the last run, ask before starting (No is the default)."""
+        if not self._ppms_same_save_place():
+            return True
+        folder, name = self.ppms_last_run_place
+        return bool(
+            messagebox.askyesno(
+                "Folder and file name not changed",
+                "The folder and file name are the same as the last run:\n\n"
+                f"Folder: {folder}\nFile name: {name}\n\n"
+                "Start anyway?",
+                icon="warning",
+                default="no",
+                parent=self.root,
+            )
+        )
 
     def _ppms_chosen_folder(self) -> str:
         folder = getattr(self, "ppms_save_folder_var", None)
@@ -5500,6 +5547,11 @@ class PPMSPanelView:
         else:
             field_end = f"the field is not commanded (the CSV's target_field_oe is the field read now, {fixed_field:g} Oe)"
         end_line = f"\n\nAt every end (completed, stopped or failed) the 6221 is switched off and read back as off. The temperature and the angle stay where the scan left them; {field_end}."
+        if not self._ppms_confirm_new_save_place():
+            self.ppms_field_scan_status_var.set(
+                f"{mode} scan not started: change the folder or file name first"
+            )
+            return
         if not ask_scan_start(
             self.root,
             "PPMS scan time estimate",
@@ -5594,6 +5646,11 @@ class PPMSPanelView:
             return
         self.state.run_recorder = recorder
         self.state.run_folder = recorder.directory
+        if page_folder is not None and page_name is not None:
+            self.ppms_last_run_place = (
+                str(page_folder.get()).strip(),
+                str(page_name.get()).strip(),
+            )
         # The settings of a scan that starts are the last settings, in case
         # the program does not close normally (user, 2026-12-12).
         settings_error = self.save_ppms_last_settings()
