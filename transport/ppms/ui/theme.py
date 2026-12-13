@@ -1207,16 +1207,17 @@ def draw_nonlocal_series(
                 names.append(name)
 
         def legend_width(labels):
-            return sum(
-                max(82.0, 22 + _canvas_text_width(canvas, label) + 14) for label in labels
-            )
+            # As drawn below: each item at least 82 px on, the last one
+            # ending at its text.
+            widths = [22 + _canvas_text_width(canvas, label) for label in labels]
+            return sum(max(82.0, w + 14) for w in widths[:-1]) + (widths[-1] if widths else 0)
 
         firsts = {str(name).split(" ", 1)[0] for name in names}
         if (
             len(names) > 1
             and len(firsts) == 1
             and all(" " in str(name) for name in names)
-            and left + 8 + legend_width(names) > width - right
+            and left + 8 + legend_width(names) > width - 4
         ):
             legend_shown = {name: str(name).split(" ", 1)[1] for name in names}
 

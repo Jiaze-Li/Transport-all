@@ -969,15 +969,20 @@ class PPMSPanelView:
             self._ppms_scan_entry(field_range_frame, 0, column, var)
         self.ppms_outer_field_range_frame = field_range_frame
 
-        for column, text in enumerate(("Settle (s)", "Acquire (s)"), 1):
-            ttk.Label(scan, text=text, style="PPMSCaption.TLabel").grid(
-                row=5, column=column, sticky="w", padx=2, pady=(4, 0)
-            )
+        # Each point: the two boxes, with what they are beside them (one
+        # line, not a caption line over them: 2026-12-13, one page at 125 %).
         ttk.Label(scan, text="Each point", style="PPMSRowName.TLabel").grid(
-            row=6, column=0, sticky="w"
+            row=6, column=0, sticky="w", pady=(self._ppms_px(3), 0)
         )
-        self._ppms_scan_entry(scan, 6, 1, self.ppms_field_scan_stable_var)
-        self._ppms_scan_entry(scan, 6, 2, self.ppms_acquisition_time_var)
+        settle = self._ppms_scan_entry(scan, 6, 1, self.ppms_field_scan_stable_var)
+        acquire = self._ppms_scan_entry(scan, 6, 2, self.ppms_acquisition_time_var)
+        for widget in (settle, acquire):
+            widget.grid_configure(pady=(self._ppms_px(3), 1))
+        attach_tooltip(settle, "Settle (s)")
+        attach_tooltip(acquire, "Acquire (s)")
+        ttk.Label(
+            scan, text="← Settle, Acquire (s)", style="PPMSCaption.TLabel"
+        ).grid(row=6, column=3, columnspan=2, sticky="w", padx=2, pady=(self._ppms_px(3), 0))
 
         self._build_ppms_save_box(scan)
 
@@ -1653,22 +1658,12 @@ class PPMSPanelView:
         manual.grid(row=1, column=0, sticky="nsew", pady=(self._ppms_px(8), 0))
         manual.columnconfigure(0, weight=1)
         self.ppms_manual_card = manual
-        header = ttk.Frame(manual)
-        header.grid(row=0, column=0, sticky="ew")
-        header.columnconfigure(1, weight=1)
-        ttk.Label(header, text="Manual", style="PPMSCardTitle.TLabel").grid(
-            row=0, column=0, sticky="w"
-        )
-        self.ppms_manual_note_var = tk.StringVar(value="")
-        note = ttk.Label(header, style="PPMSLock.TLabel", width=1, anchor="e")
-        note.grid(row=0, column=1, sticky="ew", padx=(self._ppms_px(8), 0))
-        show_trimmed(note, self.ppms_manual_note_var)
-        self.ppms_manual_header = header
 
         def row_frame(row: int, name: str):
-            ttk.Separator(manual, orient="horizontal").grid(
-                row=2 * row - 1, column=0, sticky="ew", pady=(self._ppms_px(3), 0)
-            )
+            if row > 1:
+                ttk.Separator(manual, orient="horizontal").grid(
+                    row=2 * row - 1, column=0, sticky="ew", pady=(self._ppms_px(3), 0)
+                )
             frame = ttk.Frame(manual)
             frame.grid(row=2 * row, column=0, sticky="nsew")
             manual.rowconfigure(2 * row, weight=1)
@@ -1711,6 +1706,19 @@ class PPMSPanelView:
             return widget
 
         temperature = row_frame(1, "Temp")
+        # The card's title and its lock note share the first row's caption
+        # line (the label column and the two button columns are free there),
+        # so the card has no title line of its own (2026-12-13: one page at
+        # 125 % with every caption shown).
+        header = temperature
+        ttk.Label(header, text="Manual", style="PPMSCardTitle.TLabel").grid(
+            row=1, column=0, sticky="w"
+        )
+        self.ppms_manual_note_var = tk.StringVar(value="")
+        note = ttk.Label(header, style="PPMSLock.TLabel", width=1, anchor="e")
+        note.grid(row=1, column=3, columnspan=2, sticky="ew", padx=(self._ppms_px(4), 2))
+        show_trimmed(note, self.ppms_manual_note_var)
+        self.ppms_manual_header = header
         entry(temperature, 1, "Target (K)", self.ppms_temperature_target_var, "Temperature")
         entry(temperature, 2, "Rate (K/min)", self.ppms_temperature_rate_var)
         button(temperature, 4, "Set", self.set_ppms_temperature, "Temperature")
@@ -2390,6 +2398,14 @@ class PPMSPanelView:
 
     def _ppms_relayout(self) -> None:
         self._ppms_relayout_due = False
+        # Let Tk finish sizing first (a new scan mode adds a row), so the
+        # fit sees the column's new height (2026-12-13).
+        left = getattr(self, "ppms_left_column", None)
+        try:
+            if isinstance(left, tk.Misc):
+                left.update_idletasks()
+        except tk.TclError:
+            pass
         self._fit_ppms_left_column()
 
     def _fix_ppms_left_width(self, holder, left) -> None:
