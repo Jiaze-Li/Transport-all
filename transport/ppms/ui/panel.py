@@ -714,8 +714,16 @@ class PPMSPanelView:
         self._build_ppms_metrics_row(outer)
 
         margin = self._ppms_px(16)
-        left = ttk.Frame(outer)
-        left.grid(row=1, column=0, sticky="nsew", padx=(margin, 0), pady=margin)
+        # The left column sits in a holder whose width is fixed once the
+        # cards are built (see _fix_ppms_left_width), so nothing typed,
+        # chosen or shown later can widen it; what does not fit is cut.
+        holder = ttk.Frame(outer)
+        holder.grid(row=1, column=0, sticky="nsew", padx=(margin, 0), pady=margin)
+        holder.columnconfigure(0, weight=1)
+        holder.rowconfigure(0, weight=1)
+        self.ppms_left_holder = holder
+        left = ttk.Frame(holder)
+        left.grid(row=0, column=0, sticky="nsew")
         left.columnconfigure(0, weight=1)
         left.rowconfigure(1, weight=1)
         self.ppms_left_column = left
@@ -725,6 +733,7 @@ class PPMSPanelView:
             outer.bind("<Configure>", self._ppms_page_changed, add="+")
         self._build_ppms_scan_card(left)
         self._build_ppms_manual_card(left)
+        self._fix_ppms_left_width(holder, left)
 
         # The plots fill the rest, the full height, with no header: each
         # plot is its own white card with its title inside.
@@ -2236,6 +2245,25 @@ class PPMSPanelView:
     def _ppms_relayout(self) -> None:
         self._ppms_relayout_due = False
         self._fit_ppms_left_column()
+
+    def _fix_ppms_left_width(self, holder, left) -> None:
+        """Fix the left column at the width its cards ask for when they are
+        first built, before any value is filled in.  From then on a long
+        preset name, folder, file name or message cannot change the
+        layout: the column keeps its width and what is too long is cut.
+        The height still follows the window (the holder fills its row)."""
+        if not isinstance(holder, tk.Widget):
+            return  # a page built from stand-ins (tests)
+        try:
+            left.update_idletasks()
+            width = int(left.winfo_reqwidth())
+        except tk.TclError:
+            return
+        if width <= 1:
+            return
+        holder.configure(width=width, height=1)
+        holder.grid_propagate(False)
+        self.ppms_left_width_px = width
 
     def _fit_ppms_left_column(self, _event=None) -> None:
         """A window too short for the left column (a laptop at 125 %

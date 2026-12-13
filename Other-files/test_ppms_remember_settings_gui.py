@@ -255,7 +255,56 @@ def steps_change_host(s: Session) -> None:
     s.type(s.panel.ppms_host_var, "10.0.0.99")
 
 
+LONG_PRESET = "Long name " + "x" * 50  # the 60 characters a name may have
+
+
+def layout_widths(s: Session) -> dict:
+    """The widths of the left column, its cards and the Connections card,
+    each measured with its own page shown."""
+    p = s.panel
+    widths = {}
+    for tab in s.app.notebook.tabs():
+        s.app.notebook.select(tab)
+        s.update()
+        for name, widget in (
+            ("left column", p.ppms_left_holder),
+            ("Scan card", p.ppms_scan_card),
+            ("Connections card", p.ppms_connections_frame),
+        ):
+            if widget.winfo_ismapped():
+                widths[name] = int(widget.winfo_width())
+    return widths
+
+
+def steps_fixed_layout(s: Session) -> None:
+    """Long values everywhere; the layout must not move (user, 2026-12-13:
+    "要求ui是规定的，如果长度大于输入框长度可以隐藏")."""
+    p = s.panel
+    s.root.deiconify()
+    s.root.geometry("1400x900+0+0")
+    s.update()
+    s.snapshots["fixed_width_px"] = {"value": getattr(p, "ppms_left_width_px", None)}
+    s.snapshots["widths_start"] = layout_widths(s)
+    s.names.append(LONG_PRESET)
+    s.press(p.ppms_preset_save_button)
+    s.choose(p.ppms_preset_combo, LONG_PRESET)
+    s.type(p.ppms_simple_range[2], "500")  # shows "edited"
+    s.type(p.ppms_save_folder_var, str(s.scratch_dir / ("very long folder name " * 8)))
+    s.type(p.ppms_file_name_var, "a very long file name " * 6)
+    s.type(p.ppms_host_var, "192.168.100.200 a very long host name typed by hand")
+    for key in p.ppms_resource_vars:
+        s.type(p.ppms_resource_vars[key], f"GPIB0::{key}::INSTR with a long note " * 3)
+    for variable in p.ppms_device_connection_vars.values():
+        s.type(variable, "A very long status message from the instrument " * 3)
+    s.type(p.ppms_simple_range[0], "-150000000000000000000000000")
+    s.snapshots["widths_long"] = layout_widths(s)
+    for mode in s.root.tk.splitlist(p.ppms_scan_mode_combo.cget("values")):
+        s.choose(p.ppms_scan_mode_combo, mode)
+        s.snapshots[f"widths_mode_{mode}"] = layout_widths(s)
+
+
 STEPS = {
+    "fixed_layout": steps_fixed_layout,
     "first": steps_first_start,
     "second": steps_second_start,
     "third": steps_third_start,
@@ -447,6 +496,20 @@ class RememberSettingsAcrossRestarts(unittest.TestCase):
         after = self.start_program("look")
         self.assertNotEqual(after["snapshots"]["start"]["values"]["connections.ppms_host"], "10.0.0.99")
         self.assertFalse([d for d in after["dialogs"] if d[0] == "showwarning"])
+
+    def test_long_values_do_not_move_the_layout(self):
+        """The left column and the Connections card keep their width when
+        every box holds a very long value; what is too long is cut."""
+        result = self.start_program("fixed_layout")
+        shots = result["snapshots"]
+        start = shots["widths_start"]
+        self.assertEqual(
+            sorted(start), ["Connections card", "Scan card", "left column"], start
+        )
+        self.assertEqual(start["left column"], shots["fixed_width_px"]["value"])
+        for name, widths in shots.items():
+            if name.startswith("widths_"):
+                self.assertEqual(widths, start, name)
 
 
 if __name__ == "__main__":
