@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-26T10:47:46.939Z",
+  "updatedAt": "2026-12-26T10:47:58.020Z",
   "task": {
     "id": "ci/ppms-sr830-plot-rows",
     "branch": "ci/ppms-sr830-plot-rows",
@@ -19,7 +19,14 @@
         "message": "Give each selected SR830 its own X, Y and phase plots in Measure"
       }
     ],
-    "pr": null,
+    "pr": {
+      "number": 32,
+      "state": "open",
+      "title": "Give each selected SR830 its own X, Y and phase plots in Measure",
+      "url": "https://github.com/Jiaze-Li/Transport-all/pull/32",
+      "merged": false,
+      "updatedAt": "2026-12-26T10:47:43Z"
+    },
     "completed": null,
     "outcome": null
   }
