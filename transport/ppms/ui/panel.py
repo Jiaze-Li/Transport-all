@@ -1072,6 +1072,14 @@ class PPMSPanelView:
     def _build_ppms_transport_plots(self) -> None:
         # Each SR830 owns three permanent canvases. Numeric slots are for
         # Zurich orders without a matching SR830. Layout only moves frames.
+        self.ppms_full_y_range = tk.BooleanVar(value=False)
+        ttk.Checkbutton(
+            self.ppms_plot_frame,
+            text="Full Y range   (▲ ▼ indicate off-scale points)",
+            variable=self.ppms_full_y_range,
+            command=self._redraw_ppms_transport_plot,
+        ).grid(row=len(PPMS_SR830_KEYS) + len(PPMS_HARMONIC_ORDERS),
+               column=0, columnspan=3, sticky="e")
         self.ppms_harmonic_canvases = {}
         self.ppms_harmonic_plot_frames = {}
         for slot in (*PPMS_SR830_KEYS, *PPMS_HARMONIC_ORDERS):
@@ -4735,6 +4743,8 @@ class PPMSPanelView:
         canvases = getattr(self, "ppms_harmonic_canvases", None)
         if not canvases:
             return
+        full_y = getattr(self, "ppms_full_y_range", None)
+        focus_y = full_y is None or not full_y.get()
         axis = self.ppms_plot_axis
         x_key, x_label = {
             "field": ("measured_field_oe", "Measured magnetic field (Oe)"),
@@ -4834,6 +4844,7 @@ class PPMSPanelView:
                     "Waiting for scan data",
                     markers=True,
                     auto_voltage_unit=channel != "theta",
+                    focus_y=focus_y,
                     symmetric_x_extent=x_extent,
                     show_legend=multi and channel == "x",
                     angle_x_range=self.ppms_plot_angle_range

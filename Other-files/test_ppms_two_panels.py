@@ -335,6 +335,16 @@ class TwoPanelTests(unittest.TestCase):
         for ch in ('x', 'y', 'theta'):
             frames[(3, ch)].grid_remove.assert_called()
 
+    def test_full_y_range_toggle_applies_to_every_visible_plot(self):
+        _, panel, _ = self.make_panel()
+        self.assertFalse(panel.ppms_full_y_range.get())
+        for full in (False, True, False):
+            panel.ppms_full_y_range.set(full)
+            with patch.object(panel_mod, 'draw_nonlocal_series') as draw:
+                panel._redraw_ppms_transport_plot()
+            self.assertTrue(draw.called)
+            self.assertEqual({c.kwargs['focus_y'] for c in draw.call_args_list}, {not full})
+
     def test_same_harmonic_sr830s_have_independent_scales_and_rows(self):
         _, panel, _ = self.make_panel()
         panel.ppms_lockin_selection['zurich'].set(False)

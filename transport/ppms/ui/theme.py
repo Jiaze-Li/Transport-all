@@ -10,6 +10,7 @@ import threading
 import time
 import tkinter as tk
 from pathlib import Path
+from statistics import median
 from tkinter import font as tkfont, ttk
 
 try:
@@ -718,6 +719,56 @@ def draw_plot_grid(canvas, left, top, plot_width, plot_height) -> None:
         )
 
 
+def _trace_y_bounds(rows):
+    """Estimate one trace's display range without changing any samples.
+
+    Use differences in acquisition order (one step on either side). Dividing
+    by measured dx would amplify jitter at a hold or sweep reversal.
+    """
+    values = [y for _, y in rows]
+    if len(values) < 20:
+        return min(values), max(values)
+    ordered = sorted(values)
+    trim = len(values) // 20
+    low, high = ordered[trim], ordered[-trim - 1]
+    span = high - low
+    # A candidate must be far outside the central 90% AND have steep edges.
+    floor, ceiling = low - 0.5 * span, high + 0.5 * span
+    if floor <= ordered[0] and ordered[-1] <= ceiling:
+        return ordered[0], ordered[-1]
+    steps = (abs(b - a) for a, b in zip(values, values[1:]))
+    threshold = max(0.5 * span, 6 * median(steps))
+    kept = []
+    i = 0
+    while i < len(values):
+        if floor <= values[i] <= ceiling:
+            kept.append(values[i])
+            i += 1
+            continue
+        start = i
+        while i < len(values) and not floor <= values[i] <= ceiling:
+            i += 1
+        # Wait for the return sample. Preserve endpoints and sustained steps.
+        if start and i < len(values) and i - start <= 3:
+            before, after = values[start - 1], values[i]
+            rise, fall = values[start] - before, after - values[i - 1]
+            jump = min(abs(rise), abs(fall))
+            # Require a reversal within the excursion. For a bipolar
+            # spike the reversal may be between two out-of-range samples.
+            deltas = [b - a for a, b in zip(values[start - 1:i], values[start:i + 1])]
+            if (min(deltas) < -threshold and max(deltas) > threshold
+                    and jump > threshold and abs(after - before) <= jump / 2):
+                continue
+        kept.extend(values[start:i])
+    return min(kept), max(kept)
+
+
+def _plot_y_bounds(series):
+    """Union of per-trace bounds keeps offsets between temperatures intact."""
+    bounds = [_trace_y_bounds(rows) for rows in series.values() if rows]
+    return min(lo for lo, _ in bounds), max(hi for _, hi in bounds)
+
+
 def draw_nonlocal_series(
     canvas,
     series,
@@ -735,6 +786,7 @@ def draw_nonlocal_series(
     symmetric_x_extent=None,
     angle_x_range=None,
     x_range=None,
+    focus_y=False,
 ) -> None:
     canvas.delete("all")
     width = max(canvas.winfo_width(), 330)
@@ -784,8 +836,14 @@ def draw_nonlocal_series(
         for key, rows in series.items()
     }
     all_rows = [row for rows in finite_series.values() for row in rows]
+    bounds = None
+    if focus_y and all_rows:
+        low, high = _plot_y_bounds(finite_series)
+        if any(y < low or y > high for _, y in all_rows):
+            bounds = (low, high)
     if auto_voltage_unit:
-        reference = max((abs(row[1]) for row in all_rows), default=0.0)
+        reference = (max(map(abs, bounds)) if bounds is not None
+                     else max((abs(row[1]) for row in all_rows), default=0.0))
         if reference >= 1.0:
             voltage_scale, voltage_unit = 1.0, "V"
         elif reference >= 1e-3:
@@ -799,6 +857,8 @@ def draw_nonlocal_series(
             for key, rows in finite_series.items()
         }
         all_rows = [row for rows in finite_series.values() for row in rows]
+        if bounds is not None:
+            bounds = (bounds[0] / voltage_scale, bounds[1] / voltage_scale)
         y_label = f"{y_label} ({voltage_unit})"
     canvas.create_text(16, top + plot_height / 2, text=y_label, angle=90)
     if not all_rows:
@@ -830,7 +890,14 @@ def draw_nonlocal_series(
         )
     else:
         x_min, x_max, x_ticks, x_tick_step = nice_linear_ticks(min(xs), max(xs))
-    y_min, y_max, y_ticks, y_tick_step = nice_linear_ticks(min(ys), max(ys))
+    if bounds is None:
+        y_min, y_max, y_ticks, y_tick_step = nice_linear_ticks(min(ys), max(ys))
+    else:
+        low, high = bounds
+        pad = 0.1 * (high - low)
+        y_min, y_max, y_ticks, y_tick_step = nice_linear_ticks(
+            low - pad, high + pad, expand_limits=False
+        )
     for tick_index, x_value in enumerate(x_ticks):
         x = left + (x_value - x_min) / (x_max - x_min) * plot_width
         canvas.create_line(x, top + plot_height, x, top + plot_height + 4)
@@ -897,12 +964,24 @@ def draw_nonlocal_series(
             or colors.get(base_key, "#555555")
         )
         points = []
+        segment_start = 0
         for x_value, y_value in rows:
             x = left + (x_value - x_min) / (x_max - x_min) * plot_width
-            y = top + plot_height - (y_value - y_min) / (y_max - y_min) * plot_height
+            if bounds is not None and not y_min <= y_value <= y_max:
+                # Keep the spike's x position and direction. Break the line
+                # here so the two sides are never joined across a hidden peak.
+                if len(points) - segment_start >= 4:
+                    canvas.create_line(*points[segment_start:], fill=color, width=2)
+                segment_start = len(points)
+                edge = top if y_value > y_max else top + plot_height
+                base = edge + (8 if y_value > y_max else -8)
+                canvas.create_polygon(x, edge, x - 5, base, x + 5, base,
+                                      fill=color, outline="#333333", tags="off_scale")
+                continue
+            y = top + (y_max - y_value) / (y_max - y_min) * plot_height
             points.extend((x, y))
-        if len(points) >= 4:
-            canvas.create_line(*points, fill=color, width=2)
+        if len(points) - segment_start >= 4:
+            canvas.create_line(*points[segment_start:], fill=color, width=2)
         if markers:
             shape = (series_markers or {}).get(key)
             hollow = shape == "open_circle"
@@ -970,6 +1049,8 @@ def draw_nonlocal_series(
             except (AttributeError, TypeError, IndexError, ValueError, tk.TclError):
                 end = legend_x + 22 + 7 * len(str(legend_label))
             legend_x = max(legend_x + 82, end + 14)
+    if bounds is not None:
+        canvas.tag_raise("off_scale")
 
 
 def save_plot_canvas_snapshot(root: tk.Misc, canvas: tk.Canvas, path: Path) -> None:
