@@ -743,7 +743,8 @@ def _trace_y_bounds(rows):
     if floor <= ordered[0] and ordered[-1] <= ceiling:
         return ordered[0], ordered[-1]
     steps = (abs(b - a) for a, b in zip(values, values[1:]))
-    threshold = max(0.5 * span, 6 * median(steps))
+    typical_step = median(steps)
+    threshold = max(0.5 * span, 6 * typical_step)
     kept = []
     i = 0
     while i < len(values):
@@ -762,14 +763,17 @@ def _trace_y_bounds(rows):
             # Require a reversal within the excursion. For a bipolar
             # spike the reversal may be between two out-of-range samples.
             deltas = [b - a for a, b in zip(values[start - 1:i], values[start:i + 1])]
-            # Bound the return error by the trace itself as well as the
-            # jump. A huge spike should not hide a switch between plateaus.
-            tolerance = min(jump / 2, span / 2)
+            # Use immediate differences for edge steepness, but compare
+            # local medians for recovery. Two noisy neighbours alone can
+            # differ by the entire width of an otherwise flat trace.
+            left_level = median(values[max(0, start - 5):start])
+            right_level = median(values[i:i + 5])
+            tolerance = min(jump / 2, max(span / 2, 3 * typical_step))
             if (
                 min(deltas) < -threshold
                 and max(deltas) > threshold
                 and jump > threshold
-                and abs(after - before) <= tolerance
+                and abs(right_level - left_level) <= tolerance
             ):
                 continue
         kept.extend(values[start:i])

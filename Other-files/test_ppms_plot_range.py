@@ -47,6 +47,16 @@ class PlotRangeTests(unittest.TestCase):
         values = [0.] * 34 + [100.] + [1.] * 38
         self.assertEqual(_trace_y_bounds(list(enumerate(values))), (0., 100.))
 
+    def test_noisy_return_uses_local_levels_not_two_extreme_neighbours(self):
+        # The edges land at opposite ends of the noise band. The local
+        # baseline does recover, so none of these glitches sets the scale.
+        for width in (1, 2, 3):
+            noise = [-5.0, -5.1, -5.0, -4.9, -5.0] * 7
+            values = noise + [-5.1] + [4.0] * width + [-4.9] + noise
+            self.assertEqual(_trace_y_bounds(list(enumerate(values))), (-5.1, -4.9))
+            shifted = noise + [-5.1] + [4.0] * width + [v + 2 for v in noise]
+            self.assertEqual(_trace_y_bounds(list(enumerate(shifted))), (-5.1, 4.0))
+
     def test_triangles_gaps_units_center_and_full_range(self):
         series = {'xy': [(x, -5e-6 if x < 150 else -4e-6) for x in range(0, 361, 5)]}
         series['xy'][10] = (50, .1)
