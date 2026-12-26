@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-26T11:01:28.929Z",
+  "updatedAt": "2026-12-26T11:04:22.288Z",
   "task": {
     "id": "ci/ppms-sr830-plot-rows",
     "branch": "ci/ppms-sr830-plot-rows",
@@ -8,7 +8,7 @@
     "task": "Development branch: ci/ppms-sr830-plot-rows",
     "started": "2026-12-26T18:47:32+08:00",
     "status": "In progress",
-    "current": "Check recovery across noisy spikes using the median level on each side",
+    "current": "Recognize spike recovery on sloping scans and retain small features in the full view",
     "next": "",
     "history": [
       {
@@ -26,6 +26,10 @@
       {
         "at": "2026-12-26T19:01:11+08:00",
         "text": "Protect sustained switching plateaus and verify edge markers over a 360° scan"
+      },
+      {
+        "at": "2026-12-26T19:04:05+08:00",
+        "text": "Check recovery across noisy spikes using the median level on each side"
       }
     ],
     "commits": [
@@ -58,6 +62,12 @@
         "branch": "ci/ppms-sr830-plot-rows",
         "timestamp": "2026-12-26T19:01:11+08:00",
         "message": "Check recovery across noisy spikes using the median level on each side"
+      },
+      {
+        "sha": "e5f20d947006272b27f3c4b0c15e441d399e8199",
+        "branch": "ci/ppms-sr830-plot-rows",
+        "timestamp": "2026-12-26T19:04:05+08:00",
+        "message": "Recognize spike recovery on sloping scans and retain small features in the full view"
       }
     ],
     "pr": {
