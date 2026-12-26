@@ -719,6 +719,12 @@ def draw_plot_grid(canvas, left, top, plot_width, plot_height) -> None:
         )
 
 
+# Four or more consecutive out-of-band samples are a sustained signal.
+# They MUST set the shared range, even on a long scan where their fraction
+# is small. The focus control is for isolated 1–3 point excursions only.
+_MAX_SPIKE_SAMPLES = 3
+
+
 def _trace_y_bounds(rows):
     """Estimate one trace's display range without changing any samples.
 
@@ -749,15 +755,22 @@ def _trace_y_bounds(rows):
         while i < len(values) and not floor <= values[i] <= ceiling:
             i += 1
         # Wait for the return sample. Preserve endpoints and sustained steps.
-        if start and i < len(values) and i - start <= 3:
+        if start and i < len(values) and i - start <= _MAX_SPIKE_SAMPLES:
             before, after = values[start - 1], values[i]
             rise, fall = values[start] - before, after - values[i - 1]
             jump = min(abs(rise), abs(fall))
             # Require a reversal within the excursion. For a bipolar
             # spike the reversal may be between two out-of-range samples.
             deltas = [b - a for a, b in zip(values[start - 1:i], values[start:i + 1])]
-            if (min(deltas) < -threshold and max(deltas) > threshold
-                    and jump > threshold and abs(after - before) <= jump / 2):
+            # Bound the return error by the trace itself as well as the
+            # jump. A huge spike should not hide a switch between plateaus.
+            tolerance = min(jump / 2, span / 2)
+            if (
+                min(deltas) < -threshold
+                and max(deltas) > threshold
+                and jump > threshold
+                and abs(after - before) <= tolerance
+            ):
                 continue
         kept.extend(values[start:i])
     return min(kept), max(kept)

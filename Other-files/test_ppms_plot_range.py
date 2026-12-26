@@ -35,17 +35,30 @@ class PlotRangeTests(unittest.TestCase):
         values = [0] * 35 + [1.8] + [1] * 37
         self.assertEqual(_trace_y_bounds(list(enumerate(values))), (0, 1.8))
 
+    def test_sustained_plateaus_must_set_the_shared_range(self):
+        # Even a rare plateau can be a switching signal. Only isolated
+        # excursions of up to three samples are eligible for exclusion.
+        for width in (4, 21, 50):
+            series = {'one': list(enumerate([1.] * 600 + [90.] * width + [1.] * 600)),
+                      'two': list(enumerate([-1.] * 600 + [-90.] + [-1.] * 600))}
+            self.assertEqual(_plot_y_bounds(series), (-1., 90.))
+
+    def test_large_spike_cannot_mask_a_change_of_baseline(self):
+        values = [0.] * 34 + [100.] + [1.] * 38
+        self.assertEqual(_trace_y_bounds(list(enumerate(values))), (0., 100.))
+
     def test_triangles_gaps_units_center_and_full_range(self):
-        series = {'xy': [(x, -5e-6 if x < 30 else -4e-6) for x in range(73)]}
-        series['xy'][10] = (10, .1)
-        series['xy'][60] = (60, -.1)
+        series = {'xy': [(x, -5e-6 if x < 150 else -4e-6) for x in range(0, 361, 5)]}
+        series['xy'][10] = (50, .1)
+        series['xy'][60] = (300, -.1)
         original = list(series['xy'])
         for focus in (True, False, True):
             canvas = Mock(ppms_compact_plot=False)
             canvas.winfo_width.return_value = 600
             canvas.winfo_height.return_value = 300
             draw_nonlocal_series(canvas, series, 'Angle', 'Y', 'wait', focus_y=focus,
-                                 markers=True, auto_voltage_unit=True, show_legend=False)
+                                 markers=True, auto_voltage_unit=True, show_legend=False,
+                                 angle_x_range=(0, 360))
             self.assertEqual(series['xy'], original)
             labels = [c.kwargs.get('text') for c in canvas.create_text.call_args_list]
             lines = [c.args for c in canvas.create_line.call_args_list if c.kwargs.get('width') == 2]
@@ -55,7 +68,8 @@ class PlotRangeTests(unittest.TestCase):
                 self.assertEqual([len(line) // 2 for line in lines], [10, 49, 12])
                 self.assertEqual(len(triangles), 2)
                 self.assertEqual([c.args[1] for c in triangles], [24, 248])
-                self.assertAlmostEqual(triangles[0].args[0], 86 + 490 * 10 / 72)
+                self.assertAlmostEqual(triangles[0].args[0], 86 + 490 * 50 / 360)
+                self.assertAlmostEqual(triangles[1].args[0], 86 + 490 * 300 / 360)
                 self.assertAlmostEqual((lines[0][1] + lines[-1][1]) / 2, (24 + 248) / 2)
             else:
                 self.assertIn('Y (mV)', labels)
