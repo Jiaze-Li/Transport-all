@@ -181,6 +181,7 @@ class PPMSPanelView:
         tab.columnconfigure(0, weight=1)
         self._build_ui()
         self._build_zurich_ui()
+        self._build_ppms_transport_plots()
         self._ui_built = True
         self._update_ppms_control_ui()
         self._refresh_ppms2_plot_layout()
@@ -648,41 +649,6 @@ class PPMSPanelView:
 
         self._build_compact_controls(control, scan, instruments, transport_plot)
 
-        self.ppms_transport_canvases = {}
-        self.ppms_transport_plot_frames = {}
-        for row, key in enumerate(PPMS_SR830_KEYS):
-            transport_plot.rowconfigure(row, weight=1, uniform="ppms_plot_rows")
-            for col, channel in enumerate(("x", "y", "theta")):
-                transport_plot.columnconfigure(col, weight=1, uniform="ppms_plots")
-                label = "θ" if channel == "theta" else channel.upper()
-                harmonic = self._ppms_harmonic_var(key).get()
-                order_label = {
-                    1: "1st harmonic",
-                    2: "2nd harmonic",
-                    3: "3rd harmonic",
-                }.get(int(harmonic), f"harmonic {harmonic}")
-                frame = ttk.LabelFrame(
-                    transport_plot,
-                    text=f"{PPMS_SR830_LABELS[key]} {order_label} {label}",
-                    padding=2,
-                )
-                frame.grid(row=row, column=col, sticky="nsew")
-                self.ppms_transport_plot_frames[(key, channel)] = frame
-                frame.rowconfigure(0, weight=1)
-                frame.columnconfigure(0, weight=1)
-                canvas = tk.Canvas(
-                    frame,
-                    height=PPMS_PLOT_ROW_MIN_HEIGHT_PX,
-                    width=300,
-                    background="white",
-                    highlightthickness=0,
-                )
-                canvas.ppms_compact_plot = True
-                canvas.grid(row=0, column=0, sticky="nsew")
-                canvas.bind("<Configure>", lambda event: self._request_plot_redraw())
-                self.ppms_transport_canvases[(key, channel)] = canvas
-        self.ppms_transport_canvas = self.ppms_transport_canvases[("830_a", "x")]
-
     def _build_compact_controls(self, control, scan, instruments, plot) -> None:
         self.ppms_instruments_frame = instruments
         self.ppms_plot_frame = plot
@@ -1103,39 +1069,15 @@ class PPMSPanelView:
         status_label.grid(row=0, column=11, sticky="ew")
         show_trimmed(status_label, self.zurich_status)
 
-        self.zurich_canvases = {}
-        self.zurich_plot_frames = {}
-        for index, channel in enumerate(
-            ("x", "y", "theta", "x_2", "y_2", "theta_2", "x_3", "y_3", "theta_3")
-        ):
-            column = index % 3
-            label = "θ" if channel == "theta" else channel.upper()
-            frame = ttk.LabelFrame(
-                self.ppms_plot_frame, text=f"Zurich {label} (Demod 1)", padding=2
-            )
-            frame.grid(row=3 + index // 3, column=column, sticky="nsew")
-            frame.rowconfigure(0, weight=1)
-            frame.columnconfigure(0, weight=1)
-            canvas = tk.Canvas(
-                frame,
-                height=PPMS_PLOT_ROW_MIN_HEIGHT_PX,
-                width=300,
-                background="white",
-                highlightthickness=0,
-            )
-            canvas.ppms_compact_plot = True
-            canvas.grid(row=0, column=0, sticky="nsew")
-            canvas.bind("<Configure>", lambda event: self._request_plot_redraw())
-            self.zurich_canvases[channel] = canvas
-            self.zurich_plot_frames[channel] = frame
-
+    def _build_ppms_transport_plots(self) -> None:
+        # Each SR830 owns three permanent canvases. Numeric slots are for
+        # Zurich orders without a matching SR830. Layout only moves frames.
         self.ppms_harmonic_canvases = {}
         self.ppms_harmonic_plot_frames = {}
-        for order in PPMS_HARMONIC_ORDERS:
-            for column, channel in enumerate(("x", "y", "theta")):
+        for slot in (*PPMS_SR830_KEYS, *PPMS_HARMONIC_ORDERS):
+            for channel in ("x", "y", "theta"):
                 frame = ttk.LabelFrame(
                     self.ppms_plot_frame,
-                    text=PPMS_HARMONIC_LABELS[order],
                     padding=2,
                 )
                 frame.rowconfigure(0, weight=1)
@@ -1150,8 +1092,8 @@ class PPMSPanelView:
                 canvas.ppms_compact_plot = True
                 canvas.grid(row=0, column=0, sticky="nsew")
                 canvas.bind("<Configure>", lambda event: self._request_plot_redraw())
-                self.ppms_harmonic_canvases[(order, channel)] = canvas
-                self.ppms_harmonic_plot_frames[(order, channel)] = frame
+                self.ppms_harmonic_canvases[(slot, channel)] = canvas
+                self.ppms_harmonic_plot_frames[(slot, channel)] = frame
 
     def _ppms_arrange_by_width(
         self, content, instruments, metrics, control, scan, left, harm
@@ -4620,24 +4562,21 @@ class PPMSPanelView:
         return orders
 
     def _ppms2_plot_rows(self) -> dict[int | str, list[tuple[str, int]]]:
-        """Map each visible canvas row to its meter and harmonic sources.
-
-        A harmonic row can host one SR830 and the matching Zurich demod.
-        Reuse the meter's own canvases for collisions and multi-pass scans.
-        """
+        """One row per selected SR830, with each Zurich order drawn once."""
         orders = self._ppms2_measured_orders()
-        rows = {}
+        rows: dict[int | str, list[tuple[str, int]]] = {}
         for meter in PPMS_SR830_KEYS:
-            selected = [order for order, meters in orders.items() if meter in meters]
-            if not selected:
-                continue
-            first = selected[0]
-            slot = first if len(selected) == 1 and first not in rows else meter
-            rows[slot] = [(meter, order) for order in selected]
+            sources = [(meter, order) for order, meters in orders.items() if meter in meters]
+            if sources:
+                rows[meter] = sources
+        # Keep Zurich's harmonic layout. Overlay only the first matching
+        # single-order SR830. Never move or replace another meter's data.
         for order in PPMS_HARMONIC_ORDERS:
-            if "zurich" in orders.get(order, ()):
-                rows.setdefault(order, []).append(("zurich", order))
-        # Preserve Zurich's harmonic order; otherwise keep SR830 socket order.
+            if "zurich" not in orders.get(order, ()):
+                continue
+            slot = next((meter for meter in PPMS_SR830_KEYS
+                         if rows.get(meter) == [(meter, order)]), order)
+            rows.setdefault(slot, []).append(("zurich", order))
         if any("zurich" in meters for meters in orders.values()):
             return dict(sorted(rows.items(), key=lambda item: item[1][0][1]))
         return rows
@@ -4647,16 +4586,12 @@ class PPMSPanelView:
         if not frames:
             return
         rows = self._ppms2_plot_rows()
-        frames = {**frames, **self.ppms_transport_plot_frames}
         for (slot, _channel), frame in frames.items():
             if slot not in rows:
                 frame.grid_remove()
-        for frame in self.zurich_plot_frames.values():
-            frame.grid_remove()
         last_visible = next(reversed(rows), None)
-        for canvases in (self.ppms_harmonic_canvases, getattr(self, "ppms_transport_canvases", {})):
-            for (slot, _channel), canvas in canvases.items():
-                canvas.ppms_hide_x_labels = slot != last_visible
+        for (slot, _channel), canvas in self.ppms_harmonic_canvases.items():
+            canvas.ppms_hide_x_labels = slot != last_visible
         try:
             row_count = int(self.ppms_plot_frame.grid_size()[1])
         except (TypeError, ValueError, AttributeError, tk.TclError):
@@ -4824,9 +4759,8 @@ class PPMSPanelView:
         by_frequency = self.state.active_scan_mode == "Frequency+Current"
         by_field = self.state.active_scan_mode == "Angle+Field"
         by_slot: dict[int | str, list[tuple[str, tk.Canvas]]] = {}
-        for group in (canvases, getattr(self, "ppms_transport_canvases", {})):
-            for (slot, channel), canvas in group.items():
-                by_slot.setdefault(slot, []).append((channel, canvas))
+        for (slot, channel), canvas in canvases.items():
+            by_slot.setdefault(slot, []).append((channel, canvas))
         prepared = []
         for row in rows:
             x_value = row.get(x_key)

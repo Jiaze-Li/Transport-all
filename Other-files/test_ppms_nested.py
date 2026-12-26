@@ -78,7 +78,7 @@ class NestedTests(unittest.TestCase):
     def test_field_axis_units_threshold_and_raw_values_unchanged(self):
         obj = PPMSPanelView.__new__(PPMSPanelView)
         obj.state = PPMSAppState()
-        obj.ppms_harmonic_canvases = {(o, c): object() for o in (1, 2) for c in ("x", "y", "theta", "r")}
+        obj.ppms_harmonic_canvases = {(o, c): object() for o in ("830_a", "830_b") for c in ("x", "y", "theta", "r")}
         obj.ppms_lockin_selection = {
             "830_a": types.SimpleNamespace(get=lambda: True),
             "830_b": types.SimpleNamespace(get=lambda: True),
@@ -110,7 +110,7 @@ class NestedTests(unittest.TestCase):
     def test_eight_plot_channels_are_separate(self):
         obj = PPMSPanelView.__new__(PPMSPanelView)
         obj.state = PPMSAppState()
-        obj.ppms_harmonic_canvases = {(o, c): object() for o in (2, 3) for c in ("x", "y", "theta", "r")}
+        obj.ppms_harmonic_canvases = {(o, c): object() for o in ("830_a", "830_b") for c in ("x", "y", "theta", "r")}
         obj.ppms_lockin_selection = {
             "830_a": types.SimpleNamespace(get=lambda: True),
             "830_b": types.SimpleNamespace(get=lambda: True),
@@ -143,7 +143,7 @@ class NestedTests(unittest.TestCase):
         obj = PPMSPanelView.__new__(PPMSPanelView)
         obj.state = PPMSAppState()
         obj.ppms_transport_canvas = object()
-        obj.ppms_harmonic_canvases = {(1, "x"): object(), (1, "y"): object()}
+        obj.ppms_harmonic_canvases = {("830_a", "x"): object(), ("830_a", "y"): object()}
         obj.ppms_lockin_selection = {
             "830_a": types.SimpleNamespace(get=lambda: True),
             "zurich": types.SimpleNamespace(get=lambda: False),
@@ -195,7 +195,7 @@ class NestedTests(unittest.TestCase):
         obj = PPMSPanelView.__new__(PPMSPanelView)
         obj.state = PPMSAppState()
         obj.ppms_transport_canvas = object()
-        obj.ppms_harmonic_canvases = {(1, "x"): object(), (1, "y"): object()}
+        obj.ppms_harmonic_canvases = {("830_a", "x"): object(), ("830_a", "y"): object()}
         obj.ppms_lockin_selection = {
             "830_a": types.SimpleNamespace(get=lambda: True),
             "zurich": types.SimpleNamespace(get=lambda: False),

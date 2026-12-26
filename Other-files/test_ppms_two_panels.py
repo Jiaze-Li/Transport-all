@@ -170,13 +170,13 @@ class TwoPanelTests(unittest.TestCase):
             with patch.object(panel_mod, 'draw_nonlocal_series') as draw:
                 panel._refresh_ppms2_plot_layout()
             drawn = {call.args[0]: call.args[1] for call in draw.call_args_list}
-            for order, selected, meter, value in ((2, select_a, 'SR830-1', 1), (3, select_b, 'SR830-2', 5)):
-                canvas = panel.ppms_harmonic_canvases[(order, 'x')]
+            for slot, selected, meter, value in (('830_a', select_a, 'SR830-1', 1), ('830_b', select_b, 'SR830-2', 5)):
+                canvas = panel.ppms_harmonic_canvases[(slot, 'x')]
                 if selected:
-                    self.assertIn(meter, frames[(order, 'x')].configure.call_args.kwargs['text'])
+                    self.assertIn(meter, frames[(slot, 'x')].configure.call_args.kwargs['text'])
                     self.assertEqual([rows[0][1] for rows in drawn[canvas].values()], [value])
                 else:
-                    frames[(order, 'x')].configure.assert_not_called()
+                    frames[(slot, 'x')].configure.assert_not_called()
 
     def test_participation_click_order_and_reselection(self):
         from itertools import permutations
@@ -339,15 +339,9 @@ class TwoPanelTests(unittest.TestCase):
         _, panel, _ = self.make_panel()
         panel.ppms_lockin_selection['zurich'].set(False)
         panel.ppms_plot_addresses = {'830_a': 8, '830_b': 9, '830_c': 10}
-        channels = ('x', 'y', 'theta')
-        panel.ppms_transport_plot_frames = {
-            (key, ch): Mock() for key in panel.ppms_plot_addresses for ch in channels
-        }
-        panel.ppms_harmonic_plot_frames = {key: Mock() for key in panel.ppms_harmonic_plot_frames}
-        panel.ppms_transport_canvases = {key: Mock() for key in panel.ppms_transport_plot_frames}
-        panel.ppms_harmonic_canvases = {key: Mock() for key in panel.ppms_harmonic_plot_frames}
-        frames = {**panel.ppms_transport_plot_frames, **panel.ppms_harmonic_plot_frames}
-        canvases = {**panel.ppms_transport_canvases, **panel.ppms_harmonic_canvases}
+        frames = panel.ppms_harmonic_plot_frames
+        canvases = panel.ppms_harmonic_canvases
+        self.assertEqual(len(set(canvases.values())), 18)
         for orders, active in [((1, 1, 2), (0, 1, 2)), ((1, 1, 1), (0, 1, 2)),
                                ((1, 1, 1), (1, 2)), ((3, 2, 1), (0, 2)), ((1, 1, 2), ())]:
             point = {'measured_field_oe': 10}
@@ -369,6 +363,7 @@ class TwoPanelTests(unittest.TestCase):
             for key, frame in visible.items():
                 row = frame.grid.call_args.kwargs['row']
                 i = active[row]
+                self.assertEqual(key[0], ('830_a', '830_b', '830_c')[i])
                 self.assertIn(f'SR830-{i+1}', frame.configure.call_args.kwargs['text'])
                 self.assertEqual(canvases[key].ppms_hide_x_labels, row != len(active) - 1)
                 suffix = 'theta_deg' if key[1] == 'theta' else key[1] + '_v'
@@ -382,7 +377,6 @@ class TwoPanelTests(unittest.TestCase):
         for key, var in panel.ppms_lockin_selection.items():
             var.set(key == '830_a')
         panel.ppms_transport_harmonic_a_var.set('1+2')
-        panel.ppms_transport_canvases = {('830_a', ch): Mock() for ch in ('x', 'y', 'theta')}
         panel.ppms_plot_addresses = {'830_a': 8}
         panel.state.scan_rows = [dict(measured_field_oe=10, sr830_8_harmonic=h, sr830_8_x_v=h)
                                  for h in (1, 2)]
@@ -394,6 +388,29 @@ class TwoPanelTests(unittest.TestCase):
         self.assertEqual(len(set(first.kwargs['series_colors'].values())), 2)
         self.assertTrue(first.kwargs['show_legend'])
 
+    def test_duplicate_sr830s_and_zurich_do_not_claim_each_others_canvases(self):
+        _, panel, _ = self.make_panel()
+        panel.ppms_plot_addresses = {'830_a': 8, '830_b': 9, '830_c': 10}
+        panel.zurich_harmonic.set('1+2+3')
+        for meter in panel.ppms_plot_addresses:
+            panel._ppms_harmonic_var(meter).set('1')
+        panel.state.scan_rows = [dict(
+            measured_field_oe=10, sr830_8_harmonic=1, sr830_8_x_v=8,
+            sr830_9_harmonic=1, sr830_9_x_v=9, sr830_10_harmonic=1, sr830_10_x_v=10,
+            zurich_harmonic='1+2+3', zurich_demod1_x_v=1, zurich_demod2_x_v=2, zurich_demod3_x_v=3,
+        )]
+        for enabled in (True, False, True):
+            panel.ppms_lockin_selection['830_a'].set(enabled)
+            with patch.object(panel_mod, 'draw_nonlocal_series') as draw:
+                panel._refresh_ppms2_plot_layout()
+            actual = {c.args[0]: sorted(points[0][1] for points in c.args[1].values())
+                      for c in draw.call_args_list if c.args[1]}
+            expected = {'830_b': [9] if enabled else [1, 9], '830_c': [10], 2: [2], 3: [3]}
+            if enabled:
+                expected['830_a'] = [1, 8]
+            self.assertEqual(actual, {panel.ppms_harmonic_canvases[(k, 'x')]: v
+                                      for k, v in expected.items()})
+
     def test_same_order_meters_share_one_row(self):
         _, panel, _ = self.make_panel()
         panel.zurich_harmonic.set('1')
@@ -404,11 +421,11 @@ class TwoPanelTests(unittest.TestCase):
         with patch.object(panel, '_redraw_ppms_transport_plot'):
             panel._refresh_ppms2_plot_layout()
         frames = panel.ppms_harmonic_plot_frames
-        title = frames[(1, 'x')].configure.call_args.kwargs['text']
+        title = frames[('830_a', 'x')].configure.call_args.kwargs['text']
         self.assertIn('SR830-1', title)
         self.assertIn('Zurich', title)
         self.assertNotIn('SR830-2', title)
-        self.assertEqual(frames[(2, 'x')].grid.call_args.kwargs['row'], 1)
+        self.assertEqual(frames[('830_b', 'x')].grid.call_args.kwargs['row'], 1)
         for ch in ('x', 'y', 'theta'):
             frames[(3, ch)].grid_remove.assert_called()
         panel.ppms_plot_axis = 'field'
@@ -474,22 +491,21 @@ class TwoPanelTests(unittest.TestCase):
             panel.ppms_transport_harmonic_b_var = Var(2)
             panel.ppms_transport_harmonic_c_var = Var(3)
             panel.zurich_harmonic = Var('1+2+3')
-            panel.ppms_transport_plot_frames = {(key, ch): Mock() for key in ('830_a', '830_b', '830_c') for ch in channels}
-            panel.zurich_plot_frames = {ch: Mock() for ch in channels}
-            panel.ppms_harmonic_plot_frames = {(order, ch): Mock() for order in (1, 2, 3) for ch in channels}
+            panel.ppms_harmonic_plot_frames = {
+                (slot, ch): Mock() for slot in (*meters[:3], 1, 2, 3) for ch in channels
+            }
             panel.ppms_harmonic_canvases = {}
             panel.ppms_lockin_selection = {key: Var(value) for key, value in zip(meters, flags)}
             panel._redraw_ppms_transport_plot = Mock()
             panel._refresh_ppms2_plot_layout()
-            # Per-instrument frames are always hidden; one row per measured order.
-            for frame in list(panel.ppms_transport_plot_frames.values()) + list(panel.zurich_plot_frames.values()):
-                frame.grid_remove.assert_called()
             selected = dict(zip(meters, flags))
             row = 0
             for order, slot in ((1, '830_a'), (2, '830_b'), (3, '830_c')):
                 visible = selected[slot] or selected['zurich']
                 for col, ch in enumerate(channels):
-                    frame = panel.ppms_harmonic_plot_frames[(order, ch)]
+                    owner, hidden = (slot, order) if selected[slot] else (order, slot)
+                    frame = panel.ppms_harmonic_plot_frames[(owner, ch)]
+                    panel.ppms_harmonic_plot_frames[(hidden, ch)].grid_remove.assert_called_once()
                     if visible:
                         frame.grid.assert_called_once_with(row=row, column=col, sticky='nsew')
                         title = frame.configure.call_args.kwargs['text']
@@ -517,8 +533,6 @@ class TwoPanelTests(unittest.TestCase):
             panel.ppms_instruments_frame = Mock()
             panel.ppms_settings_panel = Mock()
             panel.ppms_plot_frame = Mock()
-            panel.ppms_transport_plot_frames = {}
-            panel.ppms_harmonic_canvases = {}
         controller.connect_mfli.side_effect = connect
         controller.disconnect_mfli.side_effect = disconnect
         controller.read_stfmr_mfli.side_effect = lambda frequency, **kwargs: controller.read_mfli(frequency)
@@ -528,8 +542,8 @@ class TwoPanelTests(unittest.TestCase):
              patch.object(PPMSPanelView, '_build_ui', build), \
              patch.object(PPMSPanelView, '_update_ppms_control_ui'), \
              patch.object(PPMSPanelView, '_redraw_ppms_transport_plot'), \
-             patch.object(panel_mod.tk, 'Canvas'), patch.object(panel_mod.ttk, 'Frame'), patch.object(panel_mod.ttk, 'Checkbutton'), \
-             patch.object(panel_mod.ttk, 'LabelFrame'), patch.object(panel_mod.ttk, 'Label'), \
+             patch.object(panel_mod.tk, 'Canvas', side_effect=lambda *a, **kw: Mock()), patch.object(panel_mod.ttk, 'Frame'), patch.object(panel_mod.ttk, 'Checkbutton'), \
+             patch.object(panel_mod.ttk, 'LabelFrame', side_effect=lambda *a, **kw: Mock()), patch.object(panel_mod.ttk, 'Label'), \
              patch.object(panel_mod.ttk, 'Entry'), patch.object(panel_mod.ttk, 'Combobox'), patch.object(panel_mod.ttk, 'Button'):
             state = PPMSAppState(logger=shell.thread_log)
             panel = PPMSPanelView(shell, Mock(), state)
