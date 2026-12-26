@@ -768,12 +768,15 @@ def _trace_y_bounds(rows):
             # differ by the entire width of an otherwise flat trace.
             left_level = median(values[max(0, start - 5):start])
             right_level = median(values[i:i + 5])
+            # On a sloping trace the five-point windows can be far apart
+            # even when the immediate neighbours already show recovery.
+            recovery = min(abs(after - before), abs(right_level - left_level))
             tolerance = min(jump / 2, max(span / 2, 3 * typical_step))
             if (
                 min(deltas) < -threshold
                 and max(deltas) > threshold
                 and jump > threshold
-                and abs(right_level - left_level) <= tolerance
+                and recovery <= tolerance
             ):
                 continue
         kept.extend(values[start:i])
@@ -856,7 +859,10 @@ def draw_nonlocal_series(
     bounds = None
     if focus_y and all_rows:
         low, high = _plot_y_bounds(finite_series)
-        if any(y < low or y > high for _, y in all_rows):
+        # Keep marginal features in view when excluding a candidate would
+        # buy little space across all temperatures on this canvas.
+        full_span = max(y for _, y in all_rows) - min(y for _, y in all_rows)
+        if full_span > 1.5 * (high - low):
             bounds = (low, high)
     if auto_voltage_unit:
         reference = (max(map(abs, bounds)) if bounds is not None

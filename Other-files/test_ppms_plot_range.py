@@ -57,6 +57,23 @@ class PlotRangeTests(unittest.TestCase):
             shifted = noise + [-5.1] + [4.0] * width + [v + 2 for v in noise]
             self.assertEqual(_trace_y_bounds(list(enumerate(shifted))), (-5.1, 4.0))
 
+    def test_short_spike_on_a_rising_trace(self):
+        # Adjacent normal samples differ by 3, but the windows differ by 7.
+        # Half the central span is 5. This is a ramp, not two plateaus.
+        values = [0.] * 30 + [1., 2., 3., 4., 5., 25., 80., 8., 9.] + [10.] * 34
+        self.assertEqual(_trace_y_bounds(list(enumerate(values))), (0., 10.))
+
+    def test_minor_excursion_relative_to_other_curves_stays_visible(self):
+        series = {'top': list(enumerate([10.] * 35 + [11.] + [10.] * 35)),
+                  'bottom': [(0, 0.), (1, 0.)]}
+        canvas = Mock(ppms_compact_plot=False)
+        canvas.winfo_width.return_value = 600
+        canvas.winfo_height.return_value = 300
+        draw_nonlocal_series(canvas, series, 'x', 'y', 'wait', focus_y=True,
+                             markers=True, show_legend=False)
+        canvas.create_polygon.assert_not_called()
+        self.assertEqual(canvas.create_oval.call_count, 73)
+
     def test_triangles_gaps_units_center_and_full_range(self):
         series = {'xy': [(x, -5e-6 if x < 150 else -4e-6) for x in range(0, 361, 5)]}
         series['xy'][10] = (50, .1)
