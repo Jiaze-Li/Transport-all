@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-26T10:59:16.998Z",
+  "updatedAt": "2026-12-26T11:01:28.929Z",
   "task": {
     "id": "ci/ppms-sr830-plot-rows",
     "branch": "ci/ppms-sr830-plot-rows",
@@ -8,7 +8,7 @@
     "task": "Development branch: ci/ppms-sr830-plot-rows",
     "started": "2026-12-26T18:47:32+08:00",
     "status": "In progress",
-    "current": "Protect sustained switching plateaus and verify edge markers over a 360° scan",
+    "current": "Check recovery across noisy spikes using the median level on each side",
     "next": "",
     "history": [
       {
@@ -22,6 +22,10 @@
       {
         "at": "2026-12-26T18:58:57+08:00",
         "text": "Focus Measure Y axes on returning traces and mark isolated off-scale points"
+      },
+      {
+        "at": "2026-12-26T19:01:11+08:00",
+        "text": "Protect sustained switching plateaus and verify edge markers over a 360° scan"
       }
     ],
     "commits": [
@@ -48,6 +52,12 @@
         "branch": "ci/ppms-sr830-plot-rows",
         "timestamp": "2026-12-26T18:58:57+08:00",
         "message": "Protect sustained switching plateaus and verify edge markers over a 360° scan"
+      },
+      {
+        "sha": "c06bf6ba3c32d9b6b017f2e698c259122b2930fd",
+        "branch": "ci/ppms-sr830-plot-rows",
+        "timestamp": "2026-12-26T19:01:11+08:00",
+        "message": "Check recovery across noisy spikes using the median level on each side"
       }
     ],
     "pr": {
