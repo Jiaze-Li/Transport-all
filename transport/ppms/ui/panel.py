@@ -119,6 +119,7 @@ from transport.ppms.ui.dialogs import (
 )
 from transport.ppms.ui.theme import (
     PAIR_FLIP_LIMIT,
+    PPMS_HARMONIC_COLORS,
     PPMS_METER_COLORS,
     PPMS_PLOT_ROW_MIN_HEIGHT_PX,
     THEME_COLORS,
@@ -4618,21 +4619,44 @@ class PPMSPanelView:
                 orders.setdefault(order, []).append("zurich")
         return orders
 
+    def _ppms2_plot_rows(self) -> dict[int | str, list[tuple[str, int]]]:
+        """Map each visible canvas row to its meter and harmonic sources.
+
+        A harmonic row can host one SR830 and the matching Zurich demod.
+        Reuse the meter's own canvases for collisions and multi-pass scans.
+        """
+        orders = self._ppms2_measured_orders()
+        rows = {}
+        for meter in PPMS_SR830_KEYS:
+            selected = [order for order, meters in orders.items() if meter in meters]
+            if not selected:
+                continue
+            first = selected[0]
+            slot = first if len(selected) == 1 and first not in rows else meter
+            rows[slot] = [(meter, order) for order in selected]
+        for order in PPMS_HARMONIC_ORDERS:
+            if "zurich" in orders.get(order, ()):
+                rows.setdefault(order, []).append(("zurich", order))
+        # Preserve Zurich's harmonic order; otherwise keep SR830 socket order.
+        if any("zurich" in meters for meters in orders.values()):
+            return dict(sorted(rows.items(), key=lambda item: item[1][0][1]))
+        return rows
+
     def _refresh_ppms2_plot_layout(self) -> None:
         frames = getattr(self, "ppms_harmonic_plot_frames", None)
         if not frames:
             return
-        for frame in list(self.ppms_transport_plot_frames.values()) + list(
-            self.zurich_plot_frames.values()
-        ):
+        rows = self._ppms2_plot_rows()
+        frames = {**frames, **self.ppms_transport_plot_frames}
+        for (slot, _channel), frame in frames.items():
+            if slot not in rows:
+                frame.grid_remove()
+        for frame in self.zurich_plot_frames.values():
             frame.grid_remove()
-        orders = self._ppms2_measured_orders()
-        last_visible = max(
-            (order for order in PPMS_HARMONIC_ORDERS if orders.get(order)),
-            default=None,
-        )
-        for (order, _channel), canvas in self.ppms_harmonic_canvases.items():
-            canvas.ppms_hide_x_labels = order != last_visible
+        last_visible = next(reversed(rows), None)
+        for canvases in (self.ppms_harmonic_canvases, getattr(self, "ppms_transport_canvases", {})):
+            for (slot, _channel), canvas in canvases.items():
+                canvas.ppms_hide_x_labels = slot != last_visible
         try:
             row_count = int(self.ppms_plot_frame.grid_size()[1])
         except (TypeError, ValueError, AttributeError, tk.TclError):
@@ -4641,26 +4665,19 @@ class PPMSPanelView:
             self.ppms_plot_frame.rowconfigure(
                 row, weight=0, minsize=0, uniform=""
             )
-        row = 0
-        for order in PPMS_HARMONIC_ORDERS:
-            meters = orders.get(order, [])
-            names = ", ".join(
-                PPMS_SR830_LABELS.get(key, "Zurich") for key in meters
-            )
+        for row, (slot, sources) in enumerate(rows.items()):
+            names = ", ".join(dict.fromkeys(
+                PPMS_SR830_LABELS.get(meter, "Zurich") for meter, _ in sources
+            ))
+            orders = list(dict.fromkeys(order for _, order in sources))
+            title = (PPMS_HARMONIC_LABELS[orders[0]] if len(orders) == 1
+                     else " + ".join(f"{order}ω" for order in orders))
             for column, channel in enumerate(("x", "y", "theta")):
-                frame = frames[(order, channel)]
-                if not meters:
-                    frame.grid_remove()
-                    continue
-                frame.configure(
-                    text=f"{PPMS_HARMONIC_LABELS[order]} {'θ' if channel == 'theta' else channel.upper()} — {names}"
-                )
+                frame = frames[(slot, channel)]
+                label = "θ" if channel == "theta" else channel.upper()
+                frame.configure(text=f"{title} {label} · {names}")
                 frame.grid(row=row, column=column, sticky="nsew")
-            if meters:
-                self.ppms_plot_frame.rowconfigure(
-                    row, weight=1, uniform="ppms_plot_rows"
-                )
-                row += 1
+            self.ppms_plot_frame.rowconfigure(row, weight=1, uniform="ppms_plot_rows")
         for column in range(3):
             self.ppms_plot_frame.columnconfigure(
                 column, weight=1, uniform="ppms_plots"
@@ -4804,12 +4821,12 @@ class PPMSPanelView:
         if axis == "field" and max_x >= 1000:
             scale, x_label = 1e-4, "Measured magnetic field (T)"
         x_extent = max_x * scale if axis == "field" else None
-        orders = self._ppms2_measured_orders()
         by_frequency = self.state.active_scan_mode == "Frequency+Current"
         by_field = self.state.active_scan_mode == "Angle+Field"
-        by_order: dict[int, list[tuple[str, tk.Canvas]]] = {}
-        for (order, channel), canvas in canvases.items():
-            by_order.setdefault(order, []).append((channel, canvas))
+        by_slot: dict[int | str, list[tuple[str, tk.Canvas]]] = {}
+        for group in (canvases, getattr(self, "ppms_transport_canvases", {})):
+            for (slot, channel), canvas in group.items():
+                by_slot.setdefault(slot, []).append((channel, canvas))
         prepared = []
         for row in rows:
             x_value = row.get(x_key)
@@ -4833,7 +4850,9 @@ class PPMSPanelView:
             prepared.append(
                 (row, f"{group} L{row.get('loop', 1)}", temperature, float(x_value) * scale)
             )
-        for order, targets in by_order.items():
+        for slot, sources in self._ppms2_plot_rows().items():
+            targets = by_slot[slot]
+            multi = len({order for _, order in sources}) > 1
             columns = tuple(
                 (channel, "theta_deg" if channel == "theta" else f"{channel}_v")
                 for channel, _ in targets
@@ -4842,9 +4861,12 @@ class PPMSPanelView:
             colors = {channel: {} for channel, _ in targets}
             labels = {channel: {} for channel, _ in targets}
             markers = {channel: {} for channel, _ in targets}
-            for meter in orders.get(order, []):
+            for meter, order in sources:
                 meter_label = PPMS_SR830_LABELS.get(meter, "Zurich")
                 base_color = PPMS_METER_COLORS.get(meter, "#666666")
+                if multi:
+                    meter_label += f" {order}ω"
+                    base_color = PPMS_HARMONIC_COLORS[str(order)]
                 temperatures = {channel: {} for channel, _ in targets}
                 resolve_prefix = self._ppms2_prefix_resolver(meter, order)
                 for row, tail, temperature, point_x in prepared:
@@ -4866,7 +4888,7 @@ class PPMSPanelView:
                     )
                     for name in temperatures[channel]:
                         colors[channel][name] = shaded.get(name, base_color)
-                        labels[channel][name] = name
+                        labels[channel][name] = f"{order}ω" if multi else name
                         if meter == "zurich":
                             markers[channel][name] = "open_circle"
             for channel, canvas in targets:
@@ -4879,7 +4901,7 @@ class PPMSPanelView:
                     markers=True,
                     auto_voltage_unit=channel != "theta",
                     symmetric_x_extent=x_extent,
-                    show_legend=False,
+                    show_legend=multi and channel == "x",
                     angle_x_range=self.ppms_plot_angle_range
                     if axis == "angle"
                     else None,
