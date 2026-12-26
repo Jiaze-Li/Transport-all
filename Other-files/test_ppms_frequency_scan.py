@@ -1014,7 +1014,7 @@ class PlotTests(unittest.TestCase):
         page.calls = []
         page._draw_nonlocal_series = lambda *args, **options: page.calls.append((args, options))
         page.ppms_transport_canvas = None
-        page.ppms_harmonic_canvases = {(1, channel): object() for channel in ("x", "y", "theta")}
+        page.ppms_harmonic_canvases = {("830_a", channel): object() for channel in ("x", "y", "theta")}
         page.ppms_lockin_selection = {"830_a": Var(True), "zurich": Var(False)}
         page.state.ppms_instrument_controllers = {"830_a": types.SimpleNamespace(connected=True,
                                                                                  resource_name="GPIB0::8::INSTR")}
