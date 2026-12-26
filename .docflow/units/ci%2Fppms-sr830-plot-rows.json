@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-26T10:47:58.020Z",
+  "updatedAt": "2026-12-26T10:52:11.396Z",
   "task": {
     "id": "ci/ppms-sr830-plot-rows",
     "branch": "ci/ppms-sr830-plot-rows",
@@ -8,15 +8,26 @@
     "task": "Development branch: ci/ppms-sr830-plot-rows",
     "started": "2026-12-26T18:47:32+08:00",
     "status": "In progress",
-    "current": "Give each selected SR830 its own X, Y and phase plots in Measure",
+    "current": "Bind every SR830 to fixed canvases and verify reselection alongside Zurich",
     "next": "",
-    "history": [],
+    "history": [
+      {
+        "at": "2026-12-26T18:51:55+08:00",
+        "text": "Give each selected SR830 its own X, Y and phase plots in Measure"
+      }
+    ],
     "commits": [
       {
         "sha": "e8fb9607c13118266fb760fd99c3bf67ade955e5",
         "branch": "ci/ppms-sr830-plot-rows",
         "timestamp": "2026-12-26T18:47:32+08:00",
         "message": "Give each selected SR830 its own X, Y and phase plots in Measure"
+      },
+      {
+        "sha": "b91111c4a706093bd17dcff6344188e03998af87",
+        "branch": "ci/ppms-sr830-plot-rows",
+        "timestamp": "2026-12-26T18:51:55+08:00",
+        "message": "Bind every SR830 to fixed canvases and verify reselection alongside Zurich"
       }
     ],
     "pr": {
