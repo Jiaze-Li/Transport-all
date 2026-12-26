@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-26T10:56:46.743Z",
+  "updatedAt": "2026-12-26T10:59:11.819Z",
   "task": {
     "id": "ci/ppms-sr830-plot-rows",
     "branch": "ci/ppms-sr830-plot-rows",
@@ -8,7 +8,7 @@
     "task": "Development branch: ci/ppms-sr830-plot-rows",
     "started": "2026-12-26T18:47:32+08:00",
     "status": "In progress",
-    "current": "Focus Measure Y axes on returning traces and mark isolated off-scale points",
+    "current": "Protect sustained switching plateaus and verify edge markers over a 360° scan",
     "next": "",
     "history": [
       {
@@ -18,6 +18,10 @@
       {
         "at": "2026-12-26T18:56:23+08:00",
         "text": "Bind every SR830 to fixed canvases and verify reselection alongside Zurich"
+      },
+      {
+        "at": "2026-12-26T18:58:57+08:00",
+        "text": "Focus Measure Y axes on returning traces and mark isolated off-scale points"
       }
     ],
     "commits": [
@@ -38,6 +42,12 @@
         "branch": "ci/ppms-sr830-plot-rows",
         "timestamp": "2026-12-26T18:56:23+08:00",
         "message": "Focus Measure Y axes on returning traces and mark isolated off-scale points"
+      },
+      {
+        "sha": "e05f03d38e65c0e18bd7ae62920d2601699a978a",
+        "branch": "ci/ppms-sr830-plot-rows",
+        "timestamp": "2026-12-26T18:58:57+08:00",
+        "message": "Protect sustained switching plateaus and verify edge markers over a 360° scan"
       }
     ],
     "pr": {
