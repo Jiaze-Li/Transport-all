@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-26T10:59:11.819Z",
+  "updatedAt": "2026-12-26T10:59:16.998Z",
   "task": {
     "id": "ci/ppms-sr830-plot-rows",
     "branch": "ci/ppms-sr830-plot-rows",
@@ -56,7 +56,7 @@
       "title": "Measure: separate SR830 plots and keep isolated spikes from stretching the Y axis",
       "url": "https://github.com/Jiaze-Li/Transport-all/pull/32",
       "merged": false,
-      "updatedAt": "2026-12-26T10:56:26Z"
+      "updatedAt": "2026-12-26T10:59:00Z"
     },
     "completed": null,
     "outcome": null
