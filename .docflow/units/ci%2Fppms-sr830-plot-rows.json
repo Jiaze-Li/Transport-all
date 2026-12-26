@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-26T11:04:27.034Z",
+  "updatedAt": "2026-12-26T11:08:00.283Z",
   "task": {
     "id": "ci/ppms-sr830-plot-rows",
     "branch": "ci/ppms-sr830-plot-rows",
     "title": "ci/ppms-sr830-plot-rows",
     "task": "Development branch: ci/ppms-sr830-plot-rows",
     "started": "2026-12-26T18:47:32+08:00",
-    "status": "In progress",
+    "status": "Completed",
     "current": "Recognize spike recovery on sloping scans and retain small features in the full view",
     "next": "",
     "history": [
@@ -72,13 +72,15 @@
     ],
     "pr": {
       "number": 32,
-      "state": "open",
+      "state": "closed",
       "title": "Measure: separate SR830 plots and keep isolated spikes from stretching the Y axis",
       "url": "https://github.com/Jiaze-Li/Transport-all/pull/32",
-      "merged": false,
-      "updatedAt": "2026-12-26T11:04:08Z"
+      "merged": true,
+      "mergedAt": "2026-12-26T11:07:45Z",
+      "closedAt": "2026-12-26T11:07:45Z",
+      "updatedAt": "2026-12-26T11:07:45Z"
     },
-    "completed": null,
-    "outcome": null
+    "completed": "2026-12-26T11:07:45Z",
+    "outcome": "Merged"
   }
 }
