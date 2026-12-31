@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import ast
-import json
 import tempfile
 import threading
 import types
@@ -104,12 +103,11 @@ class TkIndependentFinalizationTests(unittest.TestCase):
 
                 self.assertTrue(recorder.closed)
                 self.assertTrue(cleaned.is_set())
-                events = [
-                    json.loads(line)["event"]
-                    for line in recorder.log_path.read_text(encoding="utf-8").splitlines()
-                    if line
-                ]
+                events = [event["event"] for event in recorder.events]
                 self.assertIn("run_finished", events)
+                self.assertIn(
+                    "  Run finished: ", recorder.log_path.read_text(encoding="utf-8")
+                )
         finally:
             state.safe_close()
 

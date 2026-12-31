@@ -584,7 +584,7 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     root = tk.Tk()
-    app = AppShell(root, preview_config=config)
+    app = AppShell(root, preview_config=config, settings_dir=scratch_dir)
     root.after_idle(lambda: maximize_main_window(root))
     try:
         root.mainloop()

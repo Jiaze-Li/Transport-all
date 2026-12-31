@@ -60,6 +60,7 @@ from transport.ppms.engine.planning import (
     ppms_settle_status_text,
     validate_ppms_transport_scan_settings,
 )
+from transport.ppms.output import ppms_run_files_text
 from transport.ppms.protocol import (
     PPMS_FIELD_END_MODE_PERSISTENT,
     PPMS_FIELD_PERSIST_RELEASE_RATE_OE_S,
@@ -73,9 +74,26 @@ from transport.ppms.protocol import (
     ppms_scan_temperature_segments,
 )
 
-PPMS_SR830_DOWNRANGE_FRACTION = LOCKIN_DOWNRANGE_FRACTION
-PPMS_SR830_DOWNRANGE_READINGS = 3
-PPMS_SR830_RANGE_COOLDOWN_READINGS = 3
+# SR830 auto-range (PPMS, user, 2026-12-12).  A step down goes straight to
+# the smallest range that keeps R at or under this fraction of full scale ...
+PPMS_SR830_DOWNRANGE_FRACTION = 0.20
+# ... once this many points in a row ask for a smaller range ...
+PPMS_SR830_DOWNRANGE_READINGS = 2
+# ... and never more than this many codes at once (100x finer), because a
+# reading far below the range in use may be too coarse to trust.
+PPMS_SR830_DOWNRANGE_MAX_STEPS = 6
+# After ANY change of range or time constant (by the program or by hand on
+# the front panel), the readings stop for
+#     max(PPMS_SR830_CHANGE_SETTLE_MIN_S, PPMS_SR830_CHANGE_SETTLE_TAUS * tau)
+# and nothing read meanwhile is kept.  Tune the 20 s here.
+PPMS_SR830_CHANGE_SETTLE_MIN_S = 20.0
+PPMS_SR830_CHANGE_SETTLE_TAUS = 20.0
+# An overload holds the range it stepped up to as a floor for this many points.
+PPMS_SR830_FLOOR_POINTS = 10
+# After this many step-downs in a row that still overloaded once the wait was
+# over, the floor holds for the rest of the run (until a new scan, a scan's new
+# first point, a time-constant change or a range change by hand).
+PPMS_SR830_FAILED_DOWNRANGES_TO_STOP = 2
 PPMS_SR830_RANGE_LIMIT_S = 180.0
 PPMS_SR830_RANGE_LIMIT_STEPS = 36
 PPMS_FIRST_POINT_MAX_WINDOWS = 10
@@ -95,6 +113,11 @@ NONLOCAL_FSCAN_STOP_HZ = 97
 NONLOCAL_FSCAN_SETTLE_PERIODS = 5.0
 NONLOCAL_IV6221_REFERENCE_WAIT_S = 20.0
 PPMS_TEMPERATURE_DELAY_S = 0.0
+# Wait s runs only after the temperature changed (user, 2026-12-12: "如果变了
+# 温度，才hold", so the chamber evens out). A new setpoint always counts; at a
+# run's first temperature the chamber counts as unchanged when its reading
+# was already within this of the target.
+PPMS_TEMPERATURE_UNCHANGED_K = 0.5  # user, 2026-12-12: "0.5吧"
 PPMS_SCAN_POLL_S = 0.5
 PPMS_PERSISTENT_CONFIRM_S = 10.0
 PPMS_PERSISTENT_MARGIN_S = 1800.0
@@ -113,9 +136,37 @@ class SR830RangeState:
 
     sensitivity_index: int = 0
     low_range_count: int = 0
-    range_cooldown: int = 0
+    low_range_target: int | None = None
     overload_floor: int | None = None
+    floor_points_left: int = 0
+    floor_for_run: bool = False
+    failed_downranges: int = 0
+    failed_range: int | None = None
+    verify_downrange: bool = False
+    seen_sensitivity: int | None = None
+    seen_time_constant: int | None = None
     clear_latch_pending: bool = False
+
+
+def sr830_change_settle_s(time_constant_code: int) -> float:
+    """The wait after any SR830 range or time-constant change."""
+    tau = SR830_TIME_CONSTANTS_S[int(time_constant_code)]
+    return max(PPMS_SR830_CHANGE_SETTLE_MIN_S, PPMS_SR830_CHANGE_SETTLE_TAUS * tau)
+
+
+def sr830_downrange_target(magnitude: float, old: int, floor: int) -> int:
+    """The smallest range at or above ``floor`` (and at most
+    PPMS_SR830_DOWNRANGE_MAX_STEPS codes below ``old``) whose full scale keeps
+    R at or under PPMS_SR830_DOWNRANGE_FRACTION; ``old`` when none is smaller."""
+    scales = NONLOCAL_SR830_FULL_SCALE_V
+    lowest = max(0, int(floor), old - PPMS_SR830_DOWNRANGE_MAX_STEPS)
+    target = old
+    for index in range(old - 1, lowest - 1, -1):
+        if magnitude <= PPMS_SR830_DOWNRANGE_FRACTION * scales[index]:
+            target = index
+        else:
+            break
+    return target
 
 
 @dataclass(frozen=True)
@@ -262,6 +313,8 @@ class PPMSScanRunner:
         self._read_live_override = read_live_fn
         self._active_request: ScanRequest | None = None
         self._zurich_configured: bool = False
+        # The last scan temperature set in this run, for the Wait s rule.
+        self._temperature_held_at: float | None = None
 
     def _log(self, sink: ScanEventSink | None, message: str) -> None:
         if sink is not None:
@@ -270,7 +323,7 @@ class PPMSScanRunner:
             self.state.logger(message)
 
     def _rec_event(self, name: str, **details) -> None:
-        recorder = self.state.run_recorder
+        recorder = getattr(self.state, "run_recorder", None)
         if recorder is not None:
             recorder.event(name, **details)
 
@@ -296,7 +349,7 @@ class PPMSScanRunner:
         try:
             self._log(
                 sink,
-                f"PPMS run folder {recorder.directory}: {outcome}; {recorder.csv_path.name} and {recorder.log_path.name} closed",
+                f"PPMS run folder {recorder.directory}: {outcome}; {ppms_run_files_text(recorder)} closed",
             )
             if errors:
                 self._log(sink, f"PPMS run log: {'; '.join(errors)}")
@@ -519,10 +572,20 @@ class PPMSScanRunner:
                 "the scan records the value read and counts it in the wait before each reading",
             )
 
+    @staticmethod
+    def _forget_sr830_floor(state) -> None:
+        state.overload_floor = None
+        state.floor_points_left = 0
+        state.floor_for_run = False
+        state.failed_downranges = 0
+        state.failed_range = None
+
     def clear_sr830_range_floor(self, keys=None, zurich=None) -> None:
+        """A new run (scan start, a scan's new first point): every range may
+        be tried again."""
         for key, state in dict(self.state.sr830_range_states).items():
             if keys is None or key in keys:
-                state.overload_floor = None
+                self._forget_sr830_floor(state)
         if keys is None if zurich is None else zurich:
             forget = getattr(
                 getattr(self.state, "zurich_controller", None),
@@ -531,6 +594,22 @@ class PPMSScanRunner:
             )
             if callable(forget):
                 forget()
+
+    def forget_sr830_range_counts(
+        self, key: str, time_constant_code: int | None = None
+    ) -> None:
+        """A time-constant or range change: counts, floor and failures made
+        before it no longer apply.  ``time_constant_code``: the time constant
+        the program just set, so it is not taken for a change by hand."""
+        state = self.state.sr830_range_states.get(key)
+        if state is None:
+            return
+        state.low_range_count = 0
+        state.low_range_target = None
+        state.verify_downrange = False
+        self._forget_sr830_floor(state)
+        if time_constant_code is not None:
+            state.seen_time_constant = int(time_constant_code)
 
     def _read_sr830_status(
         self, key: str, fresh: bool = False, sink: ScanEventSink | None = None
@@ -543,13 +622,6 @@ class PPMSScanRunner:
             self.query_lias(key, sink)
         return self.query_lias(key, sink)
 
-    def _sr830_settle_s(self, key: str, time_constants: float = 5.0) -> float:
-        code = int(self.query_numbers(key, "OFLT?", 1)[0])
-        if not 0 <= code <= 19:
-            raise RuntimeError("SR830 time-constant readback invalid")
-        tau = (1 if code % 2 == 0 else 3) * 10 ** (code // 2 - 5)
-        return max(0.1, time_constants * tau)
-
     def _autorange_sr830(
         self,
         key: str,
@@ -559,78 +631,157 @@ class PPMSScanRunner:
         allow_down: bool = True,
         sink: ScanEventSink | None = None,
     ) -> float:
+        """One reading's auto-range step.  Returns the seconds to wait before
+        the next reading may be used (0 when nothing changed).
+
+        - Any change of range or time constant, by this rule or by hand on
+          the front panel, waits sr830_change_settle_s; nothing read in the
+          wait is kept (the caller discards it).
+        - An overload steps up one code at once and holds that range as a
+          floor for PPMS_SR830_FLOOR_POINTS points.
+        - A step down needs PPMS_SR830_DOWNRANGE_READINGS points in a row
+          (``allow_down``: a point's first reading, or an idle poll) and goes
+          straight to the range sr830_downrange_target picks.
+        - A step down that still overloads after its wait has failed; after
+          PPMS_SR830_FAILED_DOWNRANGES_TO_STOP failures in a row the floor
+          holds for the rest of the run.
+        """
         controller = self.state.ppms_instrument_controllers[key]
         with controller.lock:
             state = self.state.sr830_range_states.get(key)
             if state is None:
                 state = SR830RangeState()
                 self.state.sr830_range_states[key] = state
-            state.sensitivity_index = int(self.query_numbers(key, "SENS?", 1)[0])
-            old = state.sensitivity_index
+            old = int(self.query_numbers(key, "SENS?", 1)[0])
             scales = NONLOCAL_SR830_FULL_SCALE_V
             top = len(scales) - 1
             if not 0 <= old <= top:
                 raise RuntimeError("SR830 sensitivity readback invalid")
+            tc_code = int(round(self.query_numbers(key, "OFLT?", 1)[0]))
+            if not 0 <= tc_code < len(SR830_TIME_CONSTANTS_S):
+                raise RuntimeError("SR830 time-constant readback invalid")
             magnitude = abs(float(r_value))
             if not math.isfinite(magnitude):
                 raise RuntimeError("SR830 amplitude readback invalid")
-            action = ""
+            seen_sens = getattr(state, "seen_sensitivity", None)
+            seen_tc = getattr(state, "seen_time_constant", None)
+            state.sensitivity_index = old
+            state.seen_sensitivity = old
+            state.seen_time_constant = tc_code
             overloaded = bool(status & 7)
-            floor = getattr(state, "overload_floor", None) or 0
-            if not overloaded and not allow_down:
-                pass
-            elif not overloaded:
-                if state.range_cooldown > 0:
-                    state.range_cooldown -= 1
-                    state.low_range_count = 0
-                elif (
-                    enabled
-                    and old > max(0, floor)
-                    and not (status & 8)
-                    and magnitude < PPMS_SR830_DOWNRANGE_FRACTION * scales[old]
-                ):
-                    state.low_range_count += 1
-                    if state.low_range_count >= PPMS_SR830_DOWNRANGE_READINGS:
-                        requested = old - 1
-                        controller.instrument.write(f"SENS {requested}")
-                        actual = float(controller.instrument.query("SENS?").strip())
-                        if actual != requested:
-                            raise RuntimeError(
-                                f"SR830 range-down readback mismatch: requested {requested}, read {actual}"
-                            )
-                        state.sensitivity_index = requested
-                        state.low_range_count = 0
-                        state.range_cooldown = PPMS_SR830_RANGE_COOLDOWN_READINGS
-                        state.clear_latch_pending = True
-                        action = f"SENS {old}->{requested} (low signal)"
-                else:
-                    state.low_range_count = 0
-            if overloaded:
-                if old >= top:
-                    if sink is not None:
-                        self.post_ui(
-                            lambda: sink.on_sr830_range(
-                                key, "OVERLOAD; at maximum range", status, "", old
-                            )
-                        )
-                    raise PPMSLockinRangeError(
-                        f"{controller.label} OVERLOAD: already at maximum sensitivity, check the input and gain"
-                    )
-                requested = old + 1
-                controller.instrument.write(f"SENS {requested}")
-                actual = float(controller.instrument.query("SENS?").strip())
-                if actual != requested:
-                    raise RuntimeError(
-                        f"SR830 autorange readback mismatch: requested {requested}, read {actual}"
-                    )
-                state.sensitivity_index = requested
+            action = ""
+            changed = []
+            if seen_sens is not None and seen_sens != old:
+                changed.append(f"SENS {seen_sens}->{old}")
+            if seen_tc is not None and seen_tc != tc_code:
+                changed.append(
+                    f"time constant {SR830_TIME_CONSTANTS_S[seen_tc]:g} s->"
+                    f"{SR830_TIME_CONSTANTS_S[tc_code]:g} s"
+                )
+            if changed:
+                # Changed outside this rule: wait, then judge afresh.
+                self.forget_sr830_range_counts(key)
                 state.clear_latch_pending = True
-                state.low_range_count = 0
-                state.range_cooldown = PPMS_SR830_RANGE_COOLDOWN_READINGS
-                state.overload_floor = max(floor, requested)
-                action = f"SENS {old}->{requested} (overload)"
+                action = ", ".join(changed) + " (changed on the instrument)"
+            else:
+                verifying = bool(getattr(state, "verify_downrange", False))
+                state.verify_downrange = False
+                floor = getattr(state, "overload_floor", None)
+                if (
+                    allow_down
+                    and floor is not None
+                    and not getattr(state, "floor_for_run", False)
+                ):
+                    left = int(getattr(state, "floor_points_left", 0) or 0)
+                    if left <= 0:
+                        state.overload_floor = floor = None
+                    else:
+                        state.floor_points_left = left - 1
+                if overloaded:
+                    if old >= top:
+                        if sink is not None:
+                            self.post_ui(
+                                lambda: sink.on_sr830_range(
+                                    key, "OVERLOAD; at maximum range", status, "", old
+                                )
+                            )
+                        raise PPMSLockinRangeError(
+                            f"{controller.label} OVERLOAD: already at maximum sensitivity, check the input and gain"
+                        )
+                    requested = old + 1
+                    self._write_sr830_range(controller, requested, "autorange")
+                    state.sensitivity_index = state.seen_sensitivity = requested
+                    state.clear_latch_pending = True
+                    state.low_range_count = 0
+                    state.low_range_target = None
+                    state.overload_floor = max(floor or 0, requested)
+                    if verifying:
+                        # The step down to ``old`` failed: a retry goes no
+                        # lower than ``old``, and two failures in a row hold
+                        # the floor for the rest of the run.
+                        state.failed_range = old
+                        state.failed_downranges = (
+                            int(getattr(state, "failed_downranges", 0) or 0) + 1
+                        )
+                        if (
+                            state.failed_downranges
+                            >= PPMS_SR830_FAILED_DOWNRANGES_TO_STOP
+                        ):
+                            state.floor_for_run = True
+                    if not getattr(state, "floor_for_run", False):
+                        state.floor_points_left = PPMS_SR830_FLOOR_POINTS
+                    action = f"SENS {old}->{requested} (overload)"
+                else:
+                    if verifying:
+                        state.failed_downranges = 0
+                        state.failed_range = None
+                    if allow_down:
+                        target = old
+                        if enabled and not (status & 8):
+                            target = sr830_downrange_target(
+                                magnitude,
+                                old,
+                                max(
+                                    floor or 0,
+                                    getattr(state, "failed_range", None) or 0,
+                                ),
+                            )
+                        if target < old:
+                            count = int(getattr(state, "low_range_count", 0) or 0) + 1
+                            previous = getattr(state, "low_range_target", None)
+                            # Of the points that asked, the larger range.
+                            target = target if previous is None else max(previous, target)
+                            if count >= PPMS_SR830_DOWNRANGE_READINGS:
+                                self._write_sr830_range(controller, target, "range-down")
+                                state.sensitivity_index = state.seen_sensitivity = target
+                                state.low_range_count = 0
+                                state.low_range_target = None
+                                state.verify_downrange = True
+                                state.clear_latch_pending = True
+                                action = f"SENS {old}->{target} (low signal)"
+                            else:
+                                state.low_range_count = count
+                                state.low_range_target = target
+                        else:
+                            state.low_range_count = 0
+                            state.low_range_target = None
+            settle = sr830_change_settle_s(tc_code) if action else 0.0
+            if action:
+                # Every change of range or time constant, in the run's log.
+                reason = re.search(r"\(([^)]*)\)$", action)
+                self._rec_event(
+                    "sr830_range",
+                    lockin=controller.label,
+                    from_range=format_sr830_full_scale(
+                        seen_sens if changed and seen_sens is not None else old
+                    ),
+                    to_range=format_sr830_full_scale(state.sensitivity_index),
+                    reason=reason.group(1) if reason else "",
+                    change=action,
+                    wait_s=settle,
+                )
             label = ("OVERLOAD; " if overloaded else "") + (
-                f"autorange {action}"
+                f"autorange {action}; waiting {settle:g} s"
                 if action
                 else "reference locked"
                 if not status & 8
@@ -641,9 +792,16 @@ class PPMSScanRunner:
                 self.post_ui(
                     lambda: sink.on_sr830_range(key, label, status, action, idx)
                 )
-            if action:
-                return self._sr830_settle_s(key, 5.0)
-            return 0.0
+            return settle
+
+    @staticmethod
+    def _write_sr830_range(controller, requested: int, what: str) -> None:
+        controller.instrument.write(f"SENS {requested}")
+        actual = float(controller.instrument.query("SENS?").strip())
+        if actual != requested:
+            raise RuntimeError(
+                f"SR830 {what} readback mismatch: requested {requested}, read {actual}"
+            )
 
     def _configure_zurich_for_scan(self) -> None:
         req = self._active_request
@@ -974,6 +1132,7 @@ class PPMSScanRunner:
         range_limit_s = PPMS_SR830_RANGE_LIMIT_S
         count, sums, last = 0, {}, None
         overloaded_samples = 0
+        range_wait_s = 0.0
         first_reading = True
         trace = self.state.sample_trace
         if trace is not None:
@@ -1004,6 +1163,9 @@ class PPMSScanRunner:
                     raise PPMSScanCancelled(
                         "Autorange wait stopped; current point not saved"
                     )
+                # Nothing read before or during the wait is kept: the
+                # point's averaging starts again after it.
+                range_wait_s += settling
                 start = time.monotonic()
                 count, sums, overloaded_samples = 0, {}, 0
                 if trace is not None:
@@ -1060,6 +1222,7 @@ class PPMSScanRunner:
             acquisition_elapsed_s=time.monotonic() - start,
             sample_count=count,
             overloaded_sample_count=overloaded_samples,
+            range_wait_s=range_wait_s,
         )
         if self._active_request is not None and self._active_request.zurich_enabled:
             with self.state.zurich_controller.lock:
@@ -1151,6 +1314,7 @@ class PPMSScanRunner:
         self.clear_sr830_range_floor()
         previous = None
         sample = None
+        range_wait_s = 0.0
         for window in range(1, PPMS_FIRST_POINT_MAX_WINDOWS + 1):
             if sink is not None:
                 self.post_ui(
@@ -1161,6 +1325,8 @@ class PPMSScanRunner:
             sample = self.average_transport_sample(
                 frequency, lockins, acquisition_s, sink=sink
             )
+            range_wait_s += float(sample.get("range_wait_s", 0.0) or 0.0)
+            sample["range_wait_s"] = range_wait_s
             if previous is not None and self.first_point_settled(previous, sample):
                 return sample, window
             previous = sample
@@ -1649,24 +1815,8 @@ class PPMSScanRunner:
                     row = dict.fromkeys(self.state.scan_rows[0], "") | row
                 self._rec_append_row(row)
                 self.state.scan_rows.append(row)
-                axis_column = PPMS_PLOT_AXIS_COLUMNS.get(
-                    PPMS_SCAN_PLOT_AXES.get(
-                        transport_settings.get("scan_mode", "Field"), "field"
-                    ),
-                    "measured_field_oe",
-                )
-                self._rec_event(
-                    "point_saved",
-                    index=len(self.state.scan_rows),
-                    harmonic_pass=row.get("harmonic_pass", 1),
-                    x_column=axis_column,
-                    x=row.get(axis_column, ""),
-                    target_field_oe=target,
-                    measured_field_oe=row.get("measured_field_oe", ""),
-                    temperature_k=row.get("temperature_k", ""),
-                    current_rms_ma=row.get("6221_current_rms_ma", ""),
-                    frequency_hz=row.get("6221_frequency_hz", ""),
-                )
+                # The point is in both CSVs; the log no longer repeats it
+                # (user, 2026-12-12).
                 self._rec_check()
                 last_field = float(result["field_oe"])
                 mean_point_s = elapsed / max(1, len(self.state.scan_rows))
@@ -1769,6 +1919,13 @@ class PPMSScanRunner:
                 raise PPMSScanCancelled("Scan stopped")
             accepted = {"near", "stable", "stableat target", "stableattarget"}
             current = float(self.read_live()["temperature_k"])
+            previous = getattr(self, "_temperature_held_at", None)
+            changed = (
+                abs(current - temperature) > PPMS_TEMPERATURE_UNCHANGED_K
+                if previous is None
+                else temperature != previous
+            )
+            self._temperature_held_at = temperature
             typed_rate = float(settings["temperature_rate"])
             segments = ppms_scan_temperature_segments(current, temperature, typed_rate)
             for target, seg_rate in segments:
@@ -1853,7 +2010,12 @@ class PPMSScanRunner:
                 wait_until(temperature_ready, 14400, "temperature")
 
             delay = float(settings.get("temperature_delay_s", 0.0) or 0.0)
-            if delay > 0:
+            if delay > 0 and not changed:
+                self._log(
+                    sink,
+                    f"Temperature {temperature:g} K unchanged; no wait before the scan at it",
+                )
+            elif delay > 0:
                 self._log(
                     sink,
                     f"Temperature {temperature:g} K reached; waiting {delay:g} s before the scan at it",
@@ -2109,6 +2271,7 @@ class PPMSScanRunner:
     def run(self, request: ScanRequest, sink: ScanEventSink | None = None) -> None:
         """Execute a full scan under ScanCloseHandoff, with Tk-independent finalization."""
         self._active_request = request
+        self._temperature_held_at = None
         self._zurich_configured = False
         self.state.field_ownership.reset_for_run("scan")
         self.state.zero_persist_completed = False
@@ -2120,6 +2283,9 @@ class PPMSScanRunner:
             try:
                 settings = dict(request.transport_settings)
                 passes = settings.get("harmonic_passes", ())
+                recorder = self.state.run_recorder
+                if recorder is not None and hasattr(recorder, "set_clean_layout"):
+                    recorder.set_clean_layout(request.mode, len(passes))
                 self._rec_event(
                     "scan_started",
                     mode=request.mode,
@@ -2387,15 +2553,20 @@ __all__ = [
     "PPMS_ROTATOR_MOVE_ALLOWANCE_S",
     "PPMS_SCAN_POLL_S",
     "PPMS_SET_UP_ALLOWANCE_S",
+    "PPMS_SR830_CHANGE_SETTLE_MIN_S",
+    "PPMS_SR830_CHANGE_SETTLE_TAUS",
     "PPMS_SR830_DEFAULT_TIME_CONSTANT",
     "PPMS_SR830_DOWNRANGE_FRACTION",
+    "PPMS_SR830_DOWNRANGE_MAX_STEPS",
     "PPMS_SR830_DOWNRANGE_READINGS",
-    "PPMS_SR830_RANGE_COOLDOWN_READINGS",
+    "PPMS_SR830_FAILED_DOWNRANGES_TO_STOP",
+    "PPMS_SR830_FLOOR_POINTS",
     "PPMS_SR830_RANGE_LIMIT_S",
     "PPMS_SR830_RANGE_LIMIT_STEPS",
     "PPMS_SR830_REFERENCE_SLOPE",
     "PPMS_TEMPERATURE_ACQUISITION_S",
     "PPMS_TEMPERATURE_DELAY_S",
+    "PPMS_TEMPERATURE_UNCHANGED_K",
     "PPMS_TRANSPORT_COMPLIANCE_V",
     "PPMS_TRANSPORT_CURRENT_RMS_MA",
     "PPMS_TRANSPORT_FREQUENCY_HZ",
@@ -2412,4 +2583,6 @@ __all__ = [
     "format_voltage_range",
     "ppms_field_is_ready",
     "ppms_sr830_address",
+    "sr830_change_settle_s",
+    "sr830_downrange_target",
 ]

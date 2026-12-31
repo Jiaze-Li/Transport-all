@@ -122,7 +122,16 @@ class AngleFieldPage(Page):
 
         def error(title, text, **_options):
             self.dialogs.append((title, text))
+        begin = panel_mod.begin_scan_run
+
+        def begin_and_keep(*args, **kwargs):
+            recorder = begin(*args, **kwargs)
+            if recorder is not None:
+                self.recorders.append(recorder)
+            return recorder
+        self.panel.ppms_file_name_var.set(name)   # the Scan card's file name
         with mock.patch.object(runner_mod.time, "monotonic", self.rig.clock), \
+                mock.patch.object(panel_mod, "begin_scan_run", begin_and_keep), \
                 mock.patch.object(runner_mod.time, "sleep", lambda _s: None), \
                 mock.patch.object(runner_mod, "PPMSMotorDebug", self.motor), \
                 mock.patch.object(panel_mod.messagebox, "askyesno", return_value=answer), \
@@ -220,37 +229,42 @@ class ModeRegistrationTests(unittest.TestCase):
         self.assertEqual(obj.ppms_field_scan_status_var.get(), "Stopped; 6221 zeroed; field kept at its setpoint")
 
     def test_the_outer_field_row(self):
-        """Built on stand-in widgets: "Outer field Oe:" with Start / End /
-        Step at the page's field range defaults, hidden, and shown at row 4
-        (where the outer temperature row sits) only in Angle+Field."""
+        """Built on stand-in widgets: the "Field (Oe)" outer-loop row with
+        Start / End / Step at the page's field range defaults, on the Scan
+        card's columns, hidden, and shown under the sweep row (where the
+        outer temperature row sits) only in Angle+Field."""
         panel, _ttk = build_ppms_panel()
         frame = panel.ppms_outer_field_range_frame
-        labels = [w.options.get("text") for w in frame.children if w.kind == "Label"]
-        self.assertEqual(labels, ["Outer field Oe:", "Start", "End", "Step"])
+        names = [c.options.get("textvariable").get() for w in frame.children if w.kind == "Frame"
+                 for c in w.children if c.kind == "Label"]
+        self.assertEqual(names, ["Field (Oe)", "outer loop"])
         entries = [w for w in frame.children if w.kind == "Entry"]
         self.assertEqual([w.options["textvariable"] for w in entries], panel.ppms_outer_field_scan_range)
+        self.assertEqual([w.grid_options["column"] for w in entries], [1, 2, 3], "the Start / End / Step columns")
         self.assertTrue(all(w in panel.ppms_control_widgets for w in entries), "locked during a scan")
         self.assertEqual([v.get() for v in panel.ppms_outer_field_scan_range], list(panel.ppms_default_field_range))
         self.assertIsNone(frame.grid_options, "hidden at start")
         change_mode = panel.ppms_scan_mode_combo.bindings["<<ComboboxSelected>>"]
-        temperature_frame = next(w for w in panel.ppms_scan_mode_combo.master.children
-                                 if w.kind == "Frame" and any(c.options.get("text") == "Outer temperature K:"
-                                                              for c in w.children))
+        temperature_frame = panel.ppms_temperature_range_frame
+        self.assertIs(temperature_frame.master, panel.ppms_scan_mode_combo.master)
         panel.ppms_simple_mode.set("Angle+Field")
         change_mode()
         self.assertEqual(frame.grid_options["row"], 4)
-        self.assertEqual(frame.grid_options["sticky"], "w")
+        self.assertEqual(frame.grid_options["sticky"], "ew")
         self.assertIsNone(temperature_frame.grid_options)
         self.assertIsNone(panel.ppms_frequency_range_frame.grid_options)
         self.assertEqual([v.get() for v in panel.ppms_simple_range], ["0", "360", "5"])
         self.assertEqual(panel.ppms_simple_unit.get(), "°")
+        self.assertEqual(panel.ppms_scan_row_name_var.get(), "Angle (°)")
         self.assertEqual(panel.ppms_plot_axis, "angle")
         for mode in ("Angle+Temperature", "Field", "Frequency+Current"):
             with self.subTest(mode=mode):
                 panel.ppms_simple_mode.set(mode)
                 change_mode()
                 self.assertIsNone(frame.grid_options)
-
+        panel.ppms_simple_mode.set("Angle+Temperature")
+        change_mode()
+        self.assertEqual(temperature_frame.grid_options["row"], 4)
 
 def launcher(test, main_row=("0", "10", "5"), outer=("0", "2000", "1000"), rate="100", confirm=True,
              readback=None):
@@ -348,9 +362,9 @@ class StartTests(unittest.TestCase):
                       question)
         # The run log's settings: the field is commanded, the outer fields listed.
         log = page.run_log_text
-        self.assertIn('"commanded": true', log)
-        self.assertIn('"sequence_oe": [0.0, 1000.0, 2000.0]', log)
-        self.assertIn('"outer_fields": [0.0, 1000.0, 2000.0]', log)
+        self.assertIn("    settings.field.commanded = True\n", log)
+        self.assertIn(".sequence_oe = 0, 1000, 2000\n", log)
+        self.assertIn(".outer_fields = 0, 1000, 2000\n", log)
 
     def test_the_estimate(self):
         """3 fields x 3 angles at 1 s settle (1 x the 1 s TC) and Acquire
@@ -451,22 +465,27 @@ class SequenceTests(unittest.TestCase):
     def test_the_files_and_log_events(self):
         page = AngleFieldPage(self).start()
         panel = page.panel
-        self.assertEqual(sorted(p.name for p in panel.state.run_folder.iterdir()), ["run1.csv", "run1.log"])
+        self.assertEqual(sorted(p.name for p in panel.state.run_folder.iterdir()), ["details", "run1.csv"])
+        self.assertEqual(sorted(p.name for p in (panel.state.run_folder / "details").iterdir()),
+                         ["run1.log", "run1_full.csv"])
         # plot_snapshots: the end's picture of the plots, before the log is
         # closed (user, 2026-11-13); this page has no screen, so the entry
-        # says why none was saved.
+        # says why none was saved.  The points are in the CSVs, not the log.
         self.assertEqual(page.names(), ["run_prepared", "scan_started", "harmonic_pass",
-                                        "field_step", "point_saved", "point_saved",
-                                        "field_step", "point_saved", "point_saved",
+                                        "field_step", "field_step",
                                         "outputs_zeroed", "plot_snapshots", "run_finished"])
+        self.assertIn("  Outer field 1/2: 100 Oe (", page.log_text())
         events = page.events()
         steps = [e for e in events if e["event"] == "field_step"]
         self.assertEqual([(e["index"], e["count"], e["target_field_oe"], e["rate_oe_s"], e["mode"]) for e in steps],
                          [(1, 2, 100.0, 100.0, "Persistent"), (2, 2, 200.0, 100.0, "Persistent")])
-        saved = [e for e in events if e["event"] == "point_saved"]
-        self.assertEqual([(e["x_column"], e["x"], e["target_field_oe"]) for e in saved],
-                         [("measured_angle_deg", 26.0, 100.0), ("measured_angle_deg", 27.0, 100.0),
-                          ("measured_angle_deg", 26.0, 200.0), ("measured_angle_deg", 27.0, 200.0)])
+        # The clean CSV: the outer field's target tells the two curves apart.
+        clean = page.rows(page.clean_csv())
+        self.assertEqual([(float(r["measured_angle_deg"]), float(r["target_field_oe"])) for r in clean],
+                         [(26.0, 100.0), (27.0, 100.0), (26.0, 200.0), (27.0, 200.0)])
+        # The three targets SpinLab reads are in every mode (user, 2026-12-12).
+        for name in ("harmonic_pass", "target_temperature_k", "target_angle_deg"):
+            self.assertIn(name, clean[0])
         self.assertEqual(events[0]["settings"]["mode"], "Angle+Field")
         self.assertTrue(events[0]["settings"]["field"]["commanded"])
         self.assertEqual(events[-1]["outcome"], "completed")
@@ -502,8 +521,7 @@ class EndingTests(unittest.TestCase):
         self.assertEqual(page.rig.source.output, 0)
         self.assertEqual(panel.ppms_field_scan_status_var.get(), "Stopped; 6221 zeroed; field kept at its setpoint")
         self.assertEqual(page.dialogs, [])
-        self.assertEqual(page.names()[-5:], ["point_saved", "stop_requested", "outputs_zeroed", "plot_snapshots",
-                                             "run_finished"])
+        self.assertEqual(page.names()[-4:], ["stop_requested", "outputs_zeroed", "plot_snapshots", "run_finished"])
         self.assertEqual(page.events()[-1]["outcome"], "stopped")
 
     def test_stop_during_a_field_ramp_keeps_the_field(self):
@@ -607,7 +625,7 @@ class EndingTests(unittest.TestCase):
         page.start()
         self.assertEqual(page.field_commands().count((0.0, 0)), 1)
         self.assertEqual(page.rig.source.output, 0)
-        events = page.events(next(Path(page.folder.name).iterdir()) / "run1.log")
+        events = page.events(next(Path(page.folder.name).iterdir()) / "details" / "run1.log")
         self.assertEqual(events[-1]["stop_reason"], "the program closing")
 
     def test_zero_and_persist_after_the_scan(self):
@@ -617,6 +635,7 @@ class EndingTests(unittest.TestCase):
         def on_wait(_seconds):
             if page.panel.state.scan_rows and not queued:
                 queued.append(True)
+                page.panel.ppms_after_scan_var.set(True)   # the checkbox ticked mid-scan
                 page.panel._queue_ppms_zero_persist()
         page.rig.stop.on_wait = on_wait
         page.start()
