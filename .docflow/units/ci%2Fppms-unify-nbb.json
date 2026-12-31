@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-31T12:40:19.357Z",
+  "updatedAt": "2026-12-31T12:45:25.571Z",
   "task": {
     "id": "ci/ppms-unify-nbb",
     "branch": "ci/ppms-unify-nbb",
     "title": "ci/ppms-unify-nbb",
     "task": "Development branch: ci/ppms-unify-nbb",
     "started": "2026-11-30T00:27:09+08:00",
-    "status": "In progress",
+    "status": "Completed",
     "current": "PPMS: a fault line that ends like a connection line stays in the run's log",
     "next": "",
     "history": [
@@ -722,13 +722,15 @@
     ],
     "pr": {
       "number": 34,
-      "state": "open",
+      "state": "closed",
       "title": "PPMS: one version with nbb2026 (auto-ranging, new layout, presets, clean output)",
       "url": "https://github.com/Jiaze-Li/Transport-all/pull/34",
-      "merged": false,
-      "updatedAt": "2026-12-31T12:39:59Z"
+      "merged": true,
+      "mergedAt": "2026-12-31T12:45:10Z",
+      "closedAt": "2026-12-31T12:45:10Z",
+      "updatedAt": "2026-12-31T12:45:10Z"
     },
-    "completed": null,
-    "outcome": null
+    "completed": "2026-12-31T12:45:10Z",
+    "outcome": "Merged"
   }
 }
