@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-26T11:08:02.553Z",
+  "updatedAt": "2026-12-31T10:46:35.821Z",
   "task": {
     "id": "Transport-PPMS",
     "branch": "Transport-PPMS",
@@ -8,7 +8,7 @@
     "task": "Development branch: Transport-PPMS",
     "started": "2026-11-27T23:24:15+08:00",
     "status": "In progress",
-    "current": "Measure: separate SR830 plots and focus the Y range on the main traces (#32)",
+    "current": "Merge pull request #33 from Jiaze-Li/docs/remove-deliver-references",
     "next": "改动已并入原仓库并发布到 v1.0；下一步在实验室仪器上做硬件检查。",
     "history": [
       {
@@ -106,6 +106,10 @@
       {
         "at": "2026-12-26T19:07:44+08:00",
         "text": "Merge pull request #25 from Jiaze-Li/fix/ppms-native-folder-dialog"
+      },
+      {
+        "at": "2026-12-31T18:46:19+08:00",
+        "text": "Measure: separate SR830 plots and focus the Y range on the main traces (#32)"
       }
     ],
     "commits": [
@@ -258,6 +262,12 @@
         "branch": "Transport-PPMS",
         "timestamp": "2026-12-26T19:07:44+08:00",
         "message": "Measure: separate SR830 plots and focus the Y range on the main traces (#32)"
+      },
+      {
+        "sha": "ec6fb9b868f11eaf9cf6c46bfe210923685b7dfc",
+        "branch": "Transport-PPMS",
+        "timestamp": "2026-12-31T18:46:19+08:00",
+        "message": "Merge pull request #33 from Jiaze-Li/docs/remove-deliver-references"
       }
     ],
     "pr": null,
