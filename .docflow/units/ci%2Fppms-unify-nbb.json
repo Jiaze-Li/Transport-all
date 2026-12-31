@@ -1,0 +1,687 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-31T12:22:48.638Z",
+  "task": {
+    "id": "ci/ppms-unify-nbb",
+    "branch": "ci/ppms-unify-nbb",
+    "title": "ci/ppms-unify-nbb",
+    "task": "Development branch: ci/ppms-unify-nbb",
+    "started": "2026-11-30T00:27:09+08:00",
+    "status": "In progress",
+    "current": "Merge nbb2026 Transport-PPMS into the fork: one PPMS version",
+    "next": "",
+    "history": [
+      {
+        "at": "2026-11-30T00:30:45+08:00",
+        "text": "chore(ppms): prepare shared development baseline for upstream"
+      },
+      {
+        "at": "2026-11-30T23:54:07+08:00",
+        "text": "Merge pull request #8 from Jiaze-Li/ci/ppms-shared-baseline-20261130"
+      },
+      {
+        "at": "2026-11-30T23:58:56+08:00",
+        "text": "feat(ppms): integrate isolated local UI preview"
+      },
+      {
+        "at": "2026-12-02T21:12:49+08:00",
+        "text": "Merge pull request #9 from Jiaze-Li/feat/ppms-preview-upstream"
+      },
+      {
+        "at": "2026-12-02T21:18:35+08:00",
+        "text": "fix(ppms): bring the upstream review fixes, scan layout fix and Ruff check from the fork"
+      },
+      {
+        "at": "2026-12-04T00:24:18+08:00",
+        "text": "Merge pull request #10 from Jiaze-Li/ci/ppms-upstream-sync-20261202"
+      },
+      {
+        "at": "2026-12-04T00:32:18+08:00",
+        "text": "feat(ppms): sync verified fork ramp policy, environment lifecycle, and Preview workflow"
+      },
+      {
+        "at": "2026-12-12T11:36:06+08:00",
+        "text": "Merge pull request #12 from Jiaze-Li/sync/ppms-fork-20261204"
+      },
+      {
+        "at": "2026-12-12T11:40:04+08:00",
+        "text": "feat(ppms): sync persistent fixed-field scans, macro removal and native dialogs"
+      },
+      {
+        "at": "2026-12-12T08:16:18Z",
+        "text": "Merge pull request #13 from Jiaze-Li/sync/ppms-fork-20261212"
+      },
+      {
+        "at": "2026-12-12T16:42:12+08:00",
+        "text": "feat(ppms): SR830 auto-ranging, hold only on temperature change (0.5 K), clean run output"
+      },
+      {
+        "at": "2026-12-12T08:54:00Z",
+        "text": "Merge pull request #14 from Jiaze-Li/ci/ppms-upstream-sync-20261212"
+      },
+      {
+        "at": "2026-12-12T08:59:20Z",
+        "text": "fix(ppms): scan status line wraps in place instead of moving the panel"
+      },
+      {
+        "at": "2026-12-12T09:04:08Z",
+        "text": "fix(ppms): quiet routine rotator and pressure reads in the program log; status-line test fonts"
+      },
+      {
+        "at": "2026-12-12T09:09:29Z",
+        "text": "fix(ppms): a wrong PPMS IP fails within 3 s with a plain message"
+      },
+      {
+        "at": "2026-12-12T09:51:46Z",
+        "text": "feat(ppms): field plots in Oe, a legend of outer values, short environment status"
+      },
+      {
+        "at": "2026-12-12T09:57:08Z",
+        "text": "feat(ppms): the approved layout: readings row, Scan / Manual / Instruments column, Connections panel"
+      },
+      {
+        "at": "2026-12-12T10:01:49Z",
+        "text": "test(ppms): fixes for the new layout on CI"
+      },
+      {
+        "at": "2026-12-12T10:08:21Z",
+        "text": "ci(ppms): layout checks use the Measure tab, shoot the Connections panel"
+      },
+      {
+        "at": "2026-12-12T10:12:40Z",
+        "text": "feat(ppms): a narrower Connections panel that fits the default window"
+      },
+      {
+        "at": "2026-12-12T18:31:25+08:00",
+        "text": "test(ppms): the SR830 TC dropdown sits under Connect all"
+      },
+      {
+        "at": "2026-12-12T10:55:29Z",
+        "text": "Merge pull request #15 from Jiaze-Li/ci/ppms-new-layout"
+      },
+      {
+        "at": "2026-12-12T11:04:42Z",
+        "text": "PPMS: match the 2026-12-12 mockup"
+      },
+      {
+        "at": "2026-12-12T11:13:28Z",
+        "text": "PPMS: fix duplicated style block; slim CSV always has target temperature, angle and harmonic pass"
+      },
+      {
+        "at": "2026-12-12T11:29:42Z",
+        "text": "PPMS: keep the Connections card beside the bar when the page moves"
+      },
+      {
+        "at": "2026-12-12T11:48:21Z",
+        "text": "PPMS exe: --ui-shots takes pictures of the real window on the Windows runner"
+      },
+      {
+        "at": "2026-12-12T11:48:38Z",
+        "text": "PPMS look: style fonts take effect, no strip above cards, light row lines, three-line metric cells"
+      },
+      {
+        "at": "2026-12-12T11:54:35Z",
+        "text": "PPMS Connections: room for the status words and the PPMS backend name"
+      },
+      {
+        "at": "2026-12-12T12:09:54Z",
+        "text": "PPMS exe pictures: also as at 125 % scaling, drawn by the program"
+      },
+      {
+        "at": "2026-12-12T12:24:44Z",
+        "text": "PPMS look: tighter readings band and cards, readable captions, a short window leaves out the save line"
+      },
+      {
+        "at": "2026-12-12T12:26:51Z",
+        "text": "PPMS layout: fit the left column and place Connections once after a size change, not inside it"
+      },
+      {
+        "at": "2026-12-12T12:33:47Z",
+        "text": "PPMS: short windows leave out the Manual captions after the save line"
+      },
+      {
+        "at": "2026-12-12T12:59:44Z",
+        "text": "PPMS: fitting and placing settle after one round, so no change starts another"
+      },
+      {
+        "at": "2026-12-12T13:00:30Z",
+        "text": "PPMS: Connections opens as its own small window instead of a card over the page"
+      },
+      {
+        "at": "2026-12-12T13:15:17Z",
+        "text": "PPMS pictures: one more with made-up readings and scan points (pictures only)"
+      },
+      {
+        "at": "2026-12-12T13:34:29Z",
+        "text": "PPMS: fit the left column on a scan mode change, not on every card resize (that went back and forth)"
+      },
+      {
+        "at": "2026-12-12T13:46:04Z",
+        "text": "PPMS: style the Connections window once, not on every open; wider status column"
+      },
+      {
+        "at": "2026-12-12T13:57:55Z",
+        "text": "PPMS: Safe to control on the Manual card's title line, shown once the PPMS is connected"
+      },
+      {
+        "at": "2026-12-12T14:25:09Z",
+        "text": "PPMS: Connections is the first tab (Connections, Measure, Log) instead of a pop-up window"
+      },
+      {
+        "at": "2026-12-12T15:28:42Z",
+        "text": "PPMS: Instruments and a large Safe to control on the Connections tab; Measure greys only the buttons and says why"
+      },
+      {
+        "at": "2026-12-12T15:39:42Z",
+        "text": "CI: time one window-size change in the real PPMS window (Windows layout test times out)"
+      },
+      {
+        "at": "2026-12-12T15:47:52Z",
+        "text": "CI: profile the slow window updates in the timing check"
+      },
+      {
+        "at": "2026-12-12T16:01:02Z",
+        "text": "CI: time the same window changes with the layout before this branch, on the same machine"
+      },
+      {
+        "at": "2026-12-12T16:04:10Z",
+        "text": "PPMS: draw the rounded cards and buttons with a large plain middle (Windows redrew them pixel by pixel)"
+      },
+      {
+        "at": "2026-12-13T00:16:40+08:00",
+        "text": "CI: drop the one-off resize timing steps"
+      },
+      {
+        "at": "2026-12-12T16:33:14Z",
+        "text": "Merge pull request #16 from Jiaze-Li/ci/ppms-layout-fixes"
+      },
+      {
+        "at": "2026-12-13T00:33:33Z",
+        "text": "PPMS: remember the last settings and named presets of the Scan and Manual boxes"
+      },
+      {
+        "at": "2026-12-13T00:35:33Z",
+        "text": "PPMS: keep the Preset row as narrow as the boxes, so the Scan card's columns stay as before"
+      },
+      {
+        "at": "2026-12-13T00:54:11Z",
+        "text": "PPMS: show \"edited\" under Preset, so the narrow box keeps its room for the name"
+      },
+      {
+        "at": "2026-12-13T00:56:37Z",
+        "text": "PPMS: fix the left column's width once its cards are built, so long values never move the layout"
+      },
+      {
+        "at": "2026-12-13T00:58:40Z",
+        "text": "PPMS: fit the left column again when it gets its height in its holder"
+      },
+      {
+        "at": "2026-12-13T01:05:24Z",
+        "text": "Tests: the left column now sits in its fixed-width holder"
+      },
+      {
+        "at": "2026-12-13T01:12:45Z",
+        "text": "PPMS: presets per folder; \"Choose folder…\" in the Preset drop-down, the folder remembered"
+      },
+      {
+        "at": "2026-12-13T01:18:51Z",
+        "text": "PPMS: square corners, full-width window, two-line readings band, x labels that do not overlap"
+      },
+      {
+        "at": "2026-12-13T01:19:16Z",
+        "text": "PPMS: a little less padding in the left column, so the save hint shows at 125 %; checks: a drop-down's arrow"
+      },
+      {
+        "at": "2026-12-13T01:25:33Z",
+        "text": "PPMS plots: a legend too wide for its plot leaves out the meter's name, which the title shows"
+      },
+      {
+        "at": "2026-12-13T01:37:20Z",
+        "text": "PPMS: Manual's title on its first caption line, Settle/Acquire beside their boxes; legend fit as drawn; fit the left column after Tk sizes it"
+      },
+      {
+        "at": "2026-12-13T10:01:55+08:00",
+        "text": "PPMS: Start asks (No by default) when the folder and file name are the last run's"
+      },
+      {
+        "at": "2026-12-26T18:47:31+08:00",
+        "text": "Merge pull request #17 from Jiaze-Li/ci/ppms-one-page"
+      },
+      {
+        "at": "2026-12-26T18:51:58+08:00",
+        "text": "Give each selected SR830 its own X, Y and phase plots in Measure"
+      },
+      {
+        "at": "2026-12-26T18:56:23+08:00",
+        "text": "Bind every SR830 to fixed canvases and verify reselection alongside Zurich"
+      },
+      {
+        "at": "2026-12-26T18:58:57+08:00",
+        "text": "Focus Measure Y axes on returning traces and mark isolated off-scale points"
+      },
+      {
+        "at": "2026-12-26T19:01:12+08:00",
+        "text": "Protect sustained switching plateaus and verify edge markers over a 360° scan"
+      },
+      {
+        "at": "2026-12-26T19:04:06+08:00",
+        "text": "Check recovery across noisy spikes using the median level on each side"
+      },
+      {
+        "at": "2026-12-26T19:18:01+08:00",
+        "text": "Recognize spike recovery on sloping scans and retain small features in the full view"
+      },
+      {
+        "at": "2026-12-31T12:22:29Z",
+        "text": "Merge pull request #18 from Jiaze-Li/ci/ppms-sr830-plot-rows-nbb"
+      }
+    ],
+    "commits": [
+      {
+        "sha": "c6f5a4ba4e1ad4b97b380a244eb338692578d66e",
+        "branch": "ci/ppms-unify-nbb",
+        "timestamp": "2026-11-30T00:27:09+08:00",
+        "message": "chore(ppms): prepare shared development baseline for upstream"
+      },
+      {
+        "sha": "702e2426a4400489de7b51ae0807b328e42c5bb6",
+        "branch": "ci/ppms-unify-nbb",
+        "timestamp": "2026-11-30T00:30:45+08:00",
+        "message": "Merge pull request #8 from Jiaze-Li/ci/ppms-shared-baseline-20261130"
+      },
+      {
+        "sha": "b7c2afd654d08ed6ca3547587f431c662dd01fa4",
+        "branch": "ci/ppms-unify-nbb",
+        "timestamp": "2026-11-30T23:54:07+08:00",
+        "message": "feat(ppms): integrate isolated local UI preview"
+      },
+      {
+        "sha": "81177f5d3daf0044d6f83518aa9240bb5e849731",
+        "branch": "ci/ppms-unify-nbb",
+        "timestamp": "2026-11-30T23:58:56+08:00",
+        "message": "Merge pull request #9 from Jiaze-Li/feat/ppms-preview-upstream"
+      },
+      {
+        "sha": "5c901bef5c00d1caada9fbd9a65fc238b802cc02",
+        "branch": "ci/ppms-unify-nbb",
+        "timestamp": "2026-12-02T21:12:49+08:00",
+        "message": "fix(ppms): bring the upstream review fixes, scan layout fix and Ruff check from the fork"
+      },
+      {
+        "sha": "7345ba9e019e96d7922831b26df6781c171a90a9",
+        "branch": "ci/ppms-unify-nbb",
+        "timestamp": "2026-12-02T21:18:35+08:00",
+        "message": "Merge pull request #10 from Jiaze-Li/ci/ppms-upstream-sync-20261202"
+      },
+      {
+        "sha": "b792154937fe3e0b36a4ee2e62eda932bbbf46fb",
+        "branch": "ci/ppms-unify-nbb",
+        "timestamp": "2026-12-04T00:24:18+08:00",
+        "message": "feat(ppms): sync verified fork ramp policy, environment lifecycle, and Preview workflow"
+      },
+      {
+        "sha": "104921184ee59af173445918d06b180500c9fb28",
+        "branch": "ci/ppms-unify-nbb",
+        "timestamp": "2026-12-04T00:32:18+08:00",
+        "message": "Merge pull request #12 from Jiaze-Li/sync/ppms-fork-20261204"
+      },
+      {
+        "sha": "2823c393a457a55ac9a9c0552d84f330278563a4",
+        "branch": "ci/ppms-unify-nbb",
+        "timestamp": "2026-12-12T11:36:06+08:00",
+        "message": "feat(ppms): sync persistent fixed-field scans, macro removal and native dialogs"
+      },
+      {
+        "sha": "139d29f070a286d98766d2da54cd3b390ae34741",
+        "branch": "ci/ppms-unify-nbb",
+        "timestamp": "2026-12-12T11:40:04+08:00",
+        "message": "Merge pull request #13 from Jiaze-Li/sync/ppms-fork-20261212"
+      },
+      {
+        "sha": "0998954a4fb079d2696a742a74ac725a09c2900c",
+        "branch": "ci/ppms-unify-nbb",
+        "timestamp": "2026-12-12T08:16:18Z",
+        "message": "feat(ppms): SR830 auto-ranging, hold only on temperature change (0.5 K), clean run output"
+      },
+      {
+        "sha": "4b5ce135d0df5ca05d5e7e184f11237ae3f5df6f",
+        "branch": "ci/ppms-unify-nbb",
+        "timestamp": "2026-12-12T16:42:12+08:00",
+        "message": "Merge pull request #14 from Jiaze-Li/ci/ppms-upstream-sync-20261212"
+      },
+      {
+        "sha": "7267a0b7c7ba2f8cb148fa525d01ec611c51ea69",
+        "branch": "ci/ppms-unify-nbb",
+        "timestamp": "2026-12-12T08:54:00Z",
+        "message": "fix(ppms): scan status line wraps in place instead of moving the panel"
+      },
+      {
+        "sha": "485513c9cbc9d7b2b62cbdc8fba5b94a40053349",
+        "branch": "ci/ppms-unify-nbb",
+        "timestamp": "2026-12-12T08:59:20Z",
+        "message": "fix(ppms): quiet routine rotator and pressure reads in the program log; status-line test fonts"
+      },
+      {
+        "sha": "935ab777c20c7ab8e8045167d4761632804f040e",
+        "branch": "ci/ppms-unify-nbb",
+        "timestamp": "2026-12-12T09:04:08Z",
+        "message": "fix(ppms): a wrong PPMS IP fails within 3 s with a plain message"
+      },
+      {
+        "sha": "c23e48ecd5806205beae0c82ba1384aff0e9789e",
+        "branch": "ci/ppms-unify-nbb",
+        "timestamp": "2026-12-12T09:09:29Z",
+        "message": "feat(ppms): field plots in Oe, a legend of outer values, short environment status"
+      },
+      {
+        "sha": "cf2221cd748db92920cf0f6c8e1b4dd8e665b67f",
+        "branch": "ci/ppms-unify-nbb",
+        "timestamp": "2026-12-12T09:51:46Z",
+        "message": "feat(ppms): the approved layout: readings row, Scan / Manual / Instruments column, Connections panel"
+      },
+      {
+        "sha": "954afff5b5d06339d83a48fac6b921990b6bfabd",
+        "branch": "ci/ppms-unify-nbb",
+        "timestamp": "2026-12-12T09:57:08Z",
+        "message": "test(ppms): fixes for the new layout on CI"
+      },
+      {
+        "sha": "fe44c905c43afd4a43026b704f48fc8778bf9cd5",
+        "branch": "ci/ppms-unify-nbb",
+        "timestamp": "2026-12-12T10:01:49Z",
+        "message": "ci(ppms): layout checks use the Measure tab, shoot the Connections panel"
+      },
+      {
+        "sha": "cac55acca7ad87dcc905e326a9dd4fc277a31da0",
+        "branch": "ci/ppms-unify-nbb",
+        "timestamp": "2026-12-12T10:08:21Z",
+        "message": "feat(ppms): a narrower Connections panel that fits the default window"
+      },
+      {
+        "sha": "6788d85fa7b32478af684f0e7bbf59f936ed264b",
+        "branch": "ci/ppms-unify-nbb",
+        "timestamp": "2026-12-12T10:12:40Z",
+        "message": "test(ppms): the SR830 TC dropdown sits under Connect all"
+      },
+      {
+        "sha": "1e8c75ed7ee2942075883a172a55c181f0a49bd9",
+        "branch": "ci/ppms-unify-nbb",
+        "timestamp": "2026-12-12T18:31:25+08:00",
+        "message": "Merge pull request #15 from Jiaze-Li/ci/ppms-new-layout"
+      },
+      {
+        "sha": "eeb9f81cd753cf8d6c2a5faee107283b9851ad3e",
+        "branch": "ci/ppms-unify-nbb",
+        "timestamp": "2026-12-12T10:55:29Z",
+        "message": "PPMS: match the 2026-12-12 mockup"
+      },
+      {
+        "sha": "a3a0fb37e54050f36bfaa7a2ae96516e688f7a48",
+        "branch": "ci/ppms-unify-nbb",
+        "timestamp": "2026-12-12T11:04:42Z",
+        "message": "PPMS: fix duplicated style block; slim CSV always has target temperature, angle and harmonic pass"
+      },
+      {
+        "sha": "fde3aa459067222c370b9960f088b3eb65a1c780",
+        "branch": "ci/ppms-unify-nbb",
+        "timestamp": "2026-12-12T11:13:28Z",
+        "message": "PPMS: keep the Connections card beside the bar when the page moves"
+      },
+      {
+        "sha": "662ef80f8f18602ddf79c383d89590978c108040",
+        "branch": "ci/ppms-unify-nbb",
+        "timestamp": "2026-12-12T11:29:42Z",
+        "message": "PPMS exe: --ui-shots takes pictures of the real window on the Windows runner"
+      },
+      {
+        "sha": "56379ce77160c7e5764111071aa985eecb2624e0",
+        "branch": "ci/ppms-unify-nbb",
+        "timestamp": "2026-12-12T11:48:21Z",
+        "message": "PPMS look: style fonts take effect, no strip above cards, light row lines, three-line metric cells"
+      },
+      {
+        "sha": "831a7e3e033259a00d049b1f7e7738c32cc2b475",
+        "branch": "ci/ppms-unify-nbb",
+        "timestamp": "2026-12-12T11:48:38Z",
+        "message": "PPMS Connections: room for the status words and the PPMS backend name"
+      },
+      {
+        "sha": "bfb93e56b12cfa5e9f03f1baaa70f331ff6d8bbf",
+        "branch": "ci/ppms-unify-nbb",
+        "timestamp": "2026-12-12T11:54:35Z",
+        "message": "PPMS exe pictures: also as at 125 % scaling, drawn by the program"
+      },
+      {
+        "sha": "127c0ce3f32ec9150104d2adbe5a34981c1e3792",
+        "branch": "ci/ppms-unify-nbb",
+        "timestamp": "2026-12-12T12:09:54Z",
+        "message": "PPMS look: tighter readings band and cards, readable captions, a short window leaves out the save line"
+      },
+      {
+        "sha": "a88605301e48aa13c64cb82b7af2a5feed4dce96",
+        "branch": "ci/ppms-unify-nbb",
+        "timestamp": "2026-12-12T12:24:44Z",
+        "message": "PPMS layout: fit the left column and place Connections once after a size change, not inside it"
+      },
+      {
+        "sha": "3d5f9fbd268c8ab5793c600ebe8c0b37086f2d35",
+        "branch": "ci/ppms-unify-nbb",
+        "timestamp": "2026-12-12T12:26:51Z",
+        "message": "PPMS: short windows leave out the Manual captions after the save line"
+      },
+      {
+        "sha": "bf9cc91e4f4e9f1508be0a8453779fd5b9c1e82d",
+        "branch": "ci/ppms-unify-nbb",
+        "timestamp": "2026-12-12T12:33:47Z",
+        "message": "PPMS: fitting and placing settle after one round, so no change starts another"
+      },
+      {
+        "sha": "891c0dad7dda8606359455eaee1d0589beca52d8",
+        "branch": "ci/ppms-unify-nbb",
+        "timestamp": "2026-12-12T12:59:44Z",
+        "message": "PPMS: Connections opens as its own small window instead of a card over the page"
+      },
+      {
+        "sha": "becbaf9e6bb3f56205ba5186a6ac62d944c80e5e",
+        "branch": "ci/ppms-unify-nbb",
+        "timestamp": "2026-12-12T13:00:30Z",
+        "message": "PPMS pictures: one more with made-up readings and scan points (pictures only)"
+      },
+      {
+        "sha": "eab7b11416da739def64b365d75640cdabd5db81",
+        "branch": "ci/ppms-unify-nbb",
+        "timestamp": "2026-12-12T13:15:17Z",
+        "message": "PPMS: fit the left column on a scan mode change, not on every card resize (that went back and forth)"
+      },
+      {
+        "sha": "4bd0415780d82e52f9c4e8cd6c8eb7f2103d6bc9",
+        "branch": "ci/ppms-unify-nbb",
+        "timestamp": "2026-12-12T13:34:29Z",
+        "message": "PPMS: style the Connections window once, not on every open; wider status column"
+      },
+      {
+        "sha": "138f531259f1ab98deec657e5891251988b0c09d",
+        "branch": "ci/ppms-unify-nbb",
+        "timestamp": "2026-12-12T13:46:04Z",
+        "message": "PPMS: Safe to control on the Manual card's title line, shown once the PPMS is connected"
+      },
+      {
+        "sha": "35bf137bb42ff05f0f69eb65028de67ff4242875",
+        "branch": "ci/ppms-unify-nbb",
+        "timestamp": "2026-12-12T13:57:55Z",
+        "message": "PPMS: Connections is the first tab (Connections, Measure, Log) instead of a pop-up window"
+      },
+      {
+        "sha": "0a0a6d7b4835d44d87e6e455e4b7933e69923ebd",
+        "branch": "ci/ppms-unify-nbb",
+        "timestamp": "2026-12-12T14:25:09Z",
+        "message": "PPMS: Instruments and a large Safe to control on the Connections tab; Measure greys only the buttons and says why"
+      },
+      {
+        "sha": "ed988f1b528784e6548ea7694b317cf3426e2507",
+        "branch": "ci/ppms-unify-nbb",
+        "timestamp": "2026-12-12T15:28:42Z",
+        "message": "CI: time one window-size change in the real PPMS window (Windows layout test times out)"
+      },
+      {
+        "sha": "df54ccb1186920b31263098b7f23fb745bf4a08d",
+        "branch": "ci/ppms-unify-nbb",
+        "timestamp": "2026-12-12T15:39:42Z",
+        "message": "CI: profile the slow window updates in the timing check"
+      },
+      {
+        "sha": "a88d846bf59d5337e098c95a98665a36a3603e47",
+        "branch": "ci/ppms-unify-nbb",
+        "timestamp": "2026-12-12T15:47:52Z",
+        "message": "CI: time the same window changes with the layout before this branch, on the same machine"
+      },
+      {
+        "sha": "934e0b05fce366505c0e2d7932ae78d3ae122731",
+        "branch": "ci/ppms-unify-nbb",
+        "timestamp": "2026-12-12T16:01:02Z",
+        "message": "PPMS: draw the rounded cards and buttons with a large plain middle (Windows redrew them pixel by pixel)"
+      },
+      {
+        "sha": "73c4b659e31b6918832ad6312b21bf07b38c5f5d",
+        "branch": "ci/ppms-unify-nbb",
+        "timestamp": "2026-12-12T16:04:10Z",
+        "message": "CI: drop the one-off resize timing steps"
+      },
+      {
+        "sha": "973586fee28ba413af4e39ae9810328f97f6d954",
+        "branch": "ci/ppms-unify-nbb",
+        "timestamp": "2026-12-13T00:16:40+08:00",
+        "message": "Merge pull request #16 from Jiaze-Li/ci/ppms-layout-fixes"
+      },
+      {
+        "sha": "0fcdf6e12355997fc8e901905a7bbc3d0665a565",
+        "branch": "ci/ppms-unify-nbb",
+        "timestamp": "2026-12-12T16:33:14Z",
+        "message": "PPMS: remember the last settings and named presets of the Scan and Manual boxes"
+      },
+      {
+        "sha": "8efce5a2c223d1cc1ade2333cb142e47b45acc7b",
+        "branch": "ci/ppms-unify-nbb",
+        "timestamp": "2026-12-13T00:33:33Z",
+        "message": "PPMS: keep the Preset row as narrow as the boxes, so the Scan card's columns stay as before"
+      },
+      {
+        "sha": "5686a78121c6a77321690ce449f98d0c7cee2178",
+        "branch": "ci/ppms-unify-nbb",
+        "timestamp": "2026-12-13T00:35:33Z",
+        "message": "PPMS: show \"edited\" under Preset, so the narrow box keeps its room for the name"
+      },
+      {
+        "sha": "b3379c368c7e258d6657794b603866730d2d0f67",
+        "branch": "ci/ppms-unify-nbb",
+        "timestamp": "2026-12-13T00:54:11Z",
+        "message": "PPMS: fix the left column's width once its cards are built, so long values never move the layout"
+      },
+      {
+        "sha": "d6e9e4c4689a39e03d3443da3ca7533480218e33",
+        "branch": "ci/ppms-unify-nbb",
+        "timestamp": "2026-12-13T00:56:37Z",
+        "message": "PPMS: fit the left column again when it gets its height in its holder"
+      },
+      {
+        "sha": "8f6df082b523b1b99dbd0b7ef6a1b265f3d400f9",
+        "branch": "ci/ppms-unify-nbb",
+        "timestamp": "2026-12-13T00:58:40Z",
+        "message": "Tests: the left column now sits in its fixed-width holder"
+      },
+      {
+        "sha": "240c105c4d03447f8572f5df14cc4affddb92fdf",
+        "branch": "ci/ppms-unify-nbb",
+        "timestamp": "2026-12-13T01:05:24Z",
+        "message": "PPMS: presets per folder; \"Choose folder…\" in the Preset drop-down, the folder remembered"
+      },
+      {
+        "sha": "5e17010367ac67c72b992c6abeccb1767d75f54f",
+        "branch": "ci/ppms-unify-nbb",
+        "timestamp": "2026-12-13T01:12:45Z",
+        "message": "PPMS: square corners, full-width window, two-line readings band, x labels that do not overlap"
+      },
+      {
+        "sha": "5f19dc04a5681b9a571763fef5c2c2754b5160af",
+        "branch": "ci/ppms-unify-nbb",
+        "timestamp": "2026-12-13T01:18:51Z",
+        "message": "PPMS: a little less padding in the left column, so the save hint shows at 125 %; checks: a drop-down's arrow"
+      },
+      {
+        "sha": "faf81c2b09066ceeafb250d13ac952f3e1c5dfd9",
+        "branch": "ci/ppms-unify-nbb",
+        "timestamp": "2026-12-13T01:19:16Z",
+        "message": "PPMS plots: a legend too wide for its plot leaves out the meter's name, which the title shows"
+      },
+      {
+        "sha": "c0816735eb1a8be398316976f90c6a8d670800a6",
+        "branch": "ci/ppms-unify-nbb",
+        "timestamp": "2026-12-13T01:25:33Z",
+        "message": "PPMS: Manual's title on its first caption line, Settle/Acquire beside their boxes; legend fit as drawn; fit the left column after Tk sizes it"
+      },
+      {
+        "sha": "6e8677bd1a4049d88f9620d396718485f24c38a6",
+        "branch": "ci/ppms-unify-nbb",
+        "timestamp": "2026-12-13T01:37:20Z",
+        "message": "PPMS: Start asks (No by default) when the folder and file name are the last run's"
+      },
+      {
+        "sha": "9414f7919e5c0b22d559e4dde87b6722d25a7024",
+        "branch": "ci/ppms-unify-nbb",
+        "timestamp": "2026-12-13T10:01:55+08:00",
+        "message": "Merge pull request #17 from Jiaze-Li/ci/ppms-one-page"
+      },
+      {
+        "sha": "08ddb1bef73ffb08035a334cb76ddd274dc4aa15",
+        "branch": "ci/ppms-unify-nbb",
+        "timestamp": "2026-12-26T18:47:31+08:00",
+        "message": "Give each selected SR830 its own X, Y and phase plots in Measure"
+      },
+      {
+        "sha": "dbcc335752cb9de10beb53bfd1948bc68930f182",
+        "branch": "ci/ppms-unify-nbb",
+        "timestamp": "2026-12-26T18:51:58+08:00",
+        "message": "Bind every SR830 to fixed canvases and verify reselection alongside Zurich"
+      },
+      {
+        "sha": "1f8cd1757d5a0ec9ea947809b7d7d18a753ae63b",
+        "branch": "ci/ppms-unify-nbb",
+        "timestamp": "2026-12-26T18:56:23+08:00",
+        "message": "Focus Measure Y axes on returning traces and mark isolated off-scale points"
+      },
+      {
+        "sha": "e24399ad4f8c67943fd976e25ad347252c60ef54",
+        "branch": "ci/ppms-unify-nbb",
+        "timestamp": "2026-12-26T18:58:57+08:00",
+        "message": "Protect sustained switching plateaus and verify edge markers over a 360° scan"
+      },
+      {
+        "sha": "b48a6174f2215d43da4c77ef19a4dd7ad4a3a2a0",
+        "branch": "ci/ppms-unify-nbb",
+        "timestamp": "2026-12-26T19:01:12+08:00",
+        "message": "Check recovery across noisy spikes using the median level on each side"
+      },
+      {
+        "sha": "04de9ff3489c1ac4b609b3fdb427fed1accd7533",
+        "branch": "ci/ppms-unify-nbb",
+        "timestamp": "2026-12-26T19:04:06+08:00",
+        "message": "Recognize spike recovery on sloping scans and retain small features in the full view"
+      },
+      {
+        "sha": "0f10499b1882282530e2e0514dfa69b064e5b5a2",
+        "branch": "ci/ppms-unify-nbb",
+        "timestamp": "2026-12-26T19:18:01+08:00",
+        "message": "Merge pull request #18 from Jiaze-Li/ci/ppms-sr830-plot-rows-nbb"
+      },
+      {
+        "sha": "1a3e43029c1fbd2022f37afd1e747c45e929ef62",
+        "branch": "ci/ppms-unify-nbb",
+        "timestamp": "2026-12-31T12:22:29Z",
+        "message": "Merge nbb2026 Transport-PPMS into the fork: one PPMS version"
+      }
+    ],
+    "pr": null,
+    "completed": null,
+    "outcome": null
+  }
+}
