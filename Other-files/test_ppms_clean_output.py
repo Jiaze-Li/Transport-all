@@ -194,6 +194,24 @@ class RunFolderTests(unittest.TestCase):
         self.assertEqual(output.ppms_run_files_text(recorder),
                          "B1.csv, details/B1_full.csv and details/B1.log")
 
+    def test_the_bom_is_written_once_however_many_rows(self):
+        """Every row opens both CSVs again with utf-8-sig; Python writes the
+        BOM only at the start of a file, so the first column stays clean."""
+        recorder = dialogs.ScanRunRecorder(self.folder, "PPMS", "B1", {"mode": "Field"})
+        recorder.set_clean_layout("Field", 1)
+        for point in range(1, 4):
+            recorder.append_row(full_row(point=str(point)))
+        recorder.close("completed")
+        bom = "\ufeff".encode("utf-8")
+        for path in (recorder.clean_csv_path, recorder.csv_path):
+            with self.subTest(path=path.name):
+                data = path.read_bytes()
+                self.assertTrue(data.startswith(bom))
+                self.assertEqual(data.count(bom), 1)
+                with path.open(encoding="utf-8-sig", newline="") as handle:
+                    rows = list(csv.DictReader(handle))
+                self.assertEqual([row["point"] for row in rows], ["1", "2", "3"])
+
 
 if __name__ == "__main__":
     unittest.main()
