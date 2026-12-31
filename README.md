@@ -114,7 +114,7 @@ directly; the former `tools/extract_app.py` generator has been retired.
 
 One rule since 2026-11-28 (the same on the four programs):
 
-- A scan's run is `<folder>/<name>/` (`<name>_01`, ... when taken); a blank
+- A scan's run is `<folder>/<name>/` (`<name>_2`, ... when taken); a blank
   name is `PPMS_<date>_<time>`. Since 2026-12-12 (PPMS only) it holds:
 
   ```
@@ -127,10 +127,8 @@ One rule since 2026-11-28 (the same on the four programs):
   ```
 
   The clean CSV has the same columns for every scan mode: `time`,
-  `elapsed_s`, `loop`, `point`, `harmonic_pass` (only with more than one
-  pass), the outer target of a two-variable scan (`target_temperature_k` for
-  Field+Temperature, Angle+Temperature and Current+Temperature,
-  `target_field_oe` for Angle+Field), `measured_field_oe`, `temperature_k`,
+  `elapsed_s`, `loop`, `point`, `harmonic_pass`, `target_temperature_k`,
+  `target_angle_deg`, `target_field_oe` (only in Angle+Field), `measured_field_oe`, `temperature_k`,
   `measured_angle_deg` (when the motor is read), `6221_current_rms_ma`,
   `6221_frequency_hz`, then X and Y of each SR830 and of each enabled Zurich
   demod. Its names are the full CSV's.

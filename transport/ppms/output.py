@@ -206,14 +206,19 @@ def ppms_log_text(name: str, details: dict, *, now: datetime_module.datetime | N
 # The instrument drivers' own connection lines, and the helium record's.  A
 # scan's error that only mentions a connection ("... is not connected") is
 # not one of them and stays in the run's log.
-_EQUIPMENT_MESSAGES = (
+_CONNECTION_MESSAGES = (
     re.compile(r"(?<!not )\bconnected: "),
     re.compile(r"\bconnected (directly|by|through) "),
     re.compile(r"(?i)\bmock-connected\b|^\[PREVIEW\] Disconnected\b"),
     re.compile(r"\bdisconnected( \(|$)"),
+)
+_EQUIPMENT_MESSAGES = (
     re.compile(r"^(The current Python |MFLI network pre-check|The legacy LabOne 18\.12 bridge is unavailable)"),
     re.compile(r"^(PPMS )?He (history|trend)"),
 )
+# A line with one of these words tells of a fault or a stop, so it is the
+# run's even when it ends like a connection line ("... failed: disconnected").
+_FAULT_WORDS = re.compile(r"(?i)\b(fail|error|warning|stop|abort|cancel|lost\b|overload|timed? ?out)")
 
 
 def ppms_is_equipment_message(message: str) -> bool:
@@ -221,7 +226,11 @@ def ppms_is_equipment_message(message: str) -> bool:
     helium record) rather than about a run: it goes to the equipment log and
     is not a note of the run open at the time."""
     text = str(message)
-    return any(pattern.search(text) for pattern in _EQUIPMENT_MESSAGES)
+    if any(pattern.search(text) for pattern in _EQUIPMENT_MESSAGES):
+        return True
+    return not _FAULT_WORDS.search(text) and any(
+        pattern.search(text) for pattern in _CONNECTION_MESSAGES
+    )
 
 
 _EQUIPMENT_LOCK = threading.Lock()

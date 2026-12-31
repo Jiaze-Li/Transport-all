@@ -139,7 +139,8 @@ class EquipmentLogTests(unittest.TestCase):
         # those that speak of a connection.
         for text in ("Zurich MFLI is not connected: check it", "SR830-1 overload", "Scan started",
                      "SR830-1 read failed: the connection was lost", "PPMS rotator status unavailable: timeout",
-                     "PPMS scan stopped: 6221 is not connected"):
+                     "PPMS scan stopped: 6221 is not connected", "PPMS scan failed: SR830-1 disconnected",
+                     "PPMS Field scan error: 6221 connected by another program"):
             with self.subTest(text=text):
                 self.assertFalse(output.ppms_is_equipment_message(text))
 
