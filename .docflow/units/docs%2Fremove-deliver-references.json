@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-31T10:33:33.930Z",
+  "task": {
+    "id": "docs/remove-deliver-references",
+    "branch": "docs/remove-deliver-references",
+    "title": "docs/remove-deliver-references",
+    "task": "Development branch: docs/remove-deliver-references",
+    "started": "2026-12-31T18:33:11+08:00",
+    "status": "In progress",
+    "current": "移除 PPMS 项目规则中的 Deliver 技能引用",
+    "next": "",
+    "history": [],
+    "commits": [
+      {
+        "sha": "a984afca5d11bce8339adc7bf37f02445cbe5c8d",
+        "branch": "docs/remove-deliver-references",
+        "timestamp": "2026-12-31T18:33:11+08:00",
+        "message": "移除 PPMS 项目规则中的 Deliver 技能引用"
+      }
+    ],
+    "pr": null,
+    "completed": null,
+    "outcome": null
+  }
+}
