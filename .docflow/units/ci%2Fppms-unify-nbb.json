@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-31T12:28:59.309Z",
+  "updatedAt": "2026-12-31T12:29:03.379Z",
   "task": {
     "id": "ci/ppms-unify-nbb",
     "branch": "ci/ppms-unify-nbb",
@@ -696,7 +696,7 @@
       "title": "PPMS: one version with nbb2026 (auto-ranging, new layout, presets, clean output)",
       "url": "https://github.com/Jiaze-Li/Transport-all/pull/34",
       "merged": false,
-      "updatedAt": "2026-12-31T12:22:33Z"
+      "updatedAt": "2026-12-31T12:28:45Z"
     },
     "completed": null,
     "outcome": null
