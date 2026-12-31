@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import tempfile
 import threading
 import types
@@ -21,11 +20,8 @@ from transport.ppms.ui.panel import PPMSPanelView
 
 
 def _log_events(recorder: ScanRunRecorder) -> list[dict]:
-    return [
-        json.loads(line)
-        for line in recorder.log_path.read_text(encoding="utf-8").splitlines()
-        if line
-    ]
+    # The log file is plain text for people; the recorder keeps each record.
+    return list(recorder.events)
 
 
 class CloseAdmissionAndOwnershipTests(unittest.TestCase):

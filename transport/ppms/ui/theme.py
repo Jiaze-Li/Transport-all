@@ -89,30 +89,36 @@ PAIR_FLIP_LIMIT = 8
 SCAN_PLOT_SNAPSHOT_SETTLE_S = 0.05
 
 THEME_COLORS = {
-    "page": "#eef1f5",
+    # The 2026-12-12 mockup's palette: a light grey page, white cards with
+    # light borders, one blue accent and one red.
+    "page": "#f4f5f7",
     "surface": "#ffffff",
-    "border": "#d5dbe3",
-    "text": "#1f2933",
-    "muted": "#5f6b76",
-    "accent": "#0068b5",
-    "accent_active": "#00589a",
-    "accent_pressed": "#004a82",
-    "danger": "#c62828",
-    "danger_active": "#b71c1c",
-    "danger_pressed": "#8e0000",
+    "border": "#e3e5e8",
+    "field_border": "#cfd3d8",
+    "text": "#14171a",
+    "muted": "#5f656c",
+    "caption": "#9aa0a6",
+    "accent": "#2563eb",
+    "accent_active": "#1d4ed8",
+    "accent_pressed": "#1e40af",
+    "accent_soft": "#eff6ff",
+    "danger": "#dc2626",
+    "danger_active": "#b91c1c",
+    "danger_pressed": "#991b1b",
     "on_fill": "#ffffff",
-    "disabled_fill": "#e0e0e0",
-    "disabled_text": "#9e9e9e",
-    "button": "#f5f7fa",
-    "button_active": "#e8edf3",
-    "tab": "#e2e7ee",
-    "success": "#087a55",
-    "warning": "#a65300",
-    "status": "#eaf0f5",
+    "disabled_fill": "#e8eaed",
+    "disabled_text": "#9aa0a6",
+    "button": "#ffffff",
+    "button_active": "#f4f5f7",
+    "tab": "#e8eaed",
+    "success": "#15803d",
+    "warning": "#b45309",
+    "status": "#f4f5f7",
+    "separator": "#eef0f2",
     "plot_background": "#ffffff",
-    "plot_border": "#cfd6dd",
-    "plot_grid": "#e3e7eb",
-    "plot_series": "#0068b5",
+    "plot_border": "#c9cdd2",
+    "plot_grid": "#eef0f2",
+    "plot_series": "#2563eb",
 }
 LAMP_SIZE_PX = 16
 LAMP_DOT_PX = 10
@@ -195,6 +201,12 @@ def configure_tk_font_system(root: tk.Misc) -> tuple[str, str]:
             family=family, size=size, weight=weight
         )
     root.option_add("*Font", "TkDefaultFont", "widgetDefault")
+    # ttk labels, buttons and check buttons take their type from their
+    # style: a font from the option database would replace every style's
+    # font (the real window showed no large readings or bold titles,
+    # 2026-12-12).
+    for kind in ("TLabel", "TButton", "TCheckbutton", "TRadiobutton", "TMenubutton"):
+        root.option_add(f"*{kind}.Font", "", "widgetDefault")
     root.option_add("*Menu.Font", "TkMenuFont", "widgetDefault")
     setattr(top_level, "_moke_ui_font_family", ui_family)
     setattr(top_level, "_moke_mono_font_family", mono_family)
@@ -442,6 +454,258 @@ def configure_button_roles(
     return result
 
 
+def _blend(color_a: str, color_b: str, amount: float) -> str:
+    """color_a mixed toward color_b by amount (0..1)."""
+    a = [int(color_a[i:i + 2], 16) for i in (1, 3, 5)]
+    b = [int(color_b[i:i + 2], 16) for i in (1, 3, 5)]
+    return "#" + "".join(
+        f"{int(round(x + (y - x) * amount)):02x}" for x, y in zip(a, b)
+    )
+
+
+def _rounded_coverage(x: float, y: float, size: int, radius: float) -> bool:
+    """True when the point is inside a size x size square with rounded corners."""
+    cx = min(max(x, radius), size - radius)
+    cy = min(max(y, radius), size - radius)
+    return (x - cx) ** 2 + (y - cy) ** 2 <= radius * radius
+
+
+def rounded_rectangle_rows(
+    radius: int, fill: str, border: str, outside: str, border_width: int = 1
+) -> list[str]:
+    """The pixel rows of a small rounded square, for a nine-part ttk image
+    element: outside the corners is the colour it sits on, a 1 px border,
+    then the fill.  Edges are smoothed by sampling each pixel 4 x 4 times."""
+    radius = max(2, int(radius))
+    size = 2 * radius + 3
+    inner = max(0.5, radius - border_width)
+    samples = [(i + 0.5) / 4 for i in range(4)]
+    rows = []
+    for py in range(size):
+        row = []
+        for px in range(size):
+            outer_hits = inner_hits = 0
+            for sy in samples:
+                for sx in samples:
+                    x, y = px + sx, py + sy
+                    if _rounded_coverage(x, y, size, radius):
+                        outer_hits += 1
+                        if _rounded_coverage(
+                            x - border_width, y - border_width,
+                            size - 2 * border_width, inner,
+                        ) and border_width <= x <= size - border_width and (
+                            border_width <= y <= size - border_width
+                        ):
+                            inner_hits += 1
+            color = _blend(outside, border, outer_hits / 16)
+            color = _blend(color, fill, inner_hits / 16)
+            row.append(color)
+        rows.append("{" + " ".join(row) + "}")
+    return rows
+
+
+# The plain middle of every image element is made this many pixels wide and
+# tall.  ttk fills a large widget by repeating the middle of its image; with
+# a 1 px middle Windows draws a card one pixel at a time, which took minutes
+# per window change on the Windows test machine (2026-12-12).
+IMAGE_CENTER_PX = 64
+
+
+def widen_center(pixels, border, center=IMAGE_CENTER_PX):
+    """pixels (rows of colours) with its first middle column and row
+    repeated until the middle is center pixels: the image looks the same,
+    but ttk repeats a large middle instead of a single pixel."""
+    left, top, right, bottom = border
+    rows = [list(row) for row in pixels]
+    width = len(rows[0])
+    middle_x = left if width - left - right > 0 else None
+    if middle_x is not None:
+        extra = max(0, center - (width - left - right))
+        rows = [row[:middle_x] + [row[middle_x]] * extra + row[middle_x:] for row in rows]
+    height = len(rows)
+    if height - top - bottom > 0:
+        extra = max(0, center - (height - top - bottom))
+        rows = rows[:top] + [rows[top]] * extra + rows[top:]
+    return rows
+
+
+def _photo(root, pixels):
+    image = tk.PhotoImage(master=root, width=len(pixels[0]), height=len(pixels))
+    image.put(" ".join("{" + " ".join(row) + "}" for row in pixels), to=(0, 0))
+    return image
+
+
+def square_rectangle_rows(fill: str, border: str) -> list[list[str]]:
+    """The pixels of a small square card or button: a 1 px border round
+    the fill, with square corners (user, 2026-12-13: no rounded corners;
+    they cost Windows time to draw)."""
+    return [
+        [border, border, border],
+        [border, fill, border],
+        [border, border, border],
+    ]
+
+
+def _rounded_image(root, radius, fill, border, outside):
+    if int(radius) <= 0:
+        return _photo(root, widen_center(square_rectangle_rows(fill, border), (1, 1, 1, 1)))
+    radius = max(2, int(radius))
+    pixels = [row[1:-1].split(" ") for row in rounded_rectangle_rows(radius, fill, border, outside)]
+    edge = radius + 1
+    return _photo(root, widen_center(pixels, (edge, edge, edge, edge)))
+
+
+def _element_edge(radius) -> int:
+    """The width of an image element's fixed edge: 1 px when square."""
+    return 1 if int(radius) <= 0 else max(2, int(radius)) + 1
+
+
+def configure_rounded_look(root, style, card_radius: int = 0, button_radius: int = 0) -> bool:
+    """White cards and flat buttons, drawn with small image elements.
+    A radius of 0 (the default since 2026-12-13, user: rounded corners
+    are a burden on Windows) gives square corners; a positive radius
+    rounds them.  Returns False, with the plain flat look left in place,
+    when Tk cannot make the images."""
+    colors = THEME_COLORS
+    try:
+        keep = root.__dict__.setdefault("_look_images", [])
+        page, surface = colors["page"], colors["surface"]
+
+        def element(name, radius, outside, states):
+            if name in style.element_names():
+                return
+            images = [
+                (state, _rounded_image(root, radius, fill, edge, outside))
+                for state, fill, edge in states
+            ]
+            keep.extend(image for _state, image in images)
+            default = images[0][1]
+            specs = [(state, image) for state, image in images[1:]]
+            border = _element_edge(radius)
+            # width/height: the small size it had before its middle was
+            # widened, so a button does not grow with the image.
+            small = 3 if int(radius) <= 0 else 2 * max(2, int(radius)) + 3
+            style.element_create(
+                name, "image", default, *specs, border=border, sticky="nsew",
+                padding=2, width=small, height=small,
+            )
+
+        element("Card.border", card_radius, page, [(None, surface, colors["border"])])
+        element("PageCard.border", card_radius, page, [(None, page, page)])
+        neutral = [
+            (None, colors["button"], colors["field_border"]),
+            ("disabled", colors["page"], colors["border"]),
+            ("pressed", colors["tab"], colors["field_border"]),
+            ("active", colors["button_active"], colors["field_border"]),
+        ]
+        roles = {
+            "Accent": (colors["accent"], colors["accent_active"], colors["accent_pressed"]),
+            "Danger": (colors["danger"], colors["danger_active"], colors["danger_pressed"]),
+        }
+        element("Rounded.Button.border", button_radius, surface, neutral)
+        for role, (fill, active, pressed) in roles.items():
+            element(
+                f"{role}.Rounded.Button.border",
+                button_radius,
+                surface,
+                [
+                    (None, fill, fill),
+                    ("disabled", colors["disabled_fill"], colors["disabled_fill"]),
+                    ("pressed", pressed, pressed),
+                    ("active", active, active),
+                ],
+            )
+
+        element(
+            "Toggle.Rounded.border",
+            button_radius,
+            surface,
+            [
+                (None, colors["button"], colors["field_border"]),
+                ("disabled selected", colors["disabled_fill"], colors["disabled_fill"]),
+                ("active selected", colors["accent_active"], colors["accent_active"]),
+                ("selected", colors["accent"], colors["accent"]),
+                ("disabled", colors["page"], colors["border"]),
+                ("pressed", colors["tab"], colors["field_border"]),
+                ("active", colors["button_active"], colors["field_border"]),
+            ],
+        )
+
+        def strip_image(rows, border=(1, 0, 1, 0)):
+            pixels = [[color] * 3 for color in rows]
+            image = _photo(root, widen_center(pixels, border))
+            keep.append(image)
+            return image
+
+        if "Strip.border" not in style.element_names():
+            # The readings band: white, a light line under it.
+            style.element_create(
+                "Strip.border", "image",
+                strip_image([surface, surface, colors["border"]], (1, 1, 1, 1)),
+                border=(1, 1, 1, 1), sticky="nsew", width=3, height=3,
+            )
+        if "Flat.tab" not in style.element_names():
+            # The page tabs: white, the chosen one underlined in blue.
+            plain = strip_image([surface] * 4, (1, 1, 1, 2))
+            chosen = strip_image([surface, surface, colors["accent"], colors["accent"]], (1, 1, 1, 2))
+            style.element_create(
+                "Flat.tab", "image", plain, ("selected", chosen),
+                border=(1, 1, 1, 2), sticky="nsew", width=3, height=4,
+            )
+
+        if "Flat.separator" not in style.element_names():
+            # A plain light line: clam draws a separator as a dark and a
+            # light line, which shows dark grey on white.
+            style.element_create(
+                "Flat.separator", "image", strip_image([colors["separator"]], (0, 0, 0, 0)),
+                sticky="nsew", width=3, height=1,
+            )
+        style.layout("TSeparator", [("Flat.separator", {"sticky": "nsew"})])
+        card_layout = [("Card.border", {"sticky": "nsew"})]
+        for name in ("TLabelframe", "Card.TLabelframe"):
+            style.layout(name, card_layout)
+        style.layout("Strip.TLabelframe", [("Strip.border", {"sticky": "nsew"})])
+        style.layout("TNotebook.Tab", [("Flat.tab", {"sticky": "nsew", "children": [
+            ("Notebook.padding", {"side": "top", "sticky": "nsew", "children": [
+                ("Notebook.label", {"side": "top", "sticky": ""}),
+            ]}),
+        ]})])
+        style.layout("Toggle.TCheckbutton", [("Toggle.Rounded.border", {"sticky": "nsew", "children": [
+            ("Checkbutton.padding", {"sticky": "nsew", "children": [
+                ("Checkbutton.label", {"sticky": ""}),
+            ]}),
+        ]})])
+        style.configure("Toggle.TCheckbutton", foreground=colors["text"], anchor="center")
+        style.map(
+            "Toggle.TCheckbutton",
+            foreground=[
+                ("disabled", colors["disabled_text"]),
+                ("selected", colors["on_fill"]),
+            ],
+            background=[("active", surface)],
+        )
+
+        def button_layout(border):
+            return [(border, {"sticky": "nsew", "children": [
+                ("Button.padding", {"sticky": "nsew", "children": [
+                    ("Button.label", {"sticky": "nsew"}),
+                ]}),
+            ]})]
+
+        for base in BUTTON_BASE_STYLES:
+            style.layout(base, button_layout("Rounded.Button.border"))
+            style.configure(base, foreground=colors["text"])
+            style.map(base, foreground=[("disabled", colors["disabled_text"])])
+            for role in roles:
+                name = button_role_style(role, base)
+                style.layout(name, button_layout(f"{role}.Rounded.Button.border"))
+                style.configure(name, foreground=colors["on_fill"])
+                style.map(name, foreground=[("disabled", colors["disabled_text"])])
+        return True
+    except (tk.TclError, TypeError, ValueError, AttributeError, RuntimeError):
+        return False
+
+
 def apply_look_to_tree(widget, style) -> None:
     page, surface = THEME_COLORS["page"], THEME_COLORS["surface"]
     made = set()
@@ -459,7 +723,7 @@ def apply_look_to_tree(widget, style) -> None:
         for child in parent.winfo_children():
             try:
                 kind = child.winfo_class()
-                if kind in ("Toplevel", "Tk"):
+                if kind in ("Toplevel", "Tk") or getattr(child, "_look_keep", False):
                     continue
                 card = in_card or kind == "TLabelframe"
                 if kind == "TButton":
@@ -561,19 +825,14 @@ def calculate_window_layout(root: tk.Tk):
         taskbar_reserve = 42
     usable_height = max(400, screen_height - taskbar_reserve)
     edge = max(4, int(round(min(screen_width, screen_height) * 0.008)))
-    gap = max(6, int(round(WINDOW_GAP)))
+    # The PPMS program has no camera window beside it: it opens as wide as
+    # the screen, so the plots get the room and nothing on its pages needs
+    # scrolling (user, 2026-12-13).  "camera" is kept for older callers.
     wide_split = screen_width >= 1700
-    if wide_split:
-        control_width = int(round(screen_width * CONTROL_WIDTH_FRACTION))
-        control_width = max(720, min(control_width, screen_width - 620 - gap))
-        control_x = max(edge, screen_width - control_width - edge)
-        camera_x = edge
-        camera_width = max(600, control_x - gap - camera_x)
-    else:
-        control_x = edge
-        camera_x = edge
-        control_width = max(480, screen_width - 2 * edge)
-        camera_width = control_width
+    control_x = edge
+    camera_x = edge
+    control_width = max(480, screen_width - 2 * edge)
+    camera_width = control_width
     window_height = max(380, usable_height - edge)
     ui_scale = _clamp(
         min(control_width / 960.0, window_height / 1000.0), 0.72, 1.18
@@ -717,6 +976,21 @@ def draw_plot_grid(canvas, left, top, plot_width, plot_height) -> None:
         canvas.create_line(
             left, y, left + plot_width, y, fill=THEME_COLORS["plot_grid"], dash=(2, 3)
         )
+
+
+def _canvas_text_width(canvas, text: str) -> float:
+    """The width of a canvas text in the canvas's default font."""
+    try:
+        return float(canvas.tk.call("font", "measure", "TkDefaultFont", "-displayof", canvas, text))
+    except Exception:
+        return 7.0 * len(str(text))
+
+
+def _canvas_line_height(canvas) -> float:
+    try:
+        return float(canvas.tk.call("font", "metrics", "TkDefaultFont", "-displayof", canvas, "-linespace"))
+    except Exception:
+        return 14.0
 
 
 # Four or more consecutive out-of-band samples are a sustained signal.
@@ -921,24 +1195,46 @@ def draw_nonlocal_series(
         y_min, y_max, y_ticks, y_tick_step = nice_linear_ticks(
             low - pad, high + pad, expand_limits=False
         )
-    for tick_index, x_value in enumerate(x_ticks):
-        x = left + (x_value - x_min) / (x_max - x_min) * plot_width
+    x_positions = [
+        left + (x_value - x_min) / (x_max - x_min) * plot_width for x_value in x_ticks
+    ]
+    for x in x_positions:
         canvas.create_line(x, top + plot_height, x, top + plot_height + 4)
-        if not hide_x_labels:
+    if not hide_x_labels and x_positions:
+        texts = [format_nice_tick(x_value, x_tick_step) for x_value in x_ticks]
+        last = len(texts) - 1
+
+        def span(index):
+            # The first label starts at its tick, the last ends at its
+            # tick, the others are centred on theirs.
+            width = _canvas_text_width(canvas, texts[index])
+            x = x_positions[index]
+            if index == 0:
+                return x, x + width
+            if index == last:
+                return x - width, x
+            return x - width / 2, x + width / 2
+
+        # Every n-th label, the fewest that do not run into each other
+        # (2026-12-13: "-15000" and "-10000" were drawn over each other).
+        every = 1
+        while every < len(texts):
+            chosen = list(range(0, len(texts), every))
+            spans = [span(index) for index in chosen]
+            if all(a[1] + 6 <= b[0] for a, b in zip(spans, spans[1:])):
+                break
+            every += 1
+        for index in range(0, len(texts), every):
             canvas.create_text(
-                x,
+                x_positions[index],
                 top + plot_height + 15,
-                text=format_nice_tick(x_value, x_tick_step),
-                anchor=(
-                    "w"
-                    if tick_index == 0
-                    else "e"
-                    if tick_index == len(x_ticks) - 1
-                    else "center"
-                ),
+                text=texts[index],
+                anchor="w" if index == 0 else "e" if index == last else "center",
             )
     spacing = plot_height / max(1, len(y_ticks) - 1)
-    label_every = max(1, math.ceil(16.0 / spacing)) if spacing > 0 else 1
+    # A label every few ticks when the ticks are closer than a text line.
+    line_height = _canvas_line_height(canvas) + 2
+    label_every = max(1, math.ceil(line_height / spacing)) if spacing > 0 else 1
     for index, y_value in enumerate(reversed(y_ticks)):
         y = top + (y_max - y_value) / (y_max - y_min) * plot_height
         canvas.create_line(left - 4, y, left, y)
@@ -974,6 +1270,46 @@ def draw_nonlocal_series(
                 int(frequency_match.group(2)),
             )
         return (0, order.get(base_series_key(series_key), 99), str(series_key))
+
+    def legend_name(series_key):
+        name = series_labels.get(series_key)
+        if name is None:
+            base = base_series_key(series_key)
+            name = (
+                "Keithley 2182A"
+                if base == "2182"
+                else "Zurich MFLI"
+                if base == "mfli"
+                else f"SR830 #{base}"
+            )
+        return name
+
+    # When the legend would run past the plot's right edge, and every name
+    # starts with the same meter (the plot's title names it too), the
+    # legend leaves that word out (2026-12-13: "SR830-1 280.0 K" was cut
+    # at 125 % scaling).
+    legend_shown: dict[str, str] = {}
+    if show_legend:
+        names = []
+        for series_key in sorted(finite_series, key=series_sort_key):
+            name = legend_name(series_key)
+            if finite_series[series_key] and name and name not in names:
+                names.append(name)
+
+        def legend_width(labels):
+            # As drawn below: each item at least 82 px on, the last one
+            # ending at its text.
+            widths = [22 + _canvas_text_width(canvas, label) for label in labels]
+            return sum(max(82.0, w + 14) for w in widths[:-1]) + (widths[-1] if widths else 0)
+
+        firsts = {str(name).split(" ", 1)[0] for name in names}
+        if (
+            len(names) > 1
+            and len(firsts) == 1
+            and all(" " in str(name) for name in names)
+            and left + 8 + legend_width(names) > width - 4
+        ):
+            legend_shown = {name: str(name).split(" ", 1)[1] for name in names}
 
     for key in sorted(finite_series, key=series_sort_key):
         rows = finite_series[key]
@@ -1036,17 +1372,10 @@ def draw_nonlocal_series(
                     outline=outline,
                     width=marker_width,
                 )
-        legend_label = series_labels.get(key)
-        if legend_label is None:
-            legend_label = (
-                "Keithley 2182A"
-                if base_key == "2182"
-                else "Zurich MFLI"
-                if base_key == "mfli"
-                else f"SR830 #{base_key}"
-            )
+        legend_label = legend_name(key)
         if show_legend and legend_label and legend_label not in legend_drawn:
             legend_drawn.add(legend_label)
+            legend_label = legend_shown.get(legend_label, legend_label)
             canvas.create_line(legend_x, 12, legend_x + 18, 12, fill=color, width=2)
             if series_markers:
                 marker = (
