@@ -145,30 +145,44 @@ class CurrentCallbacks(unittest.TestCase):
         obj.shell._set_connection_indicator = Mock()
         scale = NONLOCAL_SR830_FULL_SCALE_V[13]
         for key in ('830_a', '830_b'):
-            # Without an overload the range never widens; at/above 10 % it never narrows either.
+            # Without an overload the range never widens; at/above 10 % it
+            # never narrows either (the next range down would hold it above 20 %).
             for magnitude in (.10 * scale, .5 * scale, .98 * scale, 1.):
                 for _ in range(6):
                     self.assertEqual(obj.runner._autorange_sr830(key, magnitude, 0), 0.)
             obj.state.ppms_instrument_controllers[key].instrument.write.assert_not_called()
 
-    def test_low_signal_narrows_one_code_after_three_settled_readings(self):
+    def test_low_signal_jumps_to_the_20_percent_range_after_two_points(self):
+        """User, 2026-12-12: two points in a row, then straight to the
+        smallest range that keeps R at or under 20 % of full scale."""
         obj = self.make_app()
         controller = Mock(lock=threading.RLock())
-        controller.instrument.query.return_value = '12'
+        controller.instrument.query.return_value = '9'
         obj.state.ppms_instrument_controllers = {'830_a': controller}
-        obj.runner.query_numbers = Mock(side_effect=[(13,), (13,), (13,), (10,), (12,), (12,), (12,), (12,)])
+        # SENS?, OFLT? per reading: 13 (50 uV) twice, then 9 (2 uV) after the step.
+        obj.runner.query_numbers = Mock(side_effect=[(13,), (10,), (13,), (10,)] + [(9,), (10,)] * 4)
         obj.shell._set_connection_indicator = Mock()
-        # Under 1 % of the range (user, 2026-11-16; the rule was 10 %).
-        small = .009 * NONLOCAL_SR830_FULL_SCALE_V[13]
-        self.assertEqual(obj.runner._autorange_sr830('830_a', small, 0), 0.)
+        small = 0.3e-6                                  # 0.6 % of 50 uV; 15 % of 2 uV
         self.assertEqual(obj.runner._autorange_sr830('830_a', small, 0), 0.)
         controller.instrument.write.assert_not_called()
-        self.assertEqual(obj.runner._autorange_sr830('830_a', small, 0), 5.)   # third reading: one code down
-        controller.instrument.write.assert_called_once_with('SENS 12')
-        # Cool-down: three more small readings do not step again.
-        for _ in range(3):
+        # Second point: 13 -> 9 at once, and the wait is max(20 s, 20 x 1 s).
+        self.assertEqual(obj.runner._autorange_sr830('830_a', small, 0), 20.)
+        controller.instrument.write.assert_called_once_with('SENS 9')
+        # At 15 % of 2 uV it stays: no further steps, no extra cool-down needed.
+        for _ in range(4):
             self.assertEqual(obj.runner._autorange_sr830('830_a', small, 0), 0.)
         controller.instrument.write.assert_called_once()
+
+    def test_a_jump_is_at_most_six_codes(self):
+        obj = self.make_app()
+        controller = Mock(lock=threading.RLock())
+        controller.instrument.query.return_value = '20'
+        obj.state.ppms_instrument_controllers = {'830_a': controller}
+        obj.runner.query_numbers = Mock(side_effect=[(26,), (10,), (26,), (10,)])
+        obj.shell._set_connection_indicator = Mock()
+        obj.runner._autorange_sr830('830_a', 0., 0)
+        self.assertEqual(obj.runner._autorange_sr830('830_a', 0., 0), 20.)
+        controller.instrument.write.assert_called_once_with('SENS 20')
 
     def test_down_range_skipped_when_unlocked_disabled_or_in_scan_window(self):
         obj = self.make_app()
@@ -183,28 +197,27 @@ class CurrentCallbacks(unittest.TestCase):
             obj.runner._autorange_sr830('830_a', small, 0, allow_down=False)  # inside a scan point
         controller.instrument.write.assert_not_called()
 
-    def test_reading_above_one_percent_resets_the_count(self):
+    def test_a_point_that_does_not_ask_resets_the_count(self):
         obj = self.make_app()
         controller = Mock(lock=threading.RLock())
         obj.state.ppms_instrument_controllers = {'830_a': controller}
         obj.runner.query_numbers = Mock(return_value=(13,))
         obj.shell._set_connection_indicator = Mock()
         scale = NONLOCAL_SR830_FULL_SCALE_V[13]
-        for magnitude in (.005 * scale, .005 * scale, .3 * scale, .005 * scale, .005 * scale):
+        for magnitude in (.005 * scale, .3 * scale, .005 * scale, .3 * scale, .005 * scale):
             self.assertEqual(obj.runner._autorange_sr830('830_a', magnitude, 0), 0.)
         controller.instrument.write.assert_not_called()
 
-    def test_between_one_and_ten_percent_the_range_is_kept(self):
-        """User, 2026-11-16: "when the measured voltage is below 1%, then
-        decrease the range"; 9 % and 2 % stepped it down while the rule
-        was 10 %."""
+    def test_a_signal_the_next_range_would_hold_above_20_percent_is_kept(self):
+        """R between about 10 % and 100 % of full scale: one code finer
+        would put it above 20 %, so the range stays."""
         obj = self.make_app()
         controller = Mock(lock=threading.RLock())
         obj.state.ppms_instrument_controllers = {'830_a': controller}
         obj.runner.query_numbers = Mock(return_value=(13,))
         obj.shell._set_connection_indicator = Mock()
         scale = NONLOCAL_SR830_FULL_SCALE_V[13]
-        for fraction in (.09, .02, .011):
+        for fraction in (.09, .2, .5, .9):
             for _ in range(10):
                 self.assertEqual(obj.runner._autorange_sr830('830_a', fraction * scale, 0), 0.)
         controller.instrument.write.assert_not_called()
@@ -218,11 +231,11 @@ class CurrentCallbacks(unittest.TestCase):
                 obj.state.ppms_instrument_controllers = {key: controller}
                 obj.runner.query_numbers = Mock(side_effect=[
                     (13,), (10,),   # SENS?, OFLT?: overloaded -> one code up
-                    (14,), (10,),   # still overloaded -> one more
-                    (15,)])         # clear: no change
+                    (14,), (10,),   # still overloaded after the wait -> one more
+                    (15,), (10,)])  # clear: no change
                 obj.shell._set_connection_indicator = Mock()
-                self.assertEqual(obj.runner._autorange_sr830(key, 0., 4), 5.)
-                self.assertEqual(obj.runner._autorange_sr830(key, 0., 4), 5.)
+                self.assertEqual(obj.runner._autorange_sr830(key, 0., 4), 20.)
+                self.assertEqual(obj.runner._autorange_sr830(key, 0., 4), 20.)
                 self.assertEqual(obj.runner._autorange_sr830(key, 1e-5, 0), 0.)
                 self.assertEqual([c.args[0] for c in controller.instrument.write.call_args_list], ['SENS 14', 'SENS 15'])
 
@@ -303,7 +316,7 @@ class CurrentCallbacks(unittest.TestCase):
         obj.runner.query_numbers = Mock(side_effect=[(13,), (10,)])
         obj.shell._set_connection_indicator = Mock()
         obj.ppms_sr830_status_vars = {"830_a": Mock()}
-        self.assertEqual(obj.runner._autorange_sr830("830_a", 1., 1, sink=obj), 5.)
+        self.assertEqual(obj.runner._autorange_sr830("830_a", 1., 1, sink=obj), 20.)
         instrument.write.assert_called_once_with("SENS 14")
         instrument.query.assert_called_once_with("SENS?")
         self.assertIn("OVERLOAD", obj.ppms_sr830_status_vars["830_a"].set.call_args.args[0])
@@ -313,7 +326,7 @@ class CurrentCallbacks(unittest.TestCase):
         obj = self.make_app()
         instrument = Mock()
         obj.state.ppms_instrument_controllers = {"830_a": types.SimpleNamespace(instrument=instrument, lock=threading.RLock(), label="SR830-1")}
-        obj.runner.query_numbers = Mock(side_effect=[(26,)])
+        obj.runner.query_numbers = Mock(side_effect=[(26,), (10,)])
         obj.shell._set_connection_indicator = Mock()
         obj.ppms_sr830_status_vars = {"830_a": Mock()}
         with self.assertRaisesRegex(PPMSLockinRangeError, "maximum sensitivity"):
@@ -328,7 +341,7 @@ class CurrentCallbacks(unittest.TestCase):
         obj.runner.query_numbers = Mock(side_effect=[(13,), (10,)])
         obj.shell._set_connection_indicator = Mock()
         obj.ppms_sr830_status_vars = {"830_a": Mock()}
-        self.assertEqual(obj.runner._autorange_sr830("830_a", 20e-6, 1, enabled=False, sink=obj), 5.)
+        self.assertEqual(obj.runner._autorange_sr830("830_a", 20e-6, 1, enabled=False, sink=obj), 20.)
         instrument.write.assert_called_once_with("SENS 14")
 
     def test_idle_poll_ranges_up_on_overload_without_set_current(self):
@@ -370,6 +383,8 @@ class CurrentCallbacks(unittest.TestCase):
         self.assertEqual(result["sample_count"], 1)
         self.assertEqual(result["sr830_8_x_v"], 2.)
         obj.state.scan_stop_event.wait.assert_called_once_with(5.)
+        # The saved point records how long it waited for the range change.
+        self.assertEqual(result["range_wait_s"], 5.)
 
     def test_window_averages_two_lockins_and_records_count(self):
         obj = self.make_app()
@@ -569,7 +584,7 @@ class CurrentCallbacks(unittest.TestCase):
         self.assertEqual(obj.runner._autorange_sr830('830_a', 0., 0, enabled=False), 0.)
         controller.instrument.write.assert_not_called()
         # ... but an overload still ranges up one code.
-        self.assertEqual(obj.runner._autorange_sr830('830_a', 0., 7, enabled=False), 5.)
+        self.assertEqual(obj.runner._autorange_sr830('830_a', 0., 7, enabled=False), 20.)
         controller.instrument.write.assert_called_once_with('SENS 11')
 
     def test_live_current_readback_states(self):

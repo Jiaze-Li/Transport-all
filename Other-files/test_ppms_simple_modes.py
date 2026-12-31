@@ -240,7 +240,9 @@ class ModeTests(unittest.TestCase):
 
     def test_temperature_field_launch_with_a_wait_after_each_temperature(self):
         """User, 2026-11-23: Wait s after each temperature is reached; the
-        Yes/No names it and the estimate counts it, three temperatures x 600 s."""
+        Yes/No names it and the estimate counts it. User, 2026-12-12: only
+        after a temperature change, so from 300 K the scan at 300, 295 and
+        290 K waits twice."""
         self.temperature_delay = "0"
         self.launch("Field+Temperature", (-100, 100, 100))
         without = max(self.durations)
@@ -248,8 +250,8 @@ class ModeTests(unittest.TestCase):
         self.temperature_delay = "600"
         _obj, _sequence, settings = self.launch("Field+Temperature", (-100, 100, 100))
         self.assertEqual(settings["temperature_delay_s"], 600.0)
-        self.assertIn("Wait after each temperature is stable: 10 min 00 s, then the scan at it", self.last_question)
-        self.assertAlmostEqual(max(self.durations) - without, 3 * 600)
+        self.assertIn("Wait after each temperature change is stable: 10 min 00 s, then the scan at it", self.last_question)
+        self.assertAlmostEqual(max(self.durations) - without, 2 * 600)
         for typed, message in (("-1", "must be within 0–86400 s"), ("x", "must be a number")):
             self.temperature_delay = typed
             self.launch("Field+Temperature", (-100, 100, 100), expect_error=message)

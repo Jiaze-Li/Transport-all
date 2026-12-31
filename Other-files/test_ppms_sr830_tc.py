@@ -419,7 +419,7 @@ class ChangeTests(NoWindows):
     def test_a_new_choice_is_set_on_every_connected_sr830_on_the_worker(self):
         panel = self.connected_panel()
         panel.state.ppms_executor = DeferredExecutor()
-        state = types.SimpleNamespace(low_range_count=2, range_cooldown=3,
+        state = types.SimpleNamespace(low_range_count=1, low_range_target=10, overload_floor=13,
                                       sensitivity_index=12, clear_latch_pending=False)
         panel.state.sr830_range_states = {"830_a": state}
         panel.state.idle_range_ready_at = {"830_a": time.monotonic() + 50.0}  # 5 x 10 s, stale
@@ -442,13 +442,15 @@ class ChangeTests(NoWindows):
         self.assertEqual(panel.ppms_sr830_time_constant_combo.options["state"], "readonly")
         self.assertEqual(panel.ppms_sr830_time_constant_applied, "100 ms")
         self.assertIn("OFLT 8", panel.shell.thread_log.call_args.args[0])
-        # Ranging restarts: the counts made with the old time constant are
-        # dropped, and idle autorange waits 5 new time constants (0.5 s here).
-        self.assertEqual((state.low_range_count, state.range_cooldown), (0, 0))
+        # Ranging restarts: the counts and floor made with the old time
+        # constant are dropped, and idle autorange waits like after any
+        # change: max(20 s, 20 x 100 ms) = 20 s (user, 2026-12-12).
+        self.assertEqual((state.low_range_count, state.low_range_target, state.overload_floor), (0, None, None))
+        self.assertEqual(state.seen_time_constant, 8, "the program's own change is not taken for one by hand")
         self.assertEqual(state.sensitivity_index, 12, "the range itself is kept")
         ready = panel.state.idle_range_ready_at["830_a"]
-        self.assertGreaterEqual(ready, before + 0.5)
-        self.assertLess(ready, time.monotonic() + 0.6)
+        self.assertGreaterEqual(ready, before + 20.0)
+        self.assertLess(ready, time.monotonic() + 20.1)
         # A later Connect sends the new choice.
         panel.connect_ppms_device("830_b")
         panel.state.ppms_executor.run()
@@ -640,7 +642,8 @@ def slot(label, instrument, resource=""):
 
 class RangeLimitTests(NoWindows):
     """A scan point's autorange limit was a fixed 180 s, set when every
-    range step waited 5 x 1 s; it now grows with the step wait."""
+    range step waited 5 x 1 s; it now grows with the step wait (now
+    max(20 s, 20 tau) after any change)."""
 
     def averaging(self, settles):
         """The real averaging loop on scripted readings (each a range step
@@ -686,8 +689,8 @@ class RangeLimitTests(NoWindows):
     def test_the_first_point_after_connect_at_10_s_completes(self):
         """The review's case: Connect leaves SENS 9 (2 uV); at 10 s
         (OFLT 12) a 0.6 mV signal overloads up to SENS 17, eight steps of
-        50 s each.  The point used to fail at the fourth step; the whole
-        chain (6221 checks, SNAP?, LIAS?, SENS, OFLT?) now completes it."""
+        200 s (20 x 10 s) each.  The point used to fail at the fourth step;
+        the whole chain (6221 checks, SNAP?, LIAS?, SENS, OFLT?) completes it."""
         state = PPMSAppState()
         clock = Clock()
         state.scan_stop_event = ClockEvent(clock)
@@ -700,16 +703,18 @@ class RangeLimitTests(NoWindows):
         with mock.patch.object(runner_mod.time, "monotonic", clock):
             sample = runner.average_transport_sample(317.3, ("830_a",), 1.0)
         self.assertEqual(sr830.writes, [f"SENS {code}" for code in range(10, 18)])
-        self.assertEqual(state.scan_stop_event.waits.count(50.0), 8, "5 x 10 s after each step")
-        self.assertGreater(clock.now - started, 400.0, "well past the old 180 s")
+        self.assertEqual(state.scan_stop_event.waits.count(200.0), 8, "20 x 10 s after each step")
+        self.assertGreater(clock.now - started, 1600.0, "well past the old 180 s")
+        self.assertEqual(sample["range_wait_s"], 1600.0, "the saved point records the wait")
         self.assertEqual(sample["sr830_8_sensitivity_index"], 17)
         self.assertAlmostEqual(sample["sr830_8_x_v"], 6e-4)
         self.assertGreater(sample["sample_count"], 0)
 
 
 class IdlePollTests(NoWindows):
-    """An 'SR830 TC' change makes idle autorange wait 5 new time constants;
-    a poll running beside it on another PPMS worker must not cut that short."""
+    """An 'SR830 TC' change makes idle autorange wait max(20 s, 20 new time
+    constants); a poll running beside it on another PPMS worker must not cut
+    that short."""
 
     class HandOverLock:
         """An RLock whose next acquisition first runs ``pending``: another
@@ -744,8 +749,8 @@ class IdlePollTests(NoWindows):
         panel._read_ppms_cryogen_display = lambda: {}
         panel.state.idle_autorange_enabled, panel.state.k6221_zero_output = True, False
         panel.state.scan_running = False
-        state = types.SimpleNamespace(low_range_count=2, range_cooldown=0,
-                                      sensitivity_index=13, clear_latch_pending=False)
+        state = types.SimpleNamespace(low_range_count=1, sensitivity_index=13,
+                                      clear_latch_pending=False)
         panel.state.sr830_range_states = {"830_a": state}
         panel.state.idle_range_ready_at = {}
         return panel, controller, sr830, state
@@ -762,25 +767,27 @@ class IdlePollTests(NoWindows):
         result = panel._read_ppms_live()
         self.assertEqual(sr830.writes, ["OFLT 12"], "the change only, no range step")
         self.assertNotIn("OUTP? 3", sr830.queries, "the poll saw the wait and did not range")
-        self.assertGreaterEqual(panel.state.idle_range_ready_at["830_a"], before + 50.0, "5 x 10 s")
+        self.assertGreaterEqual(panel.state.idle_range_ready_at["830_a"], before + 200.0, "20 x 10 s")
         self.assertEqual(state.low_range_count, 0, "counting restarts after the wait")
         self.assertIn("LOCK", result["lockin_reference"]["830_a"])
 
     def test_a_ready_time_is_never_moved_earlier(self):
         """Even a change that lands inside the poll's range step (it cannot,
-        under the lock) keeps its 50 s."""
+        under the lock) keeps its 200 s."""
         panel, _controller, sr830, _state = self.polling_panel()
         sr830.hooks["OUTP? 3"] = self.change_to_10_s(panel)
         before = time.monotonic()
         panel._read_ppms_live()
         self.assertIn("OUTP? 3", sr830.queries)
-        self.assertGreaterEqual(panel.state.idle_range_ready_at["830_a"], before + 50.0)
+        self.assertGreaterEqual(panel.state.idle_range_ready_at["830_a"], before + 200.0)
 
     def test_without_a_change_the_poll_still_counts_low_readings(self):
         panel, _controller, sr830, state = self.polling_panel()
         panel._read_ppms_live()
         self.assertIn("OUTP? 3", sr830.queries)
-        self.assertEqual(sr830.writes, ["SENS 8"], "the third low reading in a row ranges down from 9")
+        # The second low poll in a row jumps from 9 (2 uV) to 4 (50 nV), the
+        # smallest range that keeps 10 nV at or under 20 % (user, 2026-12-12).
+        self.assertEqual(sr830.writes, ["SENS 4"])
         self.assertGreater(panel.state.idle_range_ready_at["830_a"], time.monotonic(), "and waits to settle")
 
 
