@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-31T12:29:03.379Z",
+  "updatedAt": "2026-12-31T12:34:23.808Z",
   "task": {
     "id": "ci/ppms-unify-nbb",
     "branch": "ci/ppms-unify-nbb",
@@ -8,7 +8,7 @@
     "task": "Development branch: ci/ppms-unify-nbb",
     "started": "2026-11-30T00:27:09+08:00",
     "status": "In progress",
-    "current": "Test: the PPMS CSVs hold one BOM however many rows are appended",
+    "current": "PPMS: write the clean CSV's BOM only with its header; say how an SR830 change is counted",
     "next": "",
     "history": [
       {
@@ -278,6 +278,10 @@
       {
         "at": "2026-12-31T12:28:42Z",
         "text": "Merge nbb2026 Transport-PPMS into the fork: one PPMS version"
+      },
+      {
+        "at": "2026-12-31T12:34:05Z",
+        "text": "Test: the PPMS CSVs hold one BOM however many rows are appended"
       }
     ],
     "commits": [
@@ -688,6 +692,12 @@
         "branch": "ci/ppms-unify-nbb",
         "timestamp": "2026-12-31T12:28:42Z",
         "message": "Test: the PPMS CSVs hold one BOM however many rows are appended"
+      },
+      {
+        "sha": "b09f62afde121c7213d094770b37b7a352ae992d",
+        "branch": "ci/ppms-unify-nbb",
+        "timestamp": "2026-12-31T12:34:05Z",
+        "message": "PPMS: write the clean CSV's BOM only with its header; say how an SR830 change is counted"
       }
     ],
     "pr": {
