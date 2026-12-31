@@ -666,6 +666,10 @@ class PPMSScanRunner:
             seen_sens = getattr(state, "seen_sensitivity", None)
             seen_tc = getattr(state, "seen_time_constant", None)
             state.sensitivity_index = old
+            # seen_sens and seen_tc above keep the values before this reading,
+            # for the comparison below.  Recording the new ones here makes a
+            # change count once: this call returns its whole wait, and
+            # average_transport_sample waits it out and starts the point again.
             state.seen_sensitivity = old
             state.seen_time_constant = tc_code
             overloaded = bool(status & 7)

@@ -476,7 +476,9 @@ class ScanRunRecorder(_CoreScanRunRecorder):
             first = self.clean_fieldnames is None
             if first:
                 self.clean_fieldnames = ppms_clean_columns(row, self.scan_mode, self.harmonic_passes)
-            with self.clean_csv_path.open("a", newline="", encoding="utf-8-sig") as handle:
+            # The BOM once, with the header; every later row is plain UTF-8.
+            encoding = "utf-8-sig" if first else "utf-8"
+            with self.clean_csv_path.open("a", newline="", encoding=encoding) as handle:
                 writer = csv.DictWriter(handle, fieldnames=self.clean_fieldnames, restval="")
                 if first:
                     writer.writeheader()
