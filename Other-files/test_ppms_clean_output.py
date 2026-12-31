@@ -135,7 +135,11 @@ class EquipmentLogTests(unittest.TestCase):
                      "[PREVIEW] Disconnected all", "PPMS He history saved", "6221 mock-connected"):
             with self.subTest(text=text):
                 self.assertTrue(output.ppms_is_equipment_message(text))
-        for text in ("Zurich MFLI is not connected: check it", "SR830-1 overload", "Scan started"):
+        # What a run needs to know stays in its log: faults and stops, also
+        # those that speak of a connection.
+        for text in ("Zurich MFLI is not connected: check it", "SR830-1 overload", "Scan started",
+                     "SR830-1 read failed: the connection was lost", "PPMS rotator status unavailable: timeout",
+                     "PPMS scan stopped: 6221 is not connected"):
             with self.subTest(text=text):
                 self.assertFalse(output.ppms_is_equipment_message(text))
 
