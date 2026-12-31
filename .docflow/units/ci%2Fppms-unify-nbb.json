@@ -680,7 +680,14 @@
         "message": "Merge nbb2026 Transport-PPMS into the fork: one PPMS version"
       }
     ],
-    "pr": null,
+    "pr": {
+      "number": 34,
+      "state": "open",
+      "title": "PPMS: one version with nbb2026 (auto-ranging, new layout, presets, clean output)",
+      "url": "https://github.com/Jiaze-Li/Transport-all/pull/34",
+      "merged": false,
+      "updatedAt": "2026-12-31T12:22:33Z"
+    },
     "completed": null,
     "outcome": null
   }
